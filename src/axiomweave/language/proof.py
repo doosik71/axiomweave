@@ -54,6 +54,11 @@ class GoalView:
     target: Prop
     variables: Variables = ()
 
+    def _repr_html_(self) -> str:
+        from axiomweave.display import goals_html
+
+        return goals_html([self])
+
     def __str__(self) -> str:
         lines = [f"  {v.name} : {v.sort}" for v in self.variables]
         lines += [f"  {name} : {prop}" for name, prop in self.context]
@@ -174,6 +179,11 @@ class ProofContext:
             for goals in reversed(self._stack)
             for goal in goals
         )
+
+    def _repr_html_(self) -> str:
+        from axiomweave.display import goals_html
+
+        return goals_html(self.goals)
 
     def __str__(self) -> str:
         goals = self.goals

@@ -59,6 +59,11 @@ class Counterexample:
     def found(self) -> bool:
         return self.status == "found"
 
+    def _repr_html_(self) -> str:
+        from axiomweave.display import counterexample_html
+
+        return counterexample_html(self)
+
     def __str__(self) -> str:
         head = {
             "found": "counterexample found",

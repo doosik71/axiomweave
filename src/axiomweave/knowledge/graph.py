@@ -131,6 +131,11 @@ class Graph:
         lines.append("}")
         return "\n".join(lines) + "\n"
 
+    def _repr_html_(self) -> str:
+        from axiomweave.display import graph_html
+
+        return graph_html(self)
+
     def to_text(self) -> str:
         lines = []
         for n in self.nodes:

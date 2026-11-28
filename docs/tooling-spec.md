@@ -1,13 +1,14 @@
 # AxiomWeave 도구 명세 (Tooling Specification)
 
-> **문서 상태:** 초안(Draft) · §2 확정 · 구현됨 (`axiomweave.knowledge.graph`, `axw graph`)  
-> 상위 문서: [specification.md](specification.md). 이 문서는 증명 결과를 보여 주고 탐색하는 도구 계층(M6: 지식 그래프, Jupyter, IDE)을 정의한다. 첫 대상은 인증서의 의존 그래프(AxiomGraph, §2)이다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
+> **문서 상태:** 초안(Draft) · §2 확정 · 구현됨 (`axiomweave.knowledge.graph`, `axw graph`) · §3 확정 · 구현됨 (`axiomweave.display`)  
+> 상위 문서: [specification.md](specification.md). 이 문서는 증명 결과를 보여 주고 탐색하는 도구 계층(M6: 지식 그래프, Jupyter, IDE)을 정의한다. 첫 대상은 인증서의 의존 그래프(AxiomGraph, §2)와 Jupyter 표시(§3)이다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위와 원칙
 
 | 포함                                         | 제외 (이후 개정)                                    |
 | -------------------------------------------- | --------------------------------------------------- |
-| 커널이 수락한 인증서의 의존 그래프와 질의 (§2) | Jupyter 표시, 언어 서버(LSP), 그래프 데이터베이스 저장 |
+| 커널이 수락한 인증서의 의존 그래프와 질의 (§2) | 언어 서버(LSP), 그래프 데이터베이스 저장, 대화형 위젯 |
+| Jupyter의 HTML 표시와 예제 노트북 (§3)         |                                                     |
 
 1. **도구는 비신뢰 계층이다.** 도구는 검증 상태나 인증서를 바꾸지 않으며, 커널은 도구를 호출하지 않는다.
 2. **입력은 커널이 수락한 결과이다.** 도구가 보여 주는 의존 관계는 커널이 실제로 검사한 인증서에서 얻는다. Python 증명 코드를 실행하지 않는다.
@@ -92,3 +93,35 @@ classical.peirce -> classical.em
 
 - 여러 인증서를 합친 전역 그래프, 그래프 데이터베이스 저장, 의미 기반 유사도 간선은 포함하지 않는다.
 - 증명 안의 항에 나타나는 상수와, 커널이 다시 쓰기에 쓴 등식의 출처 추적은 포함하지 않는다.
+
+## 3. Jupyter 표시
+
+> **상태:** 확정 · 구현됨 (`axiomweave.display`, `examples/notebooks/tour.ipynb`).
+
+### 3.1. 목적
+
+노트북에서 증명 상태와 결과를 표로 보여 준다. 객체가 셀의 마지막 식이거나 `display(obj)`로 표시되면 Jupyter가 HTML 표현을 쓴다. 표시는 결과를 바꾸지 않으며, Jupyter나 IPython에 의존하지 않는다 (HTML 문자열만 만든다).
+
+### 3.2. 표시하는 객체
+
+| 객체                                   | `_repr_html_`의 내용                                                         |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| `ProofContext`, `GoalView`             | 목표마다 변수·가정(이름, 종 또는 명제)과 `⊢` 목표의 표                       |
+| `CheckReport`                          | 정리마다 이름, 상태, 의존 공리, 진단의 첫 줄                                 |
+| `Counterexample` (interop-spec §4)     | 결과 상태, 고려한 전제, 모델의 정의역과 값, 재검산 여부                       |
+| `SearchResult`, `ctx.search()`의 결과  | 이름, 인스턴스 코드, 남는 목표, 의존 공리                                    |
+| `Graph` (§2)                           | 선언마다 종류, 상태, `uses`, `mentions`, 거부된 선언                          |
+
+- `ctx.search()`는 `SearchResults`를 돌려준다. 이는 `tuple`의 하위 클래스이므로 기존의 색인·반복·비교가 그대로 동작하며, 표로 표시된다.
+- 모든 문자열(이름, 명제, 진단)은 HTML로 이스케이프한다. 상태는 색으로 구분한다 (`VERIFIED`·`ACCEPTED` 녹색, `REJECTED` 빨강, `UNPROVEN` 노랑).
+- 같은 객체에 대해 같은 HTML을 만든다.
+
+### 3.3. 예제 노트북
+
+- `examples/notebooks/tour.ipynb`는 `auto`, `ring`, `prove`로 증명한 Theory의 검사 결과, 증명 상태, 정리 검색, 반례, 의존 그래프를 보여 준다.
+- 저장소에는 출력 없이 둔다 (`outputs`가 비어 있음). 테스트는 노트북의 형식(nbformat 4.5, 셀 `id`)을 확인하고, 코드 셀을 차례로 실행하여 각 결과가 표로 표시되는지 확인한다. 따라서 API가 바뀌어 노트북이 깨지면 테스트가 실패한다.
+- 노트북을 열려면 Jupyter가 필요하다 (`uv run --with jupyterlab jupyter lab`). Jupyter는 프로젝트 의존성에 넣지 않는다.
+
+### 3.4. 범위 밖
+
+- 대화형 위젯(증명 단계 실행 버튼), 그래프 그림(SVG) 표시, 노트북 셀 단위의 증명 작성 모드는 포함하지 않는다.

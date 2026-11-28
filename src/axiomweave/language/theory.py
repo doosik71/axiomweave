@@ -87,6 +87,11 @@ class CheckReport:
             lines.extend("    " + str(d).replace("\n", "\n    ") for d in r.diagnostics)
         return "\n".join(lines)
 
+    def _repr_html_(self) -> str:
+        from axiomweave.display import report_html
+
+        return report_html(self)
+
 
 class Axiom:
     """Handle of an axiom schema declared with `@thy.axiom`."""

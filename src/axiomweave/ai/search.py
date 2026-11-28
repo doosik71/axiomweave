@@ -40,6 +40,20 @@ class SearchResult:
     def __str__(self) -> str:
         return f"{self.name} : {self.code}"
 
+    def _repr_html_(self) -> str:
+        from axiomweave.display import search_html
+
+        return search_html([self])
+
+
+class SearchResults(tuple[SearchResult, ...]):
+    """The results of `ctx.search()`: a tuple that renders as a table in Jupyter."""
+
+    def _repr_html_(self) -> str:
+        from axiomweave.display import search_html
+
+        return search_html(self)
+
 
 # --- matching (ai-spec §4.3) ---------------------------------------------------------
 
@@ -266,7 +280,7 @@ def search(
     ctx: "ProofContext",
     candidates: Sequence[tuple[object, frozenset[str]]],
     limit: int,
-) -> tuple[SearchResult, ...]:
+) -> SearchResults:
     goal = ctx._current().target
     found: list[tuple[tuple[int, bool, bool, int, int], SearchResult]] = []
     for index, (handle, axioms) in enumerate(candidates):
@@ -276,4 +290,4 @@ def search(
             key = (len(result.premises), result.generic, classical, len(axioms), index)
             found.append((key, result))
     found.sort(key=lambda item: item[0])
-    return tuple(result for _, result in found[:limit])
+    return SearchResults(result for _, result in found[:limit])
