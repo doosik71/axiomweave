@@ -56,10 +56,19 @@ def main(argv: list[str] | None = None) -> int:
         )
     args = parser.parse_args(argv)
 
-    if args.command == "check":
-        return _check(args.file)
-    if args.command == "search":
-        return _search(args.file, args.words)
+    path = getattr(args, "file", None)
+    if path is not None and not path.is_file():
+        problem = "not a file" if path.exists() else "no such file"
+        print(f"axw: {path}: {problem}", file=sys.stderr)
+        return 2
+    try:
+        if args.command == "check":
+            return _check(args.file)
+        if args.command == "search":
+            return _search(args.file, args.words)
+    except _LoadError as exc:
+        print(f"axw: {exc}", file=sys.stderr)
+        return 1
     if args.command == "bench":
         return _bench(args.solver, args.category, args.json, args.check_references)
     policy = _policy(args.allow)
@@ -70,7 +79,18 @@ def main(argv: list[str] | None = None) -> int:
     return _export_lean(args.file, args.output, policy, args.check)
 
 
+class _LoadError(Exception):
+    """The user's Python file raised an exception while it was imported."""
+
+
 def _load_module(path: Path) -> ModuleType:
+    try:
+        return _import(path)
+    except Exception as exc:  # any failure of user code is reported
+        raise _LoadError(f"{path}: {type(exc).__name__}: {exc}") from exc
+
+
+def _import(path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(f"axw_user_{path.stem}", path)
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {path}")

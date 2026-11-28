@@ -282,6 +282,31 @@ v0.1 구현은 다음을 모두 만족해야 한다.
 
 테스트 통과와 코드 커버리지는 커널의 논리적 건전성을 증명하지 않는다.
 
+### 8.1. 점검 결과
+
+2026-11-29 기준으로 각 기준과 그것을 확인하는 테스트는 다음과 같다. 모든 테스트가 통과한다. 이 표는 기준의 충족을 추적하기 위한 것이며, 건전성의 증명이 아니다.
+
+| 기준 | 확인하는 테스트 |
+| ---- | --------------- |
+| 1. §4.2의 모든 추론 규칙 | `tests/unit/test_kernel_accepts.py` (규칙마다 수락 사례), `tests/unit/test_propositional.py` (정리 34개) |
+| 2. 인증서 저장과 별도 프로세스 재검증 | `tests/integration/test_cli.py::test_verify_exported_certificate` (`axw verify`를 새 프로세스로 실행) |
+| 3. 잘못된 증명 거부 | `tests/soundness/test_kernel_rejects.py` (아래), L1·L2는 `test_kernel_l1_rejects.py`, `test_kernel_l2_rejects.py` |
+
+| 실패 유형          | 거부 테스트 (`tests/soundness/test_kernel_rejects.py`) | 오류 코드 |
+| ------------------ | ------------------------------------------------------ | --------- |
+| 규칙 전제 불일치   | `test_rule_premise_mismatch`, `test_main_connective_mismatch`, `test_or_elimination_branches_must_agree` | `E_RULE_MISMATCH` |
+| 해제되지 않은 가정 | `test_undischarged_hypothesis` | `E_HYP_UNKNOWN` |
+| 잘못된 가정 참조   | `test_hypothesis_out_of_scope`, `test_hypothesis_name_not_fresh` | `E_HYP_UNKNOWN`, `E_HYP_NOT_FRESH` |
+| 결론 불일치        | `test_conclusion_mismatch` | `E_CONCLUSION_MISMATCH` |
+| 타입 오류          | `test_type_error_wrong_arity`, `test_type_error_reserved_atom_name` | `E_FORMAT`, `E_NAME` |
+| 단편 위반          | `test_fragment_violation` | `E_FRAGMENT` |
+| 미검증 정리 참조   | `test_reference_to_rejected_theorem` | `E_UNKNOWN_DECL` |
+| 순환 참조          | `test_self_reference`, `test_reference_to_later_declaration` | `E_UNKNOWN_DECL` |
+| 미등록 공리        | `test_unlisted_axiom`, `test_axiom_with_standard_name_but_other_statement`, `test_classical_axiom_needs_policy` | `E_AXIOM_NOT_ALLOWED` |
+| 인증서 변조        | `test_tampered_bundle_hash`, `test_tampered_declaration_with_all_hashes_recomputed`, `test_tampered_reference_hash`, `test_tampered_axiom_list`, `test_hidden_axiom_dependency` | `E_HASH_MISMATCH`, `E_AXIOMS_MISMATCH` |
+
+- v0.1의 범위를 넘어 구현된 단편(L1, L2)과 단계(L3)의 거부 사례는 각 단편의 건전성 테스트에 있으며, 커널 검사는 변이 시험(검사를 하나씩 끈 커널이 테스트에서 실패하는지 확인)으로 점검하였다.
+
 ## 9. 미결 사항
 
 하위 명세에서 다음을 확정해야 한다.

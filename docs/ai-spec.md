@@ -217,7 +217,7 @@ axw search FILE.py WORD...      # 이름 또는 명제 표시에 모든 단어�
 ```
 
 - `FILE.py`의 Theory와 그 가져온 Theory의 정리·공리를 대상으로 한다. 증명 코드를 실행하지 않고 선언만 읽는다 (`thy.check()`를 부르지 않는다).
-- 단어는 대소문자를 구분하지 않고, 정규 이름과 `str(statement)`에서 찾는다. 결과는 환경 순서로 `KIND  NAME : STATEMENT`를 한 줄씩 출력한다. 결과가 없으면 종료 코드 1이다.
+- 단어는 대소문자를 구분하지 않고, 정규 이름과 `str(statement)`에서 찾는다. 결과는 환경 순서로 `KIND  NAME : STATEMENT`를 한 줄씩 출력한다. 결과가 없으면 종료 코드 1, 파일이 없으면 종료 코드 2이다 ([language-spec.md §8](language-spec.md#8-인증서와-명령행)).
 - README의 예정 명령 `axw search "implication transitivity"`는 이 형식(`axw search FILE.py imp trans`)으로 바꾼다.
 
 ### 4.6. 예제

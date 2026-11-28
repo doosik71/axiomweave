@@ -184,3 +184,27 @@ def test_bench_command(tmp_path: Path) -> None:
     references = axw("bench", "--check-references", "--category", "propositional")
     assert references.returncode == 0
     assert "references: 20/20 verified" in references.stdout
+
+
+def test_missing_or_invalid_files(tmp_path: Path) -> None:
+    missing = str(tmp_path / "missing")
+    for args in (
+        ("check", missing),
+        ("verify", missing),
+        ("search", missing, "word"),
+        ("export-lean", missing, "-o", str(tmp_path / "out.lean")),
+    ):
+        result = axw(*args)
+        assert result.returncode == 2, args
+        assert result.stderr.strip() == f"axw: {missing}: no such file"
+        assert "Traceback" not in result.stderr
+    assert axw("check", str(tmp_path)).stderr.strip() == f"axw: {tmp_path}: not a file"
+
+
+def test_exception_in_proof_file(tmp_path: Path) -> None:
+    source = tmp_path / "boom.py"
+    source.write_text("raise ValueError('boom')\n", encoding="utf-8")
+    result = axw("check", str(source))
+    assert result.returncode == 1
+    assert result.stderr.strip() == f"axw: {source}: ValueError: boom"
+    assert "Traceback" not in result.stderr

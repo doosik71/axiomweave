@@ -1,6 +1,6 @@
 # AxiomWeave 상호운용 명세 (Interoperability Specification)
 
-> **문서 상태:** 초안(Draft) · §3 확정 · 구현됨 (`axiomweave.backends.lean`, `axw export-lean`), Lean 4.34.1로 교차 검증됨 (§3.7) · §4 확정 · 구현됨 (`axiomweave.backends.smt`, `ctx.counterexample`) · §5 확정 · 구현됨 (`ctx.ring`, `axiomweave.language.ring`, `axiomweave.backends.symbolic`)  
+> **문서 상태:** 초안(Draft) · §3 확정 · 구현됨 (`axiomweave.backends.lean`, `axw export-lean`), Lean 4.34.1·4.36.0으로 교차 검증됨 (§3.7) · §4 확정 · 구현됨 (`axiomweave.backends.smt`, `ctx.counterexample`) · §5 확정 · 구현됨 (`ctx.ring`, `axiomweave.language.ring`, `axiomweave.backends.symbolic`)  
 > 상위 문서: [specification.md](specification.md). 이 문서는 AxiomWeave와 외부 정리 증명 시스템·도구 사이의 변환을 정의한다. 첫 대상은 검증된 인증서를 Lean 4 소스로 내보내는 교차 검증(§3)이고, 다음은 SMT 솔버로 증명할 수 없는 목표의 반례를 찾는 것(§4)과 SymPy로 판정한 다항식 등식을 증명으로 재구성하는 것(§5)이다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위와 원칙
@@ -165,6 +165,8 @@ set_option autoImplicit false
   | `classical` (`Classical.em` 대응, `dne`, `peirce`) | 통과 |
   | `ctx.ring()`으로 증명한 $(m+n)^2$ 전개 | 통과 |
 
+  2026-11-29, elan의 기본 툴체인이 `stable`(= `leanprover/lean4:v4.36.0`)으로 바뀐 환경에서 같은 대상과 음성 대조를 다시 검사하였다. 모두 바꿀 필요 없이 통과하였으므로 기준 버전을 v4.36.0으로 올렸다 (§3.9).
+
   음성 대조로, 증명 단계·정리 명제·`arith.add`의 정의를 일부러 바꾼 파일은 Lean이 모두 거부함을 확인하였다. Lean이 설치된 환경에서는 테스트가 같은 대상과 음성 대조를 검사한다.
 
 ### 3.8. 예제
@@ -194,7 +196,7 @@ theorem «demo».«fol».«all_and_left» («P» : «demo».«fol».«U» → Pr
 
 | 항목            | 결정                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------- |
-| 기준 버전       | Lean 4 안정판 `leanprover/lean4:v4.34.1` (2026-09 배포). 교차 검증 결과는 이 버전에 대해 기록한다.      |
+| 기준 버전       | Lean 4 안정판 `leanprover/lean4:v4.36.0`. 교차 검증 결과는 이 버전에 대해 기록한다. 이전 기준 v4.34.1에서도 같은 결과를 확인하였다 (§3.7). |
 | 설치 관리자     | `elan`. 사용자 프로필(`~/.elan`)에 설치하며 Python 의존성(`pyproject.toml`)에는 추가하지 않는다.         |
 | 버전 고정 방법  | 저장소에 `lean-toolchain` 파일을 두지 않는다 (저장소 전체가 Lean 프로젝트로 인식되는 것을 피한다). 기준 버전은 이 절과 테스트 상수 `LEAN_TOOLCHAIN`에 기록하고, 테스트는 `lean --version`이 기준 버전과 다르면 경고와 함께 실행한다. |
 | 실행 방법       | `axw export-lean --check`와 테스트는 `PATH`의 `lean`을 그대로 쓴다 (§3.7). Mathlib과 `lake`는 쓰지 않는다. |
@@ -204,14 +206,14 @@ theorem «demo».«fol».«all_and_left» («P» : «demo».«fol».«U» → Pr
 ```powershell
 # Windows (PowerShell)
 & "C:\Windows\System32\curl.exe" -sSfL -o elan-init.ps1 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.ps1
-powershell -ExecutionPolicy Bypass -Command "& .\elan-init.ps1 -NoPrompt `$true -DefaultToolchain 'leanprover/lean4:v4.34.1'"
+powershell -ExecutionPolicy Bypass -Command "& .\elan-init.ps1 -NoPrompt `$true -DefaultToolchain 'leanprover/lean4:v4.36.0'"
 Remove-Item elan-init.ps1
 ```
 
 ```bash
 # Linux / macOS
 curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-  | sh -s -- -y --default-toolchain leanprover/lean4:v4.34.1
+  | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
 ```
 
 - `elan-init.ps1`의 `-NoPrompt`는 `[bool]` 매개변수이므로 `-File`로 실행하면 문자열이 전달되어 실패한다. 위와 같이 `-Command`로 실행한다.

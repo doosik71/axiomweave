@@ -191,7 +191,7 @@ def test_rejected_declarations_are_skipped() -> None:
 
 # --- Lean cross-check (interop-spec §3.9); runs only where `lean` is installed --------
 
-LEAN_TOOLCHAIN = "leanprover/lean4:v4.34.1"
+LEAN_TOOLCHAIN = "leanprover/lean4:v4.36.0"
 ROOT = Path(__file__).resolve().parents[2]
 needs_lean = pytest.mark.skipif(shutil.which("lean") is None, reason="lean is not installed")
 

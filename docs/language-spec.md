@@ -352,6 +352,8 @@ Elaboration은 증명 함수의 실행 기록을 [logic-spec.md §8](logic-spec.
 - `thy.export(path)`는 이 Theory의 자기완결 인증서 번들을 `path`에 기록해야 한다. 번들은 가져온 Theory의 선언과 이 Theory의 공리 및 `VERIFIED` 정리를 포함한다. 인증서 형식은 [kernel-spec.md §6](kernel-spec.md#6-인증서-번들)에서 정의한다. 번들은 마지막 `check()`의 결과로 만들며, `check()`를 호출하기 전에 `export()`를 호출하면 `AxwError`가 발생한다.
 - `axw check <file.py>`는 파일을 모듈로 가져와 모듈 최상위의 `Theory` 객체를 모두 찾아 `check()`를 수행하고, 모든 정리가 `VERIFIED`일 때만 종료 코드 0을 반환해야 한다. 다른 최상위 Theory가 가져온 Theory(예: `classical`)는 그 Theory의 검증에 포함되므로 따로 검사하지 않는다.
 - `axw verify <file.axwp>`는 Python 증명 코드를 실행하지 않고 인증서만으로 커널 검증을 수행한다. 상세 동작은 [kernel-spec.md](kernel-spec.md)에서 정의한다.
+- 파일 인자를 받는 모든 명령(`check`, `verify`, `search`, `export-lean`)은 파일이 없거나 일반 파일이 아니면 `axw: <path>: no such file`(또는 `not a file`)을 표준 오류에 쓰고 종료 코드 2를 반환해야 한다.
+- `axw check`와 `axw search`는 증명 파일을 가져오는 중 예외가 발생하면 `axw: <path>: <예외 이름>: <메시지>` 한 줄을 표준 오류에 쓰고 종료 코드 1을 반환해야 한다. 추적 정보(traceback)는 출력하지 않는다.
 
 ## 9. 예외와 진단
 
