@@ -5,12 +5,27 @@
 > 공리를 엮어 수학적 진리를 구성하다.  
 > Weaving Axioms into Mathematical Truth.
 
-![Status](https://img.shields.io/badge/status-pre--alpha-orange)
+![Status](https://img.shields.io/badge/status-alpha-yellow)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![Package manager](https://img.shields.io/badge/package%20manager-uv-purple)
-![Version](https://img.shields.io/badge/target-v0.1.0-lightgrey)
+![Version](https://img.shields.io/badge/version-v0.1.0-blue)
+![License](https://img.shields.io/badge/license-Apache--2.0-green)
 
-> **개발 상태:** Pre-alpha. 직관주의 명제 논리(L0), 일차 술어 논리(L1), 등식(L2)의 검증 커널(AxiomCore)과 공리적 자연수 산술(L3), Python DSL(`Theory`, 증명 전술, L1의 종·상수·`ForAll`/`Exists`, L2의 `Eq`와 등식 전술), 표준 Theory(`classical`, 직관주의 명제 논리 정리 라이브러리 `propositional`, 페아노 산술 `arith`와 `ctx.induction()`), `axw check`/`axw verify` CLI, Lean 4 내보내기(`axw export-lean`), Z3 반례 탐색(`ctx.counterexample()`), SymPy 기반 다항식 등식 전술(`ctx.ring()`), 직관주의 자동 증명(`ctx.auto()`: 명제 논리 결정 절차와 양화사·등식 탐색), 정리 검색(`ctx.search()`, `axw search`), 증명 탐색 루프(`ctx.prove()`), 자동화 벤치마크(`axw bench`), 인증서 의존 그래프(`axw graph`), Jupyter 표시(`examples/notebooks/tour.ipynb`), 언어 서버(`axw lsp`)가 구현되어 있다. 그 밖의 API, CLI 명령, 파일 구조 및 로드맵 항목은 목표 명세이며 구현 또는 배포 완료를 의미하지 않는다.
+> **개발 상태:** Alpha · v0.1.0 (2026-11-29). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
+>
+> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, `arith`), CLI(`check`, `verify`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
+> - **목표 명세(미구현):** 4.2–4.3의 실수 이론 예시, 8장의 예정 명령(`axw prove`, `axw axioms`), 고차 논리 등 로드맵의 Long-term 항목.
+
+## Quick Start
+
+```bash
+git clone <repository-url> axiomweave && cd axiomweave
+uv sync                                                   # 개발 환경 (SymPy, Z3 포함)
+uv run axw check examples/logic/implication.py            # 증명 실행과 커널 검증
+uv run axw bench --category propositional --solver auto   # 자동 증명 벤치마크
+```
+
+증명은 Python 파일의 `Theory`에 선언하고 `axw check`로 검증한다 (4.1 예제). 인증서는 `thy.export(path)`로 저장하며 `axw verify`로 증명 코드 없이 다시 검증한다.
 
 ## 1. Overview
 
@@ -255,85 +270,47 @@ uv lock --upgrade
 
 ### 5.6. Project Metadata
 
-`pyproject.toml`의 주요 설정 예시(초기화 시 생성된 `[build-system]`은 유지):
+패키지 설정은 [pyproject.toml](pyproject.toml)을 따른다. 주요 항목은 다음과 같다.
 
-```toml
-[project]
-name = "axiomweave"
-version = "0.1.0.dev0"
-description = "A Python-based formal mathematical proof language"
-readme = "README.md"
-requires-python = ">=3.12"
-dependencies = []
+| 항목                    | 값                                                                |
+| ----------------------- | ----------------------------------------------------------------- |
+| 이름, 버전              | `axiomweave` 0.1.0                                                |
+| Python                  | 3.12 이상                                                         |
+| 라이선스                | Apache-2.0 (`LICENSE`)                                            |
+| 필수 의존성             | 없음 (커널과 DSL은 표준 라이브러리만 쓴다)                        |
+| 선택 의존성 (extras)    | `symbolic` = SymPy (`ctx.ring()`), `smt` = Z3 (`ctx.counterexample()`) |
+| 개발 의존성 그룹 `dev`  | pytest, pytest-cov, hypothesis, ruff, mypy, SymPy, Z3              |
+| CLI 진입점              | `axw = "axiomweave.cli:main"`                                     |
 
-[project.scripts]
-axw = "axiomweave.cli:main"
-
-[project.optional-dependencies]
-symbolic = ["sympy"]
-smt = ["z3-solver"]
-
-[dependency-groups]
-dev = ["pytest", "pytest-cov", "hypothesis", "ruff", "mypy"]
-
-[tool.ruff]
-line-length = 100
-target-version = "py312"
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-```
-
-CLI 진입점은 `src/axiomweave/cli.py`에 `main()`을 구현한 뒤 활성화한다. Python 버전 및 의존성 제약은 실제 호환성 테스트를 거쳐 확정한다.
+Lean 교차 검증(`axw export-lean --check`)에는 Python 의존성이 아닌 Lean 4 툴체인이 필요하다 ([docs/interop-spec.md §3.9](docs/interop-spec.md)).
 
 ## 6. Repository Structure
 
-다음은 목표 저장소 구조이다. 초기 버전에서는 `core/`, `kernel/`, `tests/`부터 개발한다.
-
 ```text
 axiomweave/
-├── README.md
-├── pyproject.toml
-├── uv.lock
-├── .python-version
-├── .gitignore
-├── src/
-│   └── axiomweave/
-│       ├── __init__.py
-│       ├── cli.py
-│       ├── core/                  # 수학 표현, 타입, 치환
-│       │   ├── expressions.py
-│       │   ├── types.py
-│       │   └── substitution.py
-│       ├── kernel/                # AxiomCore
-│       │   ├── checker.py
-│       │   ├── rules.py
-│       │   ├── axioms.py
-│       │   └── certificate.py
-│       ├── language/              # DSL 및 elaborator
-│       ├── tactics/               # 증명 전술
-│       ├── lib/                   # AxiomLib
-│       │   ├── logic/
-│       │   ├── arithmetic/
-│       │   └── algebra/
-│       ├── backends/              # SymPy, Z3, cvc5, Lean
-│       ├── ai/                    # AxiomAI
-│       ├── knowledge/             # AxiomGraph
-│       └── interfaces/            # Jupyter, LSP
-├── tests/
-│   ├── unit/
-│   ├── integration/
-│   └── soundness/
-├── examples/
-│   ├── logic/
-│   └── arithmetic/
-├── benchmarks/
-└── docs/
-    ├── proposal.md                # 프로젝트 제안서
-    ├── specification.md           # 명세 개요 및 하위 명세 색인
-    ├── logic-spec.md
-    ├── language-spec.md
-    └── kernel-spec.md
+├── README.md, CHANGELOG.md, LICENSE, AGENTS.md
+├── pyproject.toml, uv.lock, .python-version
+├── axw, axw.bat                   # uv run 없이 axw를 실행하는 래퍼
+├── src/axiomweave/
+│   ├── cli.py                     # axw 명령
+│   ├── core/expressions.py        # 명제, 항, 종, 상수, 치환
+│   ├── kernel/                    # AxiomCore (표준 라이브러리만 사용)
+│   │   ├── certificate.py         # 인증서 디코딩, 해시, 명제 표
+│   │   ├── rules.py               # 타입 검사와 결론 재계산
+│   │   ├── checker.py             # 번들 검사 단계와 보고서
+│   │   └── axioms.py              # 표준 공리 허용 목록
+│   ├── language/                  # DSL: theory.py, proof.py(전술), ring.py
+│   ├── lib/                       # AxiomLib: logic/, arithmetic/
+│   ├── backends/                  # lean.py, smt.py(Z3), symbolic.py(SymPy)
+│   ├── ai/                        # propositional.py(auto), search.py, prove.py
+│   ├── bench/                     # 벤치마크 문제와 풀이기
+│   ├── knowledge/graph.py         # AxiomGraph
+│   ├── interfaces/lsp.py          # 언어 서버
+│   └── display.py                 # Jupyter HTML 표시
+├── tests/                         # unit/, integration/, soundness/
+├── examples/                      # logic/, notebooks/tour.ipynb
+└── docs/                          # specification.md와 하위 명세 (logic, kernel, language,
+                                   # interop, ai, tooling), proposal.md
 ```
 
 ## 7. Proof Verification and Trust Model
@@ -448,7 +425,13 @@ uv run mypy src/axiomweave
 uv build
 ```
 
-빌드 결과는 기본적으로 `dist/`에 생성된다. PyPI 배포는 패키지명 사용 가능 여부, 라이선스 및 릴리스 검증이 완료된 뒤 진행한다.
+빌드 결과는 `dist/`에 생성된다 (sdist와 wheel). v0.1.0의 wheel은 프로젝트와 분리된 환경에 설치하여 `axw check`, `axw verify`, `axw bench`가 동작함을 확인하였다:
+
+```bash
+uv run --isolated --no-project --with dist/axiomweave-0.1.0-py3-none-any.whl axw --help
+```
+
+PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
 
 ## 11. Roadmap
 
@@ -461,7 +444,7 @@ uv build
 - [x] **M6 — Tooling:** Jupyter, IDE 및 증명 지식 그래프 (인증서 의존 그래프 `axw graph`, Jupyter 표시와 예제 노트북, 표준 입출력 언어 서버 `axw lsp`: [tooling-spec](docs/tooling-spec.md))
 - [ ] **Long-term:** 고차 논리, 의존 타입 및 고급 수학 라이브러리 연구
 
-첫 번째 릴리스의 완료 기준은 명제 논리 증명 객체를 생성하고 독립적으로 재검증할 수 있으며, 사전에 정의한 잘못된 증명 테스트를 모두 거부하는 것이다. 실제 개발 범위와 일정은 초기 구현 결과에 따라 조정한다.
+첫 번째 릴리스(v0.1.0)의 완료 기준인 명제 논리 증명 객체의 생성과 독립 재검증, 사전에 정의한 잘못된 증명 테스트의 거부는 모두 충족되었다 ([specification.md §8.1](docs/specification.md#81-점검-결과)).
 
 ## 12. Contributing
 
@@ -491,7 +474,9 @@ uv build
 
 ## 14. License
 
-오픈소스 공개를 지향한다. 구체적인 라이선스는 아직 확정하지 않았다. 후보는 Apache-2.0이며, 결정 후 루트에 `LICENSE` 파일을 추가한다. 라이선스 확정 전에는 재배포·수정 권한이 부여되었다고 간주하지 않는다.
+Apache License 2.0을 따른다. 전문은 [LICENSE](LICENSE)에 있다.
+
+Copyright 2026 Doosik Kim
 
 ---
 
