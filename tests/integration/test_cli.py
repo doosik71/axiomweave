@@ -208,3 +208,31 @@ def test_exception_in_proof_file(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert result.stderr.strip() == f"axw: {source}: ValueError: boom"
     assert "Traceback" not in result.stderr
+
+
+def test_graph_command(tmp_path: Path) -> None:
+    certificate = export_example(tmp_path, FIRST_ORDER)
+    text = axw("graph", str(certificate))
+    assert text.returncode == 0, text.stdout + text.stderr
+    assert "theorem  examples.first_order.even_witness" in text.stdout
+    out = tmp_path / "graph.json"
+    written = axw("graph", str(certificate), "--format", "json", "-o", str(out))
+    assert written.returncode == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert {
+        "from": "examples.first_order.a",
+        "to": "examples.first_order.U",
+        "kind": "mentions",
+    } in data["edges"]
+    dot = axw("graph", str(certificate), "--format", "dot")
+    assert dot.stdout.startswith('digraph "examples.first_order" {')
+    no_path = axw(
+        "graph",
+        str(certificate),
+        "--why",
+        "examples.first_order.even_witness",
+        "examples.first_order.U",
+    )
+    assert no_path.returncode == 1
+    unknown = axw("graph", str(certificate), "--why", "nope.x", "examples.first_order.U")
+    assert unknown.returncode == 2

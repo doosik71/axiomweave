@@ -4,7 +4,8 @@
 the kernel on a certificate and never imports user code; `axw export-lean`
 translates a kernel-accepted certificate to Lean 4 for cross-checking;
 `axw search FILE.py WORD...` lists matching declarations (ai-spec §4.5);
-`axw bench` runs the automation benchmark (ai-spec §5.5).
+`axw bench` runs the automation benchmark (ai-spec §5.5); `axw graph` prints the
+dependency graph of a certificate (tooling-spec §2).
 """
 
 import argparse
@@ -46,7 +47,14 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("file", type=Path)
     export.add_argument("-o", "--output", type=Path, required=True, help="Lean file to write")
     export.add_argument("--check", action="store_true", help="also check the file with `lean`")
-    for sub in (verify, export):
+    graph = commands.add_parser(
+        "graph", help="dependency graph of a kernel-accepted certificate (tooling-spec §2)"
+    )
+    graph.add_argument("file", type=Path)
+    graph.add_argument("--format", choices=("text", "dot", "json"), default="text")
+    graph.add_argument("-o", "--output", type=Path, help="write the graph to a file")
+    graph.add_argument("--why", nargs=2, metavar=("THEOREM", "TARGET"))
+    for sub in (verify, export, graph):
         sub.add_argument(
             "--allow",
             action="append",
@@ -76,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.command == "verify":
         return _verify(args.file, policy)
+    if args.command == "graph":
+        return _graph(args.file, policy, args.format, args.output, args.why)
     return _export_lean(args.file, args.output, policy, args.check)
 
 
@@ -256,6 +266,49 @@ def _verify(path: Path, policy: dict[str, str]) -> int:
             print(f"    {r.error.code} at {r.error.path}: {r.error.message}")
     print("ok" if report.ok else "FAILED")
     return 0 if report.ok else 1
+
+
+def _graph(
+    path: Path,
+    policy: dict[str, str],
+    output_format: str,
+    output: Path | None,
+    why: list[str] | None,
+) -> int:
+    """Print or write the dependency graph (tooling-spec §2.5)."""
+    import json
+
+    from axiomweave.knowledge.graph import GraphError, build_graph
+
+    try:
+        graph = build_graph(path.read_bytes(), policy)
+    except GraphError as exc:
+        print(f"REJECTED bundle: {exc}")
+        return 1
+    if why is not None:
+        names = {n.name for n in graph.nodes}
+        for name in why:
+            if name not in names:
+                print(f"axw: {name} is not an accepted declaration of {path}", file=sys.stderr)
+                return 2
+        chain = graph.why(why[0], why[1])
+        if chain is None:
+            print(f"{why[0]} does not use {why[1]}")
+            return 1
+        print(" -> ".join(chain))
+        return 0
+    if output_format == "json":
+        text = json.dumps(graph.to_json(), indent=2, ensure_ascii=False) + "\n"
+    elif output_format == "dot":
+        text = graph.to_dot()
+    else:
+        text = graph.to_text()
+    if output is None:
+        print(text, end="")
+    else:
+        output.write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {len(graph.nodes)} nodes and {len(graph.edges)} edges to {output}")
+    return 0
 
 
 def _export_lean(path: Path, output: Path, policy: dict[str, str], check: bool) -> int:

@@ -10,7 +10,7 @@
 ![Package manager](https://img.shields.io/badge/package%20manager-uv-purple)
 ![Version](https://img.shields.io/badge/target-v0.1.0-lightgrey)
 
-> **개발 상태:** Pre-alpha. 직관주의 명제 논리(L0), 일차 술어 논리(L1), 등식(L2)의 검증 커널(AxiomCore)과 공리적 자연수 산술(L3), Python DSL(`Theory`, 증명 전술, L1의 종·상수·`ForAll`/`Exists`, L2의 `Eq`와 등식 전술), 표준 Theory(`classical`, 직관주의 명제 논리 정리 라이브러리 `propositional`, 페아노 산술 `arith`와 `ctx.induction()`), `axw check`/`axw verify` CLI, Lean 4 내보내기(`axw export-lean`), Z3 반례 탐색(`ctx.counterexample()`), SymPy 기반 다항식 등식 전술(`ctx.ring()`), 직관주의 자동 증명(`ctx.auto()`: 명제 논리 결정 절차와 양화사·등식 탐색), 정리 검색(`ctx.search()`, `axw search`), 증명 탐색 루프(`ctx.prove()`), 자동화 벤치마크(`axw bench`)가 구현되어 있다. 그 밖의 API, CLI 명령, 파일 구조 및 로드맵 항목은 목표 명세이며 구현 또는 배포 완료를 의미하지 않는다.
+> **개발 상태:** Pre-alpha. 직관주의 명제 논리(L0), 일차 술어 논리(L1), 등식(L2)의 검증 커널(AxiomCore)과 공리적 자연수 산술(L3), Python DSL(`Theory`, 증명 전술, L1의 종·상수·`ForAll`/`Exists`, L2의 `Eq`와 등식 전술), 표준 Theory(`classical`, 직관주의 명제 논리 정리 라이브러리 `propositional`, 페아노 산술 `arith`와 `ctx.induction()`), `axw check`/`axw verify` CLI, Lean 4 내보내기(`axw export-lean`), Z3 반례 탐색(`ctx.counterexample()`), SymPy 기반 다항식 등식 전술(`ctx.ring()`), 직관주의 자동 증명(`ctx.auto()`: 명제 논리 결정 절차와 양화사·등식 탐색), 정리 검색(`ctx.search()`, `axw search`), 증명 탐색 루프(`ctx.prove()`), 자동화 벤치마크(`axw bench`), 인증서 의존 그래프(`axw graph`)가 구현되어 있다. 그 밖의 API, CLI 명령, 파일 구조 및 로드맵 항목은 목표 명세이며 구현 또는 배포 완료를 의미하지 않는다.
 
 ## 1. Overview
 
@@ -380,6 +380,7 @@ uv run axw verify proof.axwp --allow NAME=HASH   # 표준 외 공리를 해시�
 uv run axw export-lean proof.axwp -o proof.lean --check   # Lean 4 교차 검증 (docs/interop-spec.md)
 uv run axw search examples/logic/implication.py imp trans  # 이름·명제로 정리 찾기 (docs/ai-spec.md)
 uv run axw bench --json results.json                     # 자동화 벤치마크 (docs/ai-spec.md)
+uv run axw graph proof.axwp --why THEOREM classical.em    # 의존 그래프와 의존 경로 (docs/tooling-spec.md)
 ```
 
 저장소 루트의 래퍼 스크립트로 `uv run` 없이 실행할 수 있다. 래퍼는 어느 디렉터리에서 호출해도 이 프로젝트 환경을 사용하며, 상대 경로는 현재 디렉터리 기준이다.
@@ -455,7 +456,7 @@ uv build
 - [x] **M3 — Arithmetic:** 타입이 지정된 항, 양화사, 등식, 자연수 및 귀납법 ([logic-spec §12–§14](docs/logic-spec.md#12-단편-l1-일차-술어-논리), 표준 Theory `arith`)
 - [x] **M4 — Interoperability:** SymPy, SMT, Lean 연계와 검증 가능한 인증서 변환 (Lean 4 내보내기와 Lean 4.34.1·4.36.0 교차 검증, Z3 반례 탐색, SymPy 다항식 등식 전술: [interop-spec](docs/interop-spec.md))
 - [x] **M5 — AxiomAI:** 정리 검색, 자동 증명 탐색 및 벤치마크 (`ctx.auto()`, `ctx.search()`/`axw search`, `ctx.prove()`, `axw bench` 60문제 중 provable 51문제 해결; 학습된 정책은 이후 과제: [ai-spec](docs/ai-spec.md))
-- [ ] **M6 — Tooling:** Jupyter, IDE 및 증명 지식 그래프
+- [ ] **M6 — Tooling:** Jupyter, IDE 및 증명 지식 그래프 (인증서 의존 그래프 `axw graph` 구현됨: [tooling-spec](docs/tooling-spec.md))
 - [ ] **Long-term:** 고차 논리, 의존 타입 및 고급 수학 라이브러리 연구
 
 첫 번째 릴리스의 완료 기준은 명제 논리 증명 객체를 생성하고 독립적으로 재검증할 수 있으며, 사전에 정의한 잘못된 증명 테스트를 모두 거부하는 것이다. 실제 개발 범위와 일정은 초기 구현 결과에 따라 조정한다.
