@@ -94,8 +94,17 @@ def solve_ring(ctx: ProofContext) -> None:
     ctx.ring()
 
 
-SOLVERS: dict[str, Proof] = {"auto": solve_auto, "search": solve_search, "ring": solve_ring}
-PORTFOLIO = ("auto", "search", "ring")
+def solve_prove(ctx: ProofContext) -> None:
+    ctx.prove()
+
+
+SOLVERS: dict[str, Proof] = {
+    "auto": solve_auto,
+    "search": solve_search,
+    "ring": solve_ring,
+    "prove": solve_prove,
+}
+PORTFOLIO = ("auto", "search", "ring", "prove")
 SOLVER_NAMES = (*SOLVERS, "portfolio")
 
 

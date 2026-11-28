@@ -49,8 +49,10 @@ def test_solvers_and_portfolio() -> None:
     pytest.importorskip("sympy")
     two = run(BY_NAME["arith.two_plus_two"], "portfolio")
     assert two.solved and two.via == "ring" and two.error == ""
-    open_problem = run(BY_NAME["arith.n_ne_succ"], "portfolio")
-    assert not open_problem.solved and open_problem.via == "" and open_problem.error
+    induction = run(BY_NAME["arith.n_ne_succ"], "portfolio")
+    assert induction.solved and induction.via == "prove"
+    false = run(BY_NAME["arith.add_one_self"], "portfolio")
+    assert not false.solved and false.via == "" and false.error
 
 
 def test_unprovable_problems_are_never_verified() -> None:
@@ -81,4 +83,4 @@ def test_records_and_alarms() -> None:
     assert alarms([record]) == ["x.y: expected unprovable but auto verified it"]
     failed = Record("reference", "x.z", "propositional", "provable", "REJECTED", 0.1, None, (), "e")
     assert alarms([failed]) == ["x.z: reference proof failed: e"]
-    assert SOLVER_NAMES == ("auto", "search", "ring", "portfolio")
+    assert SOLVER_NAMES == ("auto", "search", "ring", "prove", "portfolio")

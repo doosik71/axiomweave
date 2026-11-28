@@ -1,6 +1,6 @@
 # AxiomWeave 자동화 명세 (AxiomAI Specification)
 
-> **문서 상태:** 초안(Draft) · §3 확정 · 구현됨 (`axiomweave.ai.propositional`, `ctx.auto`) · §4 확정 · 구현됨 (`axiomweave.ai.search`, `ctx.search`, `axw search`) · §5 확정 · 구현됨 (`axiomweave.bench`, `axw bench`) · §6 확정 · 구현됨 (`ctx.auto(depth, first_order)`) · §7 개정안 검토 대기  
+> **문서 상태:** 초안(Draft) · §3 확정 · 구현됨 (`axiomweave.ai.propositional`, `ctx.auto`) · §4 확정 · 구현됨 (`axiomweave.ai.search`, `ctx.search`, `axw search`) · §5 확정 · 구현됨 (`axiomweave.bench`, `axw bench`) · §6 확정 · 구현됨 (`ctx.auto(depth, first_order)`) · §7 확정 · 구현됨 (`axiomweave.ai.prove`, `ctx.prove`)  
 > 상위 문서: [specification.md](specification.md). 이 문서는 증명을 자동으로 찾는 계층(AxiomAI)을 정의한다. 첫 대상은 명제 논리 결정 절차 `ctx.auto()`(§3)이고, 다음은 정리 검색 `ctx.search()`(§4)와 벤치마크 `axw bench`(§5)이다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위와 원칙
@@ -11,7 +11,7 @@
 | 목표에 맞는 정리 검색과 이름 검색 (§4)                  |                                                             |
 | 문제 집합과 측정 도구 (§5)                              |                                                             |
 | `ctx.auto`의 양화사·등식 규칙 (§6)                      |                                                             |
-| 전술을 조합하는 증명 탐색 루프 `ctx.prove` (§7, 개정안)  |                                                             |
+| 전술을 조합하는 증명 탐색 루프 `ctx.prove` (§7)          |                                                             |
 | 찾은 증명을 기존 전술로 재생하여 도출을 만드는 방법    | 귀납 가설의 일반화, 다시 쓰기 계획                          |
 
 다음 원칙은 이 문서의 모든 자동화에 적용한다.
@@ -371,7 +371,7 @@ ctx.auto(first_order=False)        # §3의 명제 골격 탐색만
 | 항목          | 정의                                                                                             |
 | ------------- | ------------------------------------------------------------------------------------------------ |
 | `first_order` | 기본값 `True`. `False`이면 양화사와 등식을 불투명한 원자로 보는 §3의 탐색이다.                     |
-| `depth`       | 한 가지(branch)에서 $\forall$L과 $\exists$R 적용 횟수의 합의 한도. 기본값 3.                      |
+| `depth`       | 한 가지(branch)에서 $\forall$L과 $\exists$R 적용 횟수의 합의 한도. 기본값 3. $\forall$L은 앞쪽 $\forall$ 전체의 인스턴스화를 1회로 센다. |
 | `limit`       | §3.2와 같은 전체 규칙 적용 한도.                                                                  |
 
 | 실패 (일차 탐색)                       | 메시지                                                                            |
@@ -396,13 +396,14 @@ ctx.auto(first_order=False)        # §3의 명제 골격 탐색만
 | 규칙          | 조건                                        | 전제                                                                            |
 | ------------- | ------------------------------------------- | ------------------------------------------------------------------------------- |
 | $\exists$R    | $C = \exists x{:}S.\, A$                     | $t \in T_S$를 차례로: $\Gamma \Rightarrow A[t/x]$                                |
-| $\forall$L    | $\forall x{:}S.\, A \in \Gamma$ (전제 순서)  | $t \in T_S$를 차례로: $\Gamma, A[t/x] \Rightarrow C$ (원래 전제는 남긴다). 같은 가지에서 같은 $(A, t)$는 한 번만 |
+| $\forall$L    | $\forall \bar{x}.\, A \in \Gamma$ (전제 순서)  | 앞쪽의 $\forall$ 전체를 한 번에 인스턴스화한다. 항 $\bar{t}$는 맞추기로 고른다 (아래). $\Gamma, A[\bar{t}/\bar{x}] \Rightarrow C$ (원래 전제는 남긴다). 인스턴스가 이미 $\Gamma$에 있으면 건너뛴다 |
 | L$\to$Q       | $Q \to D \in \Gamma$, $Q$가 양화된 명제     | $\Gamma' \Rightarrow Q$ 그리고 $\Gamma', D \Rightarrow C$ ($\Gamma'$는 그 함의를 뺀 나머지) |
 
 - 고유 변수의 이름은 현재 증명에서 이미 쓴 변수 이름과 시퀀트의 이름을 피해 정한다. 재생은 그 이름을 `ctx.intro(name)`, `ctx.obtain(f, (name, None))`에 넘긴다.
 - L$\to$원자(§3.3)는 원자뿐 아니라 $\Gamma$에 있는 임의의 명제 $P$에 대해 $P \to B$를 $B$로 바꾼다 (전건 긍정은 항상 건전하다). 이 일반화는 명제 탐색에도 적용되며, $P \in \Gamma$이면 이 규칙은 가역이고 종료성을 해치지 않는다.
 - `∀`L로 얻은 인스턴스가 이미 $\Gamma$에 있으면 그 항은 건너뛴다. 실패한 시퀀트의 기억(§3.3)은 남은 인스턴스화 횟수까지 포함하여 구분한다.
 - $T_S$가 비어 있으면 $\exists$R과 $\forall$L은 그 종에 대해 적용되지 않는다. 이는 종이 비어 있을 수 있다는 논리의 가정과 맞는다 ([logic-spec.md §12](logic-spec.md#12-단편-l1-일차-술어-논리)).
+- **맞추기로 항 고르기 (E-matching).** $A$에서 인스턴스화할 변수를 포함하는 함수 적용 항(예: `add_succ`의 $a + S(b)$)을 패턴으로 삼아, 시퀀트의 항 $T$와 1차 맞추기를 한다. 모든 변수를 포함하는 패턴이 있으면 그 패턴의 맞추기 결과만 쓰고, 없으면 변수를 덮는 패턴들(예: `succ_inj`의 $S(m)$과 $S(n)$)의 맞추기 결과를 조합한다. 어떤 함수 적용에도 나타나지 않는 변수는 그 종의 모든 항 $T_S$를 시도한다 (예: $\forall x.\, A(x)$). 변수마다 따로 인스턴스화하면 두 변수 보조 정리 하나에 깊이 2를 써야 하므로, 산술 보조 정리를 쓰는 탐색(§7)이 `depth` 3 안에서 끝나지 않았다.
 - 탐색은 `depth` 1, 2, …로 반복 심화(iterative deepening)하여, 인스턴스화가 적은 증명을 먼저 찾는다.
 
 ### 6.4. 등식 폐포
@@ -420,7 +421,7 @@ ctx.auto(first_order=False)        # §3의 명제 골격 탐색만
 | ------------- | -------------------------------------------------------- |
 | $\forall$R    | `ctx.intro(name)`                                        |
 | $\exists$L    | `ctx.obtain(f, (name, None))`                            |
-| $\forall$L    | `ctx.spec(f, t)`                                         |
+| $\forall$L    | `ctx.spec(f, t₁, …, tₖ)`                                 |
 | $\exists$R    | `ctx.exists(t)`                                          |
 | 등식 닫기     | `ctx.refl`, `ctx.symm`, `ctx.trans`, `ctx.congr`로 만든 `Fact`로 `ctx.exact` |
 | L$\to$Q       | `k = ctx.have(Q)`(왼쪽 하위 증명을 재생), `ctx.mp(f, k)`로 $D$를 얻고 오른쪽 하위 증명을 재생 |
@@ -437,9 +438,9 @@ ctx.auto(first_order=False)        # §3의 명제 골격 탐색만
 
 - 술어 인자의 등식 다시 쓰기, 산술 공리의 사용, 귀납, 새 함수 항의 생성(완전한 Herbrand 탐색)은 포함하지 않는다.
 
-## 7. 증명 탐색 루프 (개정안)
+## 7. 증명 탐색 루프
 
-> **상태:** 개정안(Proposed) · 검토 대기. 이 절은 기존 전술을 조합하여 증명 계획을 찾는 `ctx.prove()`를 정의한다. 벤치마크 `arithmetic` 범주의 남은 5문제(귀납과 산술 공리가 필요한 문제)가 첫 평가 대상이다.
+> **상태:** 확정 · 구현됨. 이 절은 기존 전술을 조합하여 증명 계획을 찾는 `ctx.prove()`를 정의한다. 벤치마크 `arithmetic` 범주의 남은 5문제(귀납과 산술 공리가 필요한 문제)가 첫 평가 대상이다.
 
 ### 7.1. 개념
 
@@ -500,6 +501,14 @@ ctx.prove(induction_depth=1, max_plans=50)
 
 - 풀이기 `prove`를 추가한다 (`ctx.prove()`). `portfolio`는 `auto`, `search`, `ring`, `prove` 순서로 시도한다.
 - 평가 목표: `arithmetic` provable 18문제 가운데 `prove`가 16문제 이상, `portfolio`가 17문제 이상을 푼다. 다른 범주의 결과는 나빠지지 않아야 하며, `unprovable` 문제는 경보 없이 실패해야 한다.
+
+**결과** (비규범, 2026-11-29): `prove`가 `arithmetic` 18/18을 푼다 (귀납이 필요한 `n_ne_succ`, `add_cancel_right`, `add_eq_zero` 포함, 각 0.5초 이하). `portfolio`는 provable 51문제를 모두 풀고, `unprovable` 9문제는 경보 없이 실패한다. 전체 벤치마크는 11.4초이며, 명제 탐색의 PHP(5, 4) 단계 수(67 656)는 바뀌지 않았다.
+
+| 범주 (provable 수) | `auto` | `search` | `ring` | `prove` | `portfolio` |
+| ------------------ | ------ | -------- | ------ | ------- | ----------- |
+| `propositional` (20) | 20 | 0 | 0  | 20 | 20 |
+| `first_order` (13)   | 13 | 0 | 0  | 13 | 13 |
+| `arithmetic` (18)    | 0  | 2 | 13 | 18 | 18 |
 
 ### 7.7. 범위 밖
 

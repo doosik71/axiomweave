@@ -242,6 +242,14 @@ class Search:
             if p.tag == "imp" and p.left in gamma:
                 sub = self.prove(_add(_without(gamma, p), p.right), goal, budget)
                 return None if sub is None else Step("imp_atom", p, (sub,), extra=p.left)
+        if fo:  # L→= (ai-spec §7.5): the antecedent follows by the equality closure
+            equations = [q for q in gamma if q.tag == "eq"]
+            for p in gamma:
+                if p.tag == "imp" and p.left.tag == "eq":
+                    proof = _prove_eq(*p.left.sides, equations)
+                    if proof is not None:
+                        sub = self.prove(_add(_without(gamma, p), p.right), goal, budget)
+                        return None if sub is None else Step("imp_eq", p, (sub,), eq=proof)
         for p in gamma:
             if p.tag != "imp":
                 continue
@@ -305,16 +313,124 @@ class Search:
         for p in gamma:
             if p.tag != "forall":
                 continue
-            for t in terms:
-                if t.sort != p.var.sort:
-                    continue
-                instance = p.body.subst_var(p.var, t)
+            for chosen, instance in _instances(p, terms):
                 if instance in gamma:
                     continue
                 sub = self.prove(_add(gamma, instance), goal, budget - 1)
                 if sub is not None:
-                    return Step("forall_l", p, (sub,), extra=t)
+                    return Step("forall_l", p, (sub,), extra=chosen)
         return None
+
+
+# --- instantiation by matching (ai-spec §6.3) -----------------------------------------
+
+
+def _match(pattern: Term, term: Term, keys: frozenset[VarKey], subst: dict[VarKey, Term]) -> bool:
+    """First-order matching of `pattern` (variables in `keys` are holes) against `term`."""
+    pn = pattern._node
+    if pn[0] == "var" and pattern.key in keys:
+        if pattern.sort != term.sort:
+            return False
+        known = subst.get(pattern.key)
+        if known is None:
+            subst[pattern.key] = term
+            return True
+        return known == term
+    if pn[0] == "var":
+        return pattern == term
+    tn = term._node
+    if tn[0] != "app" or tn[1].name != pn[1].name or len(tn[2]) != len(pn[2]):
+        return False
+    return all(_match(a, b, keys, subst) for a, b in zip(pn[2], tn[2], strict=True))
+
+
+def _patterns(body: Prop, keys: frozenset[VarKey]) -> list[tuple[Term, frozenset[VarKey]]]:
+    """Function applications in `body` that mention instantiated variables, with those
+    variables; terms under an inner binder of their own variables are left out."""
+    found: list[tuple[Term, frozenset[VarKey]]] = []
+
+    def term(t: Term, inner: frozenset[VarKey]) -> None:
+        if t._node[0] != "app":
+            return
+        free = t.free_vars()
+        mine = free & keys
+        if mine and not (free & inner) and all(t != f for f, _ in found):
+            found.append((t, frozenset(mine)))
+        for arg in t._node[2]:
+            term(arg, inner)
+
+    def prop(p: Prop, inner: frozenset[VarKey]) -> None:
+        tag = p.tag
+        if tag in ("pvar", "pred"):
+            for arg in p.args:
+                term(arg, inner)
+        elif tag == "eq":
+            for side in p.sides:
+                term(side, inner)
+        elif tag in _QUANTIFIERS:
+            prop(p.body, inner | {p.var.key})
+        elif tag in ("and", "or", "imp"):
+            prop(p.left, inner)
+            prop(p.right, inner)
+
+    prop(body, frozenset())
+    return found
+
+
+def _instances(p: Prop, terms: Sequence[Term]) -> list[tuple[tuple[Term, ...], Prop]]:
+    """Instances of the whole ∀ prefix of p, chosen by matching its function
+    applications against the terms of the sequent (all terms of the sort when a
+    variable occurs in no application)."""
+    variables: list[Term] = []
+    body = p
+    while body.tag == "forall":
+        variables.append(body.var)
+        body = body.body
+    keys = frozenset(v.key for v in variables)
+    patterns = _patterns(body, keys)
+    full = [pattern for pattern, mine in patterns if mine == keys]
+    substitutions: list[dict[VarKey, Term]] = []
+    if full:
+        for pattern in full:
+            for t in terms:
+                subst: dict[VarKey, Term] = {}
+                if _match(pattern, t, keys, subst):
+                    substitutions.append(subst)
+    else:
+        choices: list[list[dict[VarKey, Term]]] = []
+        covered: set[VarKey] = set()
+        for pattern, mine in sorted(patterns, key=lambda item: -len(item[1])):
+            if mine - covered:
+                options = []
+                for t in terms:
+                    subst = {}
+                    if _match(pattern, t, keys, subst):
+                        options.append(subst)
+                choices.append(options)
+                covered |= mine
+        for v in variables:
+            if v.key not in covered:
+                choices.append([{v.key: t} for t in terms if t.sort == v.sort])
+        for combination in itertools.product(*choices):
+            merged: dict[VarKey, Term] = {}
+            if all(
+                merged.setdefault(key, value) == value
+                for part in combination
+                for key, value in part.items()
+            ):
+                substitutions.append(merged)
+    result: list[tuple[tuple[Term, ...], Prop]] = []
+    seen: set[tuple[Term, ...]] = set()
+    for subst in substitutions:
+        chosen = tuple(subst[v.key] for v in variables)
+        if chosen in seen:
+            continue
+        seen.add(chosen)
+        instance = p
+        for t in chosen:
+            instance = instance.body.subst_var(instance.var, t)
+        result.append((chosen, instance))
+    return result
 
 
 # --- replay (ai-spec §3.4, §6.5) -----------------------------------------------------
@@ -359,6 +475,10 @@ class Replay:
         elif rule == "imp_atom":
             b = ctx.mp(facts[p], facts[step.extra])
             self.run(step.subs[0], {**facts, p.right: b})
+        elif rule == "imp_eq":
+            assert step.eq is not None
+            b = ctx.mp(facts[p], self._eq(step.eq, facts))
+            self.run(step.subs[0], {**facts, p.right: b})
         elif rule == "imp_and":
             self.run(step.subs[0], {**facts, **self._curry(p, facts[p])})
         elif rule == "imp_or":
@@ -379,7 +499,7 @@ class Replay:
             ctx.exists(step.extra)
             self.run(step.subs[0], facts)
         elif rule == "forall_l":
-            g = ctx.spec(facts[p], step.extra)
+            g = ctx.spec(facts[p], *step.extra)
             self.run(step.subs[0], {**facts, g.prop: g})
         elif rule == "imp_q":
             k = ctx.have(p.left)

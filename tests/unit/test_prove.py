@@ -1,0 +1,148 @@
+"""Proof search loop `ctx.prove()` and its auto additions (ai-spec §6.3, §7)."""
+
+from collections.abc import Callable
+
+import pytest
+
+from axiomweave import Eq, ForAll, Ne, ProofContext, Prop, Status, Theory, Var
+from axiomweave.ai.prove import MAX_LEMMAS, Plan, select_lemmas
+from axiomweave.bench import run
+from axiomweave.bench.problems import PROBLEMS
+from axiomweave.lib.arithmetic.peano import Nat, add, arith, succ, succ_inj, succ_ne_zero, zero
+from axiomweave.lib.logic.classical import classical
+
+BY_NAME = {p.name: p for p in PROBLEMS}
+m, n = Var("m", Nat), Var("n", Nat)
+
+
+def proved(statement: Prop, body: Callable[[ProofContext], None], imports=(arith,)) -> object:
+    thy = Theory("demo.prove", imports=list(imports))
+
+    @thy.theorem
+    def t() -> Prop:
+        return statement
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        body(ctx)
+
+    return thy.check().results[-1]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "arith.n_ne_succ",
+        "arith.add_cancel_right",
+        "arith.add_eq_zero",
+        "arith.succ_inj_add",
+        "arith.one_ne_two",
+    ],
+)
+def test_prove_solves_problems_needing_induction_or_axioms(name: str) -> None:
+    record = run(BY_NAME[name], "prove")
+    assert record.solved, record.error
+    assert "classical.em" not in record.axioms
+
+
+def test_prove_returns_the_plan() -> None:
+    plans: list[Plan] = []
+
+    def body(ctx: ProofContext) -> None:
+        plans.append(ctx.prove())
+
+    result = proved(ForAll(n, Ne(n, succ(n))), body)
+    assert result.status is Status.VERIFIED, str(result)  # type: ignore[attr-defined]
+    plan = plans[0]
+    assert plan.kind == "induction"
+    assert str(plan).startswith("induction@0(auto(using=[arith.succ_ne_zero")
+
+
+def test_failure_leaves_the_state_unchanged() -> None:
+    states: list[str] = []
+
+    def body(ctx: ProofContext) -> None:
+        ctx.intro()
+        before = str(ctx)
+        with pytest.raises(Exception, match=r"prove: no plan found \(\d+ plans tried\)"):
+            ctx.prove(max_plans=5)
+        states.extend([before, str(ctx)])
+
+    result = proved(ForAll(m, Eq(add(m, succ(zero)), m)), body)  # false, so unprovable
+    assert result.status is Status.UNPROVEN  # type: ignore[attr-defined]
+    assert states[0] == states[1]
+
+
+def test_explicit_lemmas() -> None:
+    plans: list[Plan] = []
+
+    def body(ctx: ProofContext) -> None:
+        plans.append(ctx.prove(lemmas=[succ_inj, succ_ne_zero]))
+
+    result = proved(Ne(succ(zero), succ(succ(zero))), body)
+    assert result.status is Status.VERIFIED  # type: ignore[attr-defined]
+    assert plans[0].lemmas == (succ_inj, succ_ne_zero)
+
+
+def test_lemma_selection() -> None:
+    chosen: list[tuple[str, ...]] = []
+
+    def body(ctx: ProofContext) -> None:
+        chosen.append(tuple(h.name for h in select_lemmas(ctx, ctx.goals[0])))
+        ctx.prove()
+
+    result = proved(ForAll(n, Ne(n, succ(n))), body, imports=(arith, classical))
+    assert result.status is Status.VERIFIED  # type: ignore[attr-defined]
+    names = chosen[0]
+    assert len(names) <= MAX_LEMMAS
+    assert names == ("arith.succ_inj",)  # succ_ne_zero mentions zero, absent from the goal
+    # theorems with add or mul and classical theorems (schematic, em) are not chosen
+
+
+def test_arguments() -> None:
+    errors: list[str] = []
+
+    def body(ctx: ProofContext) -> None:
+        for kwargs in ({"induction_depth": -1}, {"max_plans": 0}):
+            try:
+                ctx.prove(**kwargs)  # type: ignore[arg-type]
+            except Exception as exc:  # noqa: BLE001 - recorded and asserted below
+                errors.append(type(exc).__name__)
+        ctx.prove()
+
+    proved(Eq(add(zero, zero), zero), body)
+    assert errors == ["AxwTypeError", "AxwTypeError"]
+
+
+# --- auto additions used by the loop ---------------------------------------------------
+
+
+def test_auto_uses_equalities_derived_by_closure() -> None:
+    # (a = b → P), b = a ⊢ P needs the antecedent by symmetry (L→=, ai-spec §7.5).
+    thy = Theory("demo.prove.eq")
+    U = thy.sort("U")
+    a = thy.const("a", [], U)
+    b = thy.const("b", [], U)
+    P = Prop.symbol("P")
+
+    @thy.theorem
+    def t() -> Prop:
+        return (Eq(a, b) >> P) >> (Eq(b, a) >> P)
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        ctx.auto()
+
+    assert thy.check().ok
+
+
+def test_auto_instantiates_the_whole_prefix_by_matching() -> None:
+    def body(ctx: ProofContext) -> None:
+        ctx.intro()
+        ctx.intro()
+        h = ctx.intro()  # S(m) = S(n)
+        ctx.auto(using=[h, ctx.thm(succ_inj)], depth=1)  # one instantiation of ∀m n
+
+    statement = ForAll([m, n], Eq(succ(m), succ(n)) >> Eq(m, n))
+    result = proved(statement, body)
+    assert result.status is Status.VERIFIED, str(result)  # type: ignore[attr-defined]

@@ -716,6 +716,27 @@ class ProofContext:
             facts.setdefault(fact.prop, fact)
         auto(self, facts, limit, depth, first_order)
 
+    # --- proof search loop (ai-spec §7.2) ------------------------------------------------
+
+    def prove(
+        self,
+        lemmas: Sequence[object] | None = None,
+        induction_depth: int | None = None,
+        max_plans: int | None = None,
+    ) -> Any:
+        """Find a plan of intro, induction, auto and ring that closes the current goal,
+        trying each plan in a trial context first; return the plan used."""
+        from axiomweave.ai.prove import DEFAULT_INDUCTION_DEPTH, DEFAULT_MAX_PLANS, prove
+
+        depth = DEFAULT_INDUCTION_DEPTH if induction_depth is None else induction_depth
+        plans = DEFAULT_MAX_PLANS if max_plans is None else max_plans
+        if type(depth) is not int or depth < 0:
+            raise AxwTypeError(f"prove: induction_depth must be a non-negative int, got {depth!r}")
+        if type(plans) is not int or plans <= 0:
+            raise AxwTypeError(f"prove: max_plans must be a positive int, got {plans!r}")
+        self._current()
+        return prove(self, lemmas, depth, plans)
+
     # --- theorem search (ai-spec §4.4) -------------------------------------------------
 
     def search(self, limit: int | None = None) -> tuple[Any, ...]:
