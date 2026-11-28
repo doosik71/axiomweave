@@ -27,6 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="elaborate and verify the theories in a Python file")
     check.add_argument("file", type=Path)
+    check.add_argument("--json", action="store_true", help="print the results as JSON")
     verify = commands.add_parser("verify", help="verify a certificate bundle with the kernel")
     verify.add_argument("file", type=Path)
     search = commands.add_parser(
@@ -54,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     graph.add_argument("--format", choices=("text", "dot", "json"), default="text")
     graph.add_argument("-o", "--output", type=Path, help="write the graph to a file")
     graph.add_argument("--why", nargs=2, metavar=("THEOREM", "TARGET"))
+    commands.add_parser("lsp", help="run the language server on stdin/stdout (tooling-spec §4)")
     for sub in (verify, export, graph):
         sub.add_argument(
             "--allow",
@@ -69,6 +71,12 @@ def main(argv: list[str] | None = None) -> int:
         problem = "not a file" if path.exists() else "no such file"
         print(f"axw: {path}: {problem}", file=sys.stderr)
         return 2
+    if args.command == "lsp":
+        from axiomweave.interfaces.lsp import main as lsp_main
+
+        return lsp_main()
+    if args.command == "check" and args.json:
+        return _check_json(args.file)
     try:
         if args.command == "check":
             return _check(args.file)
@@ -92,12 +100,25 @@ def main(argv: list[str] | None = None) -> int:
 class _LoadError(Exception):
     """The user's Python file raised an exception while it was imported."""
 
+    def __init__(self, message: str, line: int | None) -> None:
+        super().__init__(message)
+        self.line = line  # line in the user's file where the exception was raised
+
 
 def _load_module(path: Path) -> ModuleType:
     try:
         return _import(path)
     except Exception as exc:  # any failure of user code is reported
-        raise _LoadError(f"{path}: {type(exc).__name__}: {exc}") from exc
+        import traceback
+
+        target = str(path.resolve()).lower()
+        frames = [
+            f
+            for f in traceback.extract_tb(exc.__traceback__)
+            if str(Path(f.filename).resolve()).lower() == target
+        ]
+        line = frames[-1].lineno if frames else getattr(exc, "lineno", None)
+        raise _LoadError(f"{path}: {type(exc).__name__}: {exc}", line) from exc
 
 
 def _import(path: Path) -> ModuleType:
@@ -125,6 +146,66 @@ def _check(path: Path) -> int:
         report = theory.check()
         print(report)
         ok = ok and report.ok
+    return 0 if ok else 1
+
+
+def _check_json(path: Path) -> int:
+    """`axw check --json` (tooling-spec §4.3): the results of every root theory."""
+    import json
+
+    from axiomweave.language.theory import Theorem, Theory
+
+    def location(text: str | None) -> tuple[str | None, int | None]:
+        if not text:
+            return None, None
+        file, _, line = text.rpartition(":")
+        return (file, int(line)) if line.isdigit() else (text, None)
+
+    result: dict[str, object] = {"file": str(path), "error": None, "theories": []}
+    ok = False
+    try:
+        module = _load_module(path)
+    except _LoadError as exc:
+        result["error"] = {"message": str(exc), "line": exc.line}
+    else:
+        theories = [v for v in vars(module).values() if isinstance(v, Theory)]
+        imported = {id(t) for theory in theories for t in _imports_closure(theory)}
+        roots = [t for t in theories if id(t) not in imported]
+        ok = bool(roots)
+        entries = []
+        for theory in roots:
+            report = theory.check()
+            ok = ok and report.ok
+            handles = {d.name: d for d in theory.environment() if isinstance(d, Theorem)}
+            theorems = []
+            for r in report.results:
+                source = handles[r.name].source if r.name in handles else None
+                diagnostics = []
+                for d in r.diagnostics:
+                    file, line = location(d.location)
+                    diagnostics.append(
+                        {
+                            "stage": d.stage,
+                            "message": d.message,
+                            "code": d.code,
+                            "file": file,
+                            "line": line,
+                            "goals": d.goals,
+                        }
+                    )
+                theorems.append(
+                    {
+                        "name": r.name,
+                        "status": r.status.value,
+                        "axioms": sorted(r.axioms or ()),
+                        "file": source[0] if source else None,
+                        "line": source[1] if source else None,
+                        "diagnostics": diagnostics,
+                    }
+                )
+            entries.append({"theory": theory.name, "ok": report.ok, "theorems": theorems})
+        result["theories"] = entries
+    print(json.dumps(result, ensure_ascii=False))
     return 0 if ok else 1
 
 

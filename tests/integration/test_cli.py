@@ -236,3 +236,70 @@ def test_graph_command(tmp_path: Path) -> None:
     assert no_path.returncode == 1
     unknown = axw("graph", str(certificate), "--why", "nope.x", "examples.first_order.U")
     assert unknown.returncode == 2
+
+
+def test_lsp_server_end_to_end(tmp_path: Path) -> None:
+    from axiomweave.interfaces.lsp import read_message, write_message
+
+    source = tmp_path / "proofs.py"
+    source.write_text(
+        "from axiomweave import Prop, Theory\n"
+        "P, Q = Prop.symbol('P'), Prop.symbol('Q')\n"
+        "thy = Theory('demo.lsp')\n"
+        "@thy.theorem\n"
+        "def good():\n"
+        "    return P >> P\n"
+        "@thy.proof(good)\n"
+        "def _(ctx):\n"
+        "    ctx.auto()\n"
+        "@thy.theorem\n"
+        "def bad():\n"
+        "    return P >> Q\n"
+        "@thy.proof(bad)\n"
+        "def _(ctx):\n"
+        "    ctx.intro()\n"
+        "    ctx.assumption()\n",
+        encoding="utf-8",
+    )
+    uri = source.as_uri()
+    process = subprocess.Popen(
+        [sys.executable, "-m", "axiomweave.cli", "lsp"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        cwd=ROOT,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+    )
+    assert process.stdin is not None and process.stdout is not None
+    send = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+        {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": {
+                "textDocument": {"uri": uri, "languageId": "python", "version": 1, "text": ""}
+            },
+        },
+    ]
+    for message in send:
+        write_message(process.stdin, message)
+    assert read_message(process.stdout)["id"] == 1
+    published = read_message(process.stdout)
+    diagnostics = published["params"]["diagnostics"]
+    assert len(diagnostics) == 1
+    assert diagnostics[0]["range"]["start"]["line"] == 15  # ctx.assumption() on line 16
+    assert "demo.lsp.bad" in diagnostics[0]["message"] and "⊢ Q" in diagnostics[0]["message"]
+    write_message(
+        process.stdin,
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/hover",
+            "params": {"textDocument": {"uri": uri}, "position": {"line": 3, "character": 1}},
+        },
+    )
+    hover = read_message(process.stdout)
+    assert hover["result"]["contents"]["value"].startswith("**VERIFIED** `demo.lsp.good`")
+    write_message(process.stdin, {"jsonrpc": "2.0", "id": 3, "method": "shutdown"})
+    assert read_message(process.stdout)["result"] is None
+    write_message(process.stdin, {"jsonrpc": "2.0", "method": "exit"})
+    assert process.wait(timeout=60) == 0

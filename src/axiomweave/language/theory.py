@@ -124,6 +124,7 @@ class Theorem:
         self.status = Status.UNPROVEN
         self.axioms: frozenset[str] | None = None
         self._proof: ProofFunction | None = None
+        self.source: tuple[str, int] | None = None  # (file, line) of the statement function
 
     def __repr__(self) -> str:
         return f"<Theorem {self.name}: {self.statement} ({self.status.value})>"
@@ -251,6 +252,9 @@ class Theory:
     def theorem(self, function: Callable[[], Prop]) -> Theorem:
         """Declare a theorem; prove it with `@thy.proof` and verify it with `check()`."""
         handle = Theorem(self, *self._statement(function))
+        code = getattr(function, "__code__", None)
+        if code is not None:
+            handle.source = (code.co_filename, code.co_firstlineno)
         self._declarations.append(handle)
         return handle
 

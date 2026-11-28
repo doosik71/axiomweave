@@ -37,7 +37,7 @@
 | [`docs/language-spec.md`](language-spec.md) | Python DSL 표면 문법, Elaboration, 전술 인터페이스       | 초안   |
 | [`docs/interop-spec.md`](interop-spec.md)   | 외부 시스템 연계: Lean 4 내보내기와 교차 검증            | 초안   |
 | [`docs/ai-spec.md`](ai-spec.md)             | 자동화(AxiomAI): 명제 논리 결정 절차와 이후 탐색          | 초안   |
-| [`docs/tooling-spec.md`](tooling-spec.md)   | 도구: 인증서 의존 그래프(AxiomGraph), Jupyter 표시, 이후 IDE | 초안   |
+| [`docs/tooling-spec.md`](tooling-spec.md)   | 도구: 인증서 의존 그래프(AxiomGraph), Jupyter 표시, 언어 서버 | 초안   |
 | [`docs/proposal.md`](proposal.md)           | 개발 배경과 장기 목표 (비규범적)                         | 작성됨 |
 | [`README.md`](../README.md)                 | 프로젝트 소개 및 개발 환경 (비규범적)                    | 작성됨 |
 
