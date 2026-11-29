@@ -273,15 +273,33 @@ def test_premises_matching_hypotheses_focus_the_selection() -> None:
 
 def test_forward_steps_put_closing_conclusions_first() -> None:
     # ¬prime(1): the conjunct 2 ≤ 1 is lt(1, 1), so lt_irrefl gives ⊥ in one step.
-    from axiomweave.ai.prove import _forward_steps, _hypothesis_facts
+    from axiomweave.ai.prove import _applicable, _hypothesis_facts
     from axiomweave.bench.core import problem_theory
 
-    steps: list[tuple[str, tuple[str, ...]]] = []
+    steps: list[tuple[str, tuple[str, ...], bool]] = []
 
     def body(ctx: ProofContext) -> None:
-        found = _forward_steps(ctx, _hypothesis_facts(ctx))
-        steps.extend((h.name, tuple(str(t) for t in terms)) for h, terms in found)  # type: ignore[attr-defined]
+        for rule, terms, closes in _applicable(ctx, _hypothesis_facts(ctx)):
+            steps.append((getattr(rule, "name", "hyp"), tuple(str(t) for t in terms), closes))
 
     problem_theory(BY_NAME["arith.not_prime_one"], body).check()
-    assert steps[0] == ("arith.order.lt_irrefl", ("succ(zero)",))
-    assert ("arith.order.le_of_succ_le_succ", ("succ(zero)", "zero")) in steps
+    assert steps[0] == ("arith.order.lt_irrefl", ("succ(zero)",), True)
+    assert ("arith.order.le_of_succ_le_succ", ("succ(zero)", "zero"), False) in steps
+
+
+def test_forward_chaining_uses_hypotheses_as_rules() -> None:
+    # is_gcd_unique: each gcd hypothesis ∀d. d ∣ a → d ∣ b → d ∣ g applied to the
+    # other gcd gives g ∣ h and h ∣ g, and dvd_antisymm then closes g = h.
+    from axiomweave.ai.prove import Planner
+    from axiomweave.bench.core import problem_theory
+
+    plans: list[Plan | None] = []
+
+    def body(ctx: ProofContext) -> None:
+        plans.append(Planner(ctx, None, 100)._forward(ctx.goals[0]))
+
+    problem_theory(BY_NAME["arith.is_gcd_unique"], body).check()
+    plan = plans[0]
+    assert plan is not None and plan.kind == "forward"
+    rules = [getattr(rule, "name", "hyp") for rule, _ in plan.steps]
+    assert rules.count("hyp") >= 2 and rules[-1] == "arith.divisibility.dvd_antisymm"

@@ -23,7 +23,9 @@ DEFAULT_INDUCTION_DEPTH = 1
 DEFAULT_MAX_PLANS = 50
 PLAN_AUTO_LIMIT = 20_000  # auto steps per trial (ai-spec §7.4)
 DEEP_DEPTH = 6  # the deeper auto plans (ai-spec §7.4)
-FORWARD_STEPS = 2  # forward lemma applications tried per goal (ai-spec §7.4)
+FORWARD_ROUNDS = 3  # forward chaining rounds (ai-spec §7.4)
+FORWARD_WIDTH = 8  # new facts kept per round
+FORWARD_MATCHES = 64  # substitutions considered per rule
 
 
 @dataclass(frozen=True)
@@ -31,8 +33,9 @@ class Plan:
     """`kind` is "auto", "ring", "lemmas" (intro, then auto with `lemmas`),
     "induction" (`intros` intros, induction, then `subs` for base and step) or
     "witness_ring" (destructure, give `witness`, eliminate defined variables, ring),
-    "split" (intro, split, `subs` for the two sides) or "forward" (apply `lemmas[0]`
-    at `terms` to hypotheses, keep the result as a hypothesis, then `subs[0]`).
+    "split" (intro, split, `subs` for the two sides) or "forward" (apply each rule
+    of `steps` at its terms to the hypotheses, keeping every result as a hypothesis,
+    then `subs[0]`; a rule is a lemma handle or a hypothesis formula).
     `depth` is the auto depth (None: the default)."""
 
     kind: str
@@ -41,7 +44,7 @@ class Plan:
     subs: tuple["Plan", ...] = ()
     depth: int | None = None
     witness: Term | None = None
-    terms: tuple[Term, ...] = ()
+    steps: tuple[tuple[object, tuple[Term, ...]], ...] = ()
 
     def __str__(self) -> str:
         deep = f"depth={self.depth}" if self.depth is not None else ""
@@ -55,7 +58,8 @@ class Plan:
         if self.kind == "split":
             return f"split({self.subs[0]}; {self.subs[1]})"
         if self.kind == "forward":
-            return f"forward({_lemma_name(self.lemmas[0])}; {self.subs[0]})"
+            rules = ", ".join(_rule_name(rule) for rule, _ in self.steps)
+            return f"forward({rules}; {self.subs[0]})"
         return f"{self.kind}({deep})"
 
 
@@ -152,16 +156,28 @@ def execute(ctx: "ProofContext", plan: Plan) -> None:
             with ctx.focus():
                 execute(ctx, sub)
     elif plan.kind == "forward":
-        derived = _forward_fact(ctx, plan.lemmas[0], plan.terms, _hypothesis_facts(ctx))
-        ctx.have(derived.prop)
-        with ctx.focus():
-            ctx.exact(derived)
+        known = _hypothesis_facts(ctx)
+        for rule, terms in plan.steps:
+            known.extend(_with_conjuncts(ctx, [_keep(ctx, _apply(ctx, rule, terms, known))]))
         execute(ctx, plan.subs[0])
     else:  # pragma: no cover - plans are built only here
         raise AssertionError(plan.kind)
 
 
-# --- one-step forward reasoning (ai-spec §7.4) ----------------------------------------
+# --- forward chaining (ai-spec §7.4) -------------------------------------------------
+
+
+def _rule_name(rule: object) -> str:
+    return "hyp" if isinstance(rule, Prop) else _lemma_name(rule)
+
+
+def _with_conjuncts(ctx: "ProofContext", facts: list["Fact"]) -> list["Fact"]:
+    index = 0
+    while index < len(facts):
+        if facts[index].prop.tag == "and":
+            facts.extend([ctx.and_left(facts[index]), ctx.and_right(facts[index])])
+        index += 1
+    return facts
 
 
 def _hypothesis_facts(ctx: "ProofContext") -> list["Fact"]:
@@ -170,13 +186,7 @@ def _hypothesis_facts(ctx: "ProofContext") -> list["Fact"]:
 
     _intro_prefix(ctx)
     goal = ctx._current()
-    facts = [Fact(prop, _hyp(name), goal.names) for name, prop in goal.context]
-    index = 0
-    while index < len(facts):
-        if facts[index].prop.tag == "and":
-            facts.extend([ctx.and_left(facts[index]), ctx.and_right(facts[index])])
-        index += 1
-    return facts
+    return _with_conjuncts(ctx, [Fact(prop, _hyp(name), goal.names) for name, prop in goal.context])
 
 
 def _prefix(statement: Prop) -> tuple[list[Term], Prop]:
@@ -188,69 +198,96 @@ def _prefix(statement: Prop) -> tuple[list[Term], Prop]:
     return variables, body
 
 
-def _match_all(
+def _match_every(
     premises: list[Prop], props: list[Prop], keys: frozenset[Any], subst: dict[Any, Term]
-) -> dict[Any, Term] | None:
-    """A substitution matching every premise to some hypothesis (first found)."""
+) -> list[dict[Any, Term]]:
+    """Substitutions matching every premise to some hypothesis (at most FORWARD_MATCHES)."""
     if not premises:
-        return subst
+        return [subst]
+    found: list[dict[Any, Term]] = []
     for prop in props:
         trial = dict(subst)
         if _prop_match(premises[0], prop, keys, trial):
-            found = _match_all(premises[1:], props, keys, trial)
-            if found is not None:
-                return found
-    return None
+            found.extend(_match_every(premises[1:], props, keys, trial))
+            if len(found) >= FORWARD_MATCHES:
+                return found[:FORWARD_MATCHES]
+    return found
 
 
-def _forward_steps(
-    ctx: "ProofContext", facts: list["Fact"]
-) -> list[tuple[object, tuple[Term, ...]]]:
-    """Lemmas whose premises all match hypotheses, with the instantiating terms:
-    first those concluding ⊥ or the target, then by the size of the matched
-    premises; conclusions already known are skipped."""
+def _rules(ctx: "ProofContext", facts: list["Fact"]) -> list[tuple[object, Prop, int]]:
+    """Forward rules: hypotheses with premises (∀x̄. A → … → B or A → B), then
+    eligible lemmas (§7.3 conditions 1, 2, 4, 5); a hypothesis rule gets a bonus."""
     props = [f.prop for f in facts]
     goal_exists = any(_has_exists(p) for p in [ctx.goals[0].target, *props])
-    ranked: list[tuple[int, int, object, tuple[Term, ...]]] = []
+    rules: list[tuple[object, Prop, int]] = []
+    for prop in props:
+        if _premises(_prefix(prop)[1])[0]:
+            rules.append((prop, prop, 100))
     candidates = ctx._candidates() if ctx._candidates is not None else ()
-    for index, (handle, axioms) in enumerate(candidates):
+    for handle, axioms in candidates:
         ref = ctx._resolve(handle)
         statement = ref.statement
         if "classical.em" in axioms or ref.sort_params or statement.signature():
             continue
         if _permutative(statement) or (_has_exists(statement) and not goal_exists):
             continue
+        rules.append((handle, statement, 0))
+    return rules
+
+
+def _applicable(
+    ctx: "ProofContext", facts: list["Fact"]
+) -> list[tuple[object, tuple[Term, ...], bool]]:
+    """Rule applications whose premises all match hypotheses and whose conclusions
+    are new: (rule, terms, closes the goal). Those concluding ⊥ or the target come
+    first, then hypothesis rules, then by the size of the matched premises."""
+    props = [f.prop for f in facts]
+    target = ctx.goals[0].target
+    ranked: list[tuple[int, int, object, tuple[Term, ...], bool]] = []
+    seen: set[Prop] = set(props)
+    for order, (rule, statement, bonus) in enumerate(_rules(ctx, facts)):
         variables, body = _prefix(statement)
         premises, conclusion = _premises(body)
-        if not premises:
-            continue
         keys = frozenset(v.key for v in variables)
-        subst = _match_all(premises, props, keys, {})
-        if subst is None or any(v.key not in subst for v in variables):
-            continue
-        terms = tuple(subst[v.key] for v in variables)
-        instance = conclusion
-        for v, t in zip(variables, terms, strict=True):
-            instance = instance.subst_var(v, t)
-        if instance in props:
-            continue
-        score = sum(_size(p) for p in premises)
-        if instance.tag == "false" or instance == ctx.goals[0].target:
-            score += 1000  # the step closes the goal by itself
-        ranked.append((-score, index, handle, terms))
+        size = sum(_size(p) for p in premises)
+        for subst in _match_every(premises, props, keys, {}):
+            if any(v.key not in subst for v in variables):
+                continue
+            terms = tuple(subst[v.key] for v in variables)
+            instance = conclusion
+            for v, t in zip(variables, terms, strict=True):
+                instance = instance.subst_var(v, t)
+            if instance in seen:
+                continue
+            seen.add(instance)
+            closes = instance.tag == "false" or instance == target
+            score = (1000 if closes else 0) + bonus + size
+            ranked.append((-score, order, rule, terms, closes))
     ranked.sort(key=lambda r: r[:2])
-    return [(handle, terms) for _, _, handle, terms in ranked]
+    return [(rule, terms, closes) for _, _, rule, terms, closes in ranked]
 
 
-def _forward_fact(
-    ctx: "ProofContext", handle: object, terms: tuple[Term, ...], facts: list["Fact"]
+def _apply(
+    ctx: "ProofContext", rule: object, terms: tuple[Term, ...], facts: list["Fact"]
 ) -> "Fact":
-    """The lemma at `terms`, with each premise discharged by an equal hypothesis."""
-    fact = ctx.spec(ctx.thm(handle), *terms)
+    """The rule at `terms`, with each premise discharged by an equal hypothesis."""
+    if isinstance(rule, Prop):
+        fact = next(f for f in facts if f.prop == rule)
+        fact = ctx.spec(fact, *terms) if terms else fact
+    else:
+        fact = ctx.spec(ctx.thm(rule), *terms) if terms else ctx.thm(rule)
     while fact.prop.tag == "imp":
         premise = fact.prop.left
         fact = ctx.mp(fact, next(f for f in facts if f.prop == premise))
     return fact
+
+
+def _keep(ctx: "ProofContext", derived: "Fact") -> "Fact":
+    """Add a derived fact to the goal as a hypothesis (have, then exact)."""
+    kept = ctx.have(derived.prop)
+    with ctx.focus():
+        ctx.exact(derived)
+    return kept
 
 
 # --- trial contexts (ai-spec §7.1) ----------------------------------------------------
@@ -611,6 +648,10 @@ class Planner:
         for plan in candidates:
             if self._try(view, plan):
                 return plan
+        if self.lemmas is None:  # forward chaining to ⊥ or the goal is cheap (§7.4)
+            forward = self._forward(view)
+            if forward is not None:
+                return forward
         split = self._split(view, depth)
         if split is not None:
             return split
@@ -634,35 +675,33 @@ class Planner:
         for plan in deep:
             if self._try(view, plan):
                 return plan
-        return self._forward(view) if self.lemmas is None else None
+        return None
 
     def _forward(self, view: "GoalView") -> Plan | None:
-        """Apply a lemma to the hypotheses once, keep the result as a hypothesis, then
-        select lemmas again (e.g. 2 ≤ 1 gives 1 ≤ 0, which not_succ_le_zero refutes)."""
+        """Forward chaining: up to FORWARD_ROUNDS rounds, each adding up to
+        FORWARD_WIDTH new facts from lemmas and hypotheses applied to the
+        hypotheses, until a fact is ⊥ or the target; then auto() closes the goal
+        (e.g. ¬prime(1): lt_irrefl on 2 ≤ 1; is_gcd_unique: both gcd hypotheses,
+        then dvd_antisymm). Chains that do not close the goal are not tried."""
+        steps: list[tuple[object, tuple[Term, ...]]] = []
         try:
             trial = _trial(self.ctx, view)
-            steps = _forward_steps(trial, _hypothesis_facts(trial))
+            facts = _hypothesis_facts(trial)
+            for _ in range(FORWARD_ROUNDS):
+                found = _applicable(trial, facts)
+                closing = [(rule, terms) for rule, terms, closes in found if closes][:1]
+                chosen = closing or [(rule, terms) for rule, terms, _ in found[:FORWARD_WIDTH]]
+                for rule, terms in chosen:
+                    kept = _keep(trial, _apply(trial, rule, terms, facts))
+                    facts.extend(_with_conjuncts(trial, [kept]))
+                    steps.append((rule, terms))
+                if closing:
+                    plan = Plan("forward", subs=(Plan("auto"),), steps=tuple(steps))
+                    return plan if self._try(view, plan) else None
+                if not chosen:
+                    break
         except AxwError:
             return None
-        for handle, terms in steps[:FORWARD_STEPS]:
-            try:
-                after = _trial(self.ctx, view)
-                derived = _forward_fact(after, handle, terms, _hypothesis_facts(after))
-                after.have(derived.prop)
-                with after.focus():
-                    after.exact(derived)
-            except AxwError:
-                continue
-            target = after.goals[0].target
-            if derived.prop.tag == "false" or derived.prop == target:
-                subs = [Plan("auto")]  # the new hypothesis closes the goal
-            else:
-                related, focused = _related(self.ctx, after.goals[0])
-                subs = [Plan("lemmas", c) for c in dict.fromkeys((focused, related)) if c]
-            for sub in subs:
-                plan = Plan("forward", lemmas=(handle,), subs=(sub,), terms=terms)
-                if self._try(view, plan):
-                    return plan
         return None
 
     def _witness_plan(self, view: "GoalView") -> Plan | None:
