@@ -15,6 +15,7 @@ from axiomweave.lib.arithmetic.peano import (
     add,
     add_assoc,
     add_comm,
+    add_right_comm,
     add_succ,
     add_zero,
     arith,
@@ -292,3 +293,182 @@ def lt_succ() -> Prop:
 def _prove_lt_succ(ctx: ProofContext) -> None:
     n0 = ctx.intro()
     ctx.exact(_spec(ctx, le_refl, succ(n0)))
+
+
+# --- strict order, addition and totality ------------------------------------------------
+
+
+@order.theorem
+def not_lt_zero() -> Prop:
+    return ForAll(n, ~lt(n, zero))
+
+
+@order.proof(not_lt_zero)
+def _prove_not_lt_zero(ctx: ProofContext) -> None:
+    n0 = ctx.intro()
+    ctx.exact(_spec(ctx, not_succ_le_zero, n0))  # lt(n, 0) is le(S(n), 0)
+
+
+@order.theorem
+def le_of_lt() -> Prop:
+    return ForAll([m, n], lt(m, n) >> le(m, n))
+
+
+@order.proof(le_of_lt)
+def _prove_le_of_lt(ctx: ProofContext) -> None:
+    m0, n0 = ctx.intro(), ctx.intro()
+    h = ctx.intro()  # S(m) ≤ n
+    law = _spec(ctx, le_trans, m0, succ(m0), n0)
+    ctx.exact(ctx.mp(ctx.mp(law, _spec(ctx, le_succ, m0)), h))
+
+
+@order.theorem
+def lt_of_lt_of_le() -> Prop:
+    return ForAll([a, b, c], lt(a, b) >> (le(b, c) >> lt(a, c)))
+
+
+@order.proof(lt_of_lt_of_le)
+def _prove_lt_of_lt_of_le(ctx: ProofContext) -> None:
+    a0, b0, c0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    ctx.exact(ctx.mp(ctx.mp(_spec(ctx, le_trans, succ(a0), b0, c0), h1), h2))
+
+
+@order.theorem
+def lt_of_le_of_lt() -> Prop:
+    return ForAll([a, b, c], le(a, b) >> (lt(b, c) >> lt(a, c)))
+
+
+@order.proof(lt_of_le_of_lt)
+def _prove_lt_of_le_of_lt(ctx: ProofContext) -> None:
+    a0, b0, c0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    shifted = ctx.mp(_spec(ctx, succ_le_succ, a0, b0), h1)  # S(a) ≤ S(b)
+    ctx.exact(ctx.mp(ctx.mp(_spec(ctx, le_trans, succ(a0), succ(b0), c0), shifted), h2))
+
+
+@order.theorem
+def lt_trans() -> Prop:
+    return ForAll([a, b, c], lt(a, b) >> (lt(b, c) >> lt(a, c)))
+
+
+@order.proof(lt_trans)
+def _prove_lt_trans(ctx: ProofContext) -> None:
+    a0, b0, c0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    weak = ctx.mp(_spec(ctx, le_of_lt, b0, c0), h2)  # b ≤ c
+    ctx.exact(ctx.mp(ctx.mp(_spec(ctx, lt_of_lt_of_le, a0, b0, c0), h1), weak))
+
+
+@order.theorem
+def add_le_add_left() -> Prop:
+    return ForAll([c, m, n], le(m, n) >> le(add(c, m), add(c, n)))
+
+
+@order.proof(add_le_add_left)
+def _prove_add_le_add_left(ctx: ProofContext) -> None:
+    c0, m0 = ctx.intro(), ctx.intro()
+    ctx.intro()
+    j, e = ctx.obtain(ctx.intro())  # m + j = n
+    ctx.exists(j)
+    ctx.rewrite(_spec(ctx, add_assoc, c0, m0, j))  # c + (m + j) = c + n
+    ctx.rewrite(e)
+    ctx.rfl()
+
+
+@order.theorem
+def add_le_add_right() -> Prop:
+    return ForAll([c, m, n], le(m, n) >> le(add(m, c), add(n, c)))
+
+
+@order.proof(add_le_add_right)
+def _prove_add_le_add_right(ctx: ProofContext) -> None:
+    c0, m0 = ctx.intro(), ctx.intro()
+    ctx.intro()
+    j, e = ctx.obtain(ctx.intro())  # m + j = n
+    ctx.exists(j)
+    ctx.rewrite(_spec(ctx, add_right_comm, m0, c0, j))  # (m + j) + c = n + c
+    ctx.rewrite(e)
+    ctx.rfl()
+
+
+@order.theorem
+def le_total() -> Prop:
+    return ForAll([m, n], le(m, n) | le(n, m))
+
+
+@order.proof(le_total)
+def _prove_le_total(ctx: ProofContext) -> None:
+    ctx.induction()  # on m
+    with ctx.focus():  # 0 ≤ n ∨ n ≤ 0
+        n0 = ctx.intro()
+        ctx.left()
+        ctx.exact(_spec(ctx, le_zero, n0))
+    with ctx.focus():
+        x = ctx.intro()
+        ih = ctx.intro()  # ∀n. x ≤ n ∨ n ≤ x
+        ctx.induction()  # on n, as a case split
+        with ctx.focus():  # S(x) ≤ 0 ∨ 0 ≤ S(x)
+            ctx.right()
+            ctx.exact(_spec(ctx, le_zero, succ(x)))
+        with ctx.focus():  # S(x) ≤ S(y) ∨ S(y) ≤ S(x)
+            y = ctx.intro()
+            ctx.intro()
+            left, right = ctx.cases(ctx.spec(ih, y))
+            with ctx.focus():
+                ctx.left()
+                ctx.exact(ctx.mp(_spec(ctx, succ_le_succ, x, y), left))
+            with ctx.focus():
+                ctx.right()
+                ctx.exact(ctx.mp(_spec(ctx, succ_le_succ, y, x), right))
+
+
+@order.theorem
+def le_lt_or_eq() -> Prop:
+    return ForAll([m, n], le(m, n) >> (lt(m, n) | Eq(m, n)))
+
+
+@order.proof(le_lt_or_eq)
+def _prove_le_lt_or_eq(ctx: ProofContext) -> None:
+    m0, n0 = ctx.intro(), ctx.intro()
+    j, e = ctx.obtain(ctx.intro())  # m + j = n
+    i = Var("i", Nat)
+    cases = ctx.have(ForAll(i, Eq(add(m0, i), n0) >> (lt(m0, n0) | Eq(m0, n0))))
+    with ctx.focus():  # split on the difference i = 0 or i = S(i')
+        ctx.induction()
+        with ctx.focus():  # m + 0 = n → m = n
+            h = ctx.intro()
+            ctx.right()
+            ctx.exact(ctx.trans(ctx.symm(_spec(ctx, add_zero, m0)), h))
+        with ctx.focus():  # m + S(i) = n → S(m) + i = n
+            i0 = ctx.intro()
+            ctx.intro()
+            h = ctx.intro()
+            ctx.left()
+            ctx.exists(i0)
+            moved = ctx.trans(ctx.symm(_spec(ctx, add_succ, m0, i0)), h)  # S(m + i) = n
+            ctx.exact(ctx.trans(_spec(ctx, succ_add, m0, i0), moved))
+    ctx.exact(ctx.mp(ctx.spec(cases, j), e))
+
+
+@order.theorem
+def lt_or_ge() -> Prop:
+    return ForAll([m, n], lt(m, n) | le(n, m))
+
+
+@order.proof(lt_or_ge)
+def _prove_lt_or_ge(ctx: ProofContext) -> None:
+    m0, n0 = ctx.intro(), ctx.intro()
+    below, above = ctx.cases(_spec(ctx, le_total, m0, n0))
+    with ctx.focus():  # m ≤ n: m < n or m = n
+        strict, same = ctx.cases(ctx.mp(_spec(ctx, le_lt_or_eq, m0, n0), below))
+        with ctx.focus():
+            ctx.left()
+            ctx.exact(strict)
+        with ctx.focus():
+            ctx.right()
+            ctx.rewrite(same)  # n ≤ n
+            ctx.exact(_spec(ctx, le_refl, n0))
+    with ctx.focus():
+        ctx.right()
+        ctx.exact(above)

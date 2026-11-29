@@ -25,6 +25,16 @@ THEOREMS = [
     "le_antisymm",
     "lt_irrefl",
     "lt_succ",
+    "not_lt_zero",
+    "le_of_lt",
+    "lt_of_lt_of_le",
+    "lt_of_le_of_lt",
+    "lt_trans",
+    "add_le_add_left",
+    "add_le_add_right",
+    "le_total",
+    "le_lt_or_eq",
+    "lt_or_ge",
 ]
 
 

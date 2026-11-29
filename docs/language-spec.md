@@ -1064,8 +1064,14 @@ from axiomweave.lib.arithmetic.order import order, le, lt, le_trans, le_antisymm
 |           | `le_trans`, `le_antisymm`              | 추이, 반대칭                                                |
 |           | `succ_le_succ`, `le_of_succ_le_succ`, `le_succ_of_le` | $m \le n \leftrightarrow S(m) \le S(n)$, $m \le n \to m \le S(n)$ |
 |           | `not_succ_le_zero`                     | $\lnot\, S(n) \le 0$                                       |
-| 엄격 순서 | `lt_irrefl`, `lt_succ`                 | $\lnot\, n < n$, $n < S(n)$                                 |
+| 엄격 순서 | `lt_irrefl`, `lt_succ`, `not_lt_zero`  | $\lnot\, n < n$, $n < S(n)$, $\lnot\, n < 0$                |
+|           | `le_of_lt`, `lt_trans`                 | $m < n \to m \le n$, 추이                                   |
+|           | `lt_of_lt_of_le`, `lt_of_le_of_lt`     | $a < b \to b \le c \to a < c$, $a \le b \to b < c \to a < c$ |
+| 덧셈      | `add_le_add_left`, `add_le_add_right`  | $m \le n \to c + m \le c + n$, $m \le n \to m + c \le n + c$ |
+| 전순서    | `le_total`                             | $m \le n \lor n \le m$ (이중 귀납)                          |
+|           | `le_lt_or_eq`, `lt_or_ge`              | $m \le n \to m < n \lor m = n$, $m < n \lor n \le m$         |
 
+- 예제 [examples/arithmetic/order.py](../examples/arithmetic/order.py)는 덧셈의 단조성, 삼분법과 `ctx.prove()`로 찾는 순서 명제를 보여 준다.
 - 모든 정리는 직접 쓴 증명으로 검증된다. `le_refl`, `le_succ`처럼 증인(0, 1)이 목표에 나타나지 않는 정리는 자동화로 찾기 어렵다 ([ai-spec.md §6.3](ai-spec.md#63-규칙)의 항 세계).
 
 ## 15. 단편 L2S DSL: 종 매개변수

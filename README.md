@@ -309,7 +309,7 @@ axiomweave/
 │   ├── interfaces/lsp.py          # 언어 서버
 │   └── display.py                 # Jupyter HTML 표시
 ├── tests/                         # unit/, integration/, soundness/
-├── examples/                      # logic/, notebooks/tour.ipynb
+├── examples/                      # logic/, arithmetic/, notebooks/tour.ipynb
 └── docs/                          # specification.md와 하위 명세 (logic, kernel, language,
                                    # interop, ai, tooling), proposal.md
 ```

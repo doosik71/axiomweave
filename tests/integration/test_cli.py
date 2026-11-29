@@ -313,3 +313,10 @@ def test_check_polymorphism_example(tmp_path: Path) -> None:
     certificate = export_example(tmp_path, example)
     assert json.loads(certificate.read_text(encoding="utf-8"))["fragment"] == "L2S"
     assert axw("verify", str(certificate)).returncode == 0
+
+
+def test_check_order_example() -> None:
+    result = axw("check", str(ROOT / "examples" / "arithmetic" / "order.py"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    for name in ("two_steps", "add_mono", "trichotomy"):
+        assert f"VERIFIED  examples.order.{name}" in result.stdout
