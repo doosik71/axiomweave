@@ -277,13 +277,13 @@ Problem(
 | `imports`    | `arith`, `propositional`, `classical` 등. 가져온 Theory에 문제와 같은 명제(α-동치)의 정리가 있으면 안 된다 (검색만으로 풀리는 문제를 피한다). 테스트가 확인한다. |
 | `expected`   | `"unprovable"`은 가져온 Theory와 직관주의 논리로 증명할 수 없음이 알려진 문제이다 (예: $P \lor \lnot P$, 술꾼 역설). 이런 문제가 `VERIFIED`가 되면 결함 신호이다. |
 
-**v0.1 문제 집합 (73문제, provable 62 · unprovable 11).**
+**v0.1 문제 집합 (80문제, provable 67 · unprovable 13).**
 
 | 범주          | 수   | 예                                                                                                 |
 | ------------- | ---- | -------------------------------------------------------------------------------------------------- |
 | `propositional` | 27 (21 · 6) | 커링, 분배, 이중 부정 법칙, 드모르간의 직관주의 방향, 비둘기집 PHP(3,2)·(4,3)·(5,4); 증명 불가: 배중률, 약한 배중률, 이중 부정 제거, 퍼스, Gödel–Dummett $(P\to Q)\lor(Q\to P)$ |
 | `first_order` | 19 (16 · 3) | 양화사 교환 $\forall\forall$, $\exists\forall \to \forall\exists$, $\forall$과 $\land$의 분배, 등식의 대칭·추이·합동, 종 매개변수 문제 2개, 4단계 반복 인스턴스화; 증명 불가: 술꾼 역설, $\lnot\forall \to \exists\lnot$, 이중 부정 이동 |
-| `arithmetic`  | 27 (25 · 2) | $2 + 2 = 4$, $(n+1)^2$·$(n+1)^3$ 전개, $n \ne S(n)$, $n + S(k) \ne n$, $1 \ne 2$, 덧셈 소거(오른쪽·왼쪽), 순서의 덧셈 합, $m + n = 0 \to m = 0$, 라이브러리에 없는 가환 반환 항등식, 순서 축약 표기의 문제 4개(`le_zero`, `le_succ_cancel`, `not_succ_le_zero`, `le_trans`; [language-spec.md §14.6](language-spec.md#146-순서)); 증명 불가(거짓): $\forall n.\, n + 1 = n$, $\exists n.\, S(n) = 0$ |
+| `arithmetic`  | 34 (30 · 4) | $2 + 2 = 4$, $(n+1)^2$·$(n+1)^3$ 전개, $n \ne S(n)$, $n + S(k) \ne n$, $1 \ne 2$, 덧셈 소거(오른쪽·왼쪽), 순서의 덧셈 합, $m + n = 0 \to m = 0$, 라이브러리에 없는 가환 반환 항등식, 순서 축약 표기의 문제 4개(`le_zero`, `le_succ_cancel`, `not_succ_le_zero`, `le_trans`; [language-spec.md §14.6](language-spec.md#146-순서)), 나누어떨어짐 문제 5개(`dvd_refl`, `dvd_trans`, `dvd_add`, $2 \mid 6$, `mul_eq_zero`; [language-spec.md §14.7](language-spec.md#147-곱셈-나누어떨어짐-나눗셈)); 증명 불가(거짓): $\forall n.\, n + 1 = n$, $\exists n.\, S(n) = 0$, $\forall n.\, 2 \mid n$, $0 \mid 1$ |
 
 ### 5.3. 풀이기
 
@@ -358,6 +358,12 @@ axw bench --check-references               # 문제 집합 자체를 참조 증�
 
 - 추가 당시 결과: `portfolio`가 provable 62문제 가운데 59문제를 풀었다 (총 163초).
 - §7.3–7.4의 보완 뒤 (2026-11-29): `portfolio`가 provable 62문제를 모두 풀고 (`prove` 61/62, PHP(5,4)는 시험당 단계 한도 때문에 `auto`가 푼다), 경보는 없다. 전체 실행은 262초이며, 가장 느린 것은 `add_left_cancel`(61초)과 거짓 명제 `add_one_self`에서 `prove`가 실패하기까지의 55초이다.
+
+**나누어떨어짐 문제 추가** (2026-11-29). [language-spec.md §14.7](language-spec.md#147-곱셈-나누어떨어짐-나눗셈)의 `dvd` 축약 표기로 provable 5문제와 거짓 2문제를 더하였다 (80문제, provable 67 · unprovable 13). `mul_eq_zero`는 `arith.order`도 가져온다.
+
+- `prove`가 새 provable 5문제 가운데 4문제를 푼다 (`two_dvd_six` 11.7초, 나머지 1초 이하). 거짓 2문제는 경보 없이 실패한다. 다른 풀이기는 새 문제를 하나도 풀지 못한다.
+- 미해결 `mul_eq_zero`: `lemmas=[mul_succ, add_eq_zero_right]`를 주면 0.6초에 풀리지만, 자동 선택은 §7.3의 조건 3(목표에 없는 `add`) 때문에 두 정리를 고르지 못한다. 조건을 넓혀도 환경 순서의 처음 8개에 `add_eq_zero_right`가 들지 않으므로, 관련성 순위에 따른 선택이 다음 개선 대상이다.
+- §7.3의 조건 5와 §7.4의 작은 상수 증인을 더한 뒤 `arith.order` 문맥에서 측정하면, `arith.divisibility`의 앞 18개 정리 가운데 `ctx.prove()`만으로 찾는 정리가 13개에서 15개로 늘었다 (`add_right_cancel`, `dvd_refl`). 남은 정리는 대개 귀납 안의 경우 분석이나 곱셈 소거가 필요하다.
 - 일차 문제는 양화사의 도입·제거가 필요하므로 §6 이전의 기준 풀이기로는 풀리지 않았다. 산술의 남은 5문제는 귀납이나 단사성이 필요하다. 일차 문제는 §6의 첫 평가 대상이고, 산술의 남은 문제는 증명 탐색 루프(§7)의 평가 대상이다.
 
 
@@ -494,6 +500,7 @@ ctx.prove(induction_depth=1, max_plans=50)
 2. 의존 공리에 `classical.em`이 없다.
 3. 명제에 나타나는 상수 기호가 모두 현재 목표(문맥 가정 포함)에 나타난다.
 4. **치환형(permutative) 등식이 아니다**: $\forall \bar{x}.\, l = r$에서 $r$이 $l$의 변수만 바꾼 것(변수를 지운 모양이 같고 변수 집합이 같음, 예: `add_comm`, `add_right_comm`, `mul_comm`)이면 고르지 않는다. 이런 등식의 패턴은 거의 모든 항과 맞아 $\forall$L 탐색을 넓힌다. `add_left_cancel`의 귀납 단계는 이 등식들이 있으면 2만 단계 안에 끝나지 않았고, 빼면 1초에 풀렸다. 사용자가 `lemmas=`로 직접 준 정리에는 이 조건을 적용하지 않는다.
+5. **목표에 $\exists$가 없으면 $\exists$를 담은 정리를 고르지 않는다** (예: 등식 목표에 대한 `le_refl`, `le_succ`). 이런 정리는 $\forall$L 뒤 $\exists$L로 새 변수를 만들어 항 세계를 넓힌다. `arith.order`를 가져온 문맥에서 `add_right_cancel`($m + a = n + a \to m = n$)의 귀납 단계는 이 정리들 때문에 실패하였고(85초), 빼면 11초에 풀렸다. 조건 4와 같이 `lemmas=`에는 적용하지 않는다.
 
 - 조건 3은 관련 없는 정리가 `auto`의 $\forall$L 탐색을 넓히는 것을 막는다. 예를 들어 목표에 `succ`와 `zero`만 있으면 `add`나 `mul`이 들어간 정리는 고르지 않는다.
 - 선택은 계획의 각 하위 목표에서 그 목표를 기준으로 다시 한다 (귀납의 경우마다 기호가 달라질 수 있다).
@@ -505,7 +512,7 @@ ctx.prove(induction_depth=1, max_plans=50)
 1. `auto()`
 2. `ring()` ($G$가 `Nat` 등식이고 SymPy가 있을 때)
 3. 앞쪽의 $\forall$·$\to$를 `intro`한 뒤 `auto(using=보조 정리)` (§7.3)
-4. **증인 + `ring`** (SymPy가 있을 때): 앞쪽의 $\forall$·$\to$를 `intro`하고 $\exists$ 가정을 모두 `obtain`한 뒤, 목표가 $\exists k{:}\mathit{Nat}.\, t = u$이면 증인 $w$를 고른다. 가정 가운데 변수 하나를 정의하는 등식($s = v$ 또는 $v = s$, $v \notin s$)으로 그 변수를 바꾼 $t[w/k] = u[w/k]$가 다항식 항등식이 되는 첫 $w$를 SymPy로 미리 고른다. 후보는 시퀀트의 `Nat` 항과, 함수 기호를 변수들에 한 번 적용한 항이다. 실행은 `exists(w)`, 정의 등식의 `rewrite`, `ring()`이다.
+4. **증인 + `ring`** (SymPy가 있을 때): 앞쪽의 $\forall$·$\to$를 `intro`하고 $\exists$ 가정을 모두 `obtain`한 뒤, 목표가 $\exists k{:}\mathit{Nat}.\, t = u$이면 증인 $w$를 고른다. 가정 가운데 변수 하나를 정의하는 등식($s = v$ 또는 $v = s$, $v \notin s$)으로 그 변수를 바꾼 $t[w/k] = u[w/k]$가 다항식 항등식이 되는 첫 $w$를 SymPy로 미리 고른다. 후보는 시퀀트의 `Nat` 항, 함수 기호를 변수들에 한 번 적용한 항, 그리고 작은 상수 $0$과 $1$이다 ($n \mid n$의 증인 1처럼 목표에 나타나지 않는 증인). 실행은 `exists(w)`, 정의 등식의 `rewrite`, `ring()`이다.
 5. $d > 0$이면, 앞쪽 $\forall$ 가운데 종이 `arith.Nat`인 변수마다 바깥에서부터: 그 앞의 변수를 `intro`하고 `induction()`한 뒤, 두 경우를 각각 깊이 $d - 1$로 이 목록에 따라 푼다. 두 경우가 모두 풀리면 성공이다.
 6. **깊은 탐색**: `auto(depth=6)`, 그다음 보조 정리가 있으면 `auto(using=보조 정리, depth=6)`. 인스턴스화가 4번 이상 필요한 목표(예: $f(f(f(f(a))))$의 사슬, 귀납 단계에서 여러 보조 정리의 인스턴스가 필요한 경우)를 위한 것이다. 실패할 때 시간이 많이 들므로 귀납 시도 뒤에 둔다 (앞에 두면 `add_succ_ne_self`가 1초에서 29초로 늘었다).
 

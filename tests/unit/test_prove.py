@@ -184,3 +184,24 @@ def test_permutative_lemmas_are_not_selected() -> None:
 
     proved(ForAll([m, n], Eq(add(m, n), add(n, m)) >> Eq(add(n, m), add(m, n))), body)
     assert "arith.add_comm" not in chosen[0] and "arith.add_assoc" in chosen[0]
+
+
+def test_small_constant_witnesses() -> None:
+    record = run(BY_NAME["arith.dvd_refl"], "prove")  # the witness 1 is not in the goal
+    assert record.solved, record.error
+
+
+def test_existential_lemmas_only_for_existential_goals() -> None:
+    from axiomweave.lib.arithmetic.order import order
+
+    chosen: list[tuple[str, ...]] = []
+
+    def body(ctx: ProofContext) -> None:
+        ctx.intro()
+        chosen.append(tuple(h.name for h in select_lemmas(ctx, ctx.goals[0])))
+        ctx.prove()
+
+    statement = ForAll([m, n], Eq(add(m, succ(n)), succ(add(m, n))))
+    result = proved(statement, body, imports=(order,))
+    assert result.status is Status.VERIFIED  # type: ignore[attr-defined]
+    assert not any(name.startswith("arith.order.le_") for name in chosen[0])

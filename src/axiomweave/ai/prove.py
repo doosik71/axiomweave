@@ -204,12 +204,24 @@ def _permutative(statement: Prop) -> bool:
     return _shape(left) == _shape(right) and left.free_vars() == right.free_vars()
 
 
+def _has_exists(prop: Prop) -> bool:
+    tag = prop.tag
+    if tag == "exists":
+        return True
+    if tag == "forall":
+        return _has_exists(prop.body)
+    if tag in ("and", "or", "imp"):
+        return _has_exists(prop.left) or _has_exists(prop.right)
+    return False
+
+
 def select_lemmas(ctx: "ProofContext", view: "GoalView") -> tuple[object, ...]:
     """Lemmas for `auto(using=...)`; a sort schema contributes one instance for each
     combination of the goal's sorts (ai-spec §7.3)."""
     import itertools
 
     props = [view.target, *(p for _, p in view.context)]
+    goal_exists = any(_has_exists(p) for p in props)
     goal_constants = _constants(props)
     goal_sorts = _sorts(props)
     chosen: list[object] = []
@@ -220,6 +232,8 @@ def select_lemmas(ctx: "ProofContext", view: "GoalView") -> tuple[object, ...]:
         ref = ctx._resolve(handle)
         statement = ref.statement
         if statement.signature() or _permutative(statement):
+            continue
+        if _has_exists(statement) and not goal_exists:  # e.g. le_refl for an equation
             continue
         if not _constants([statement]) <= goal_constants:
             continue
@@ -318,7 +332,10 @@ class Planner:
                 *[[v for v in variables if v.sort == s] for s in const.args]
             )
         ]
-        for w in dict.fromkeys([*terms, *combined]):
+        from axiomweave.lib.arithmetic.peano import succ, zero
+
+        small = [zero, succ(zero)]  # witnesses such as 1 in n · 1 = n (ai-spec §7.4)
+        for w in dict.fromkeys([*terms, *combined, *small]):
             body = goal.body.subst_var(goal.var, w)
             for fact in facts:
                 found = _definition(fact.prop)  # type: ignore[attr-defined]

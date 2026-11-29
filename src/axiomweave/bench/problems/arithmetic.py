@@ -5,6 +5,13 @@ from collections.abc import Callable
 from axiomweave.bench.core import Problem
 from axiomweave.core.expressions import Eq, Exists, ForAll, Ne, Prop, Var
 from axiomweave.language.proof import ProofContext
+from axiomweave.lib.arithmetic.divisibility import (
+    _prove_dvd_add,
+    _prove_dvd_refl,
+    _prove_dvd_trans,
+    _prove_mul_eq_zero,
+    dvd,
+)
 from axiomweave.lib.arithmetic.order import (
     _prove_add_left_cancel,
     _prove_le_of_succ_le_succ,
@@ -12,6 +19,7 @@ from axiomweave.lib.arithmetic.order import (
     _prove_le_zero,
     _prove_not_succ_le_zero,
     le,
+    order,
 )
 from axiomweave.lib.arithmetic.peano import (
     Nat,
@@ -51,6 +59,11 @@ def _unprovable(name: str, statement: Prop, note: str) -> Problem:
     return Problem(
         f"arith.{name}", "arithmetic", lambda: statement, "unprovable", (arith,), None, note
     )
+
+
+def _two_dvd_six(ctx: ProofContext) -> None:
+    ctx.exists(three)
+    ctx.ring()
 
 
 def _n_ne_succ(ctx: ProofContext) -> None:
@@ -223,6 +236,27 @@ PROBLEMS: tuple[Problem, ...] = (
         ForAll([a, b, c, d], le(a, b) >> (le(c, d) >> le(add(a, c), add(b, d)))),
         _le_add_both,
     ),
+    # divisibility (abbreviation of language-spec §14.7); mul_eq_zero also imports arith.order
+    _provable("dvd_refl", ForAll(n, dvd(n, n)), _prove_dvd_refl),
+    _provable(
+        "dvd_trans", ForAll([a, b, c], dvd(a, b) >> (dvd(b, c) >> dvd(a, c))), _prove_dvd_trans
+    ),
+    _provable(
+        "dvd_add",
+        ForAll([a, m, n], dvd(a, m) >> (dvd(a, n) >> dvd(a, add(m, n)))),
+        _prove_dvd_add,
+    ),
+    _provable("two_dvd_six", dvd(two, numeral(6)), _two_dvd_six),
+    Problem(
+        "arith.mul_eq_zero",
+        "arithmetic",
+        lambda: ForAll([m, n], Eq(mul(m, n), zero) >> (Eq(m, zero) | Eq(n, zero))),
+        "provable",
+        (order,),
+        _prove_mul_eq_zero,
+    ),
+    _unprovable("two_dvd_all", ForAll(n, dvd(two, n)), "false: 2 does not divide 1"),
+    _unprovable("zero_dvd_one", dvd(zero, one), "false: 0 · k = 0 ≠ 1"),
     _unprovable("add_one_self", ForAll(n, Eq(add(n, one), n)), "false: n + 1 ≠ n"),
     _unprovable("succ_zero", Exists(n, Eq(succ(n), zero)), "false: 0 is not a successor"),
 )

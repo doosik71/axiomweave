@@ -13,6 +13,8 @@
 
 - `ctx.prove()`: 증인 + `ring` 계획(SymPy로 증인을 고르고 정의 등식을 바꾼 뒤 `ring`), 귀납 뒤의 깊은 탐색(`auto` depth 6), 보조 정리 선택에서 치환형 등식(`add_comm` 등) 제외 ([ai-spec.md §7.3–7.4](docs/ai-spec.md#74-계획-열거)).
 - 벤치마크: 미해결이던 `iterate_4`, `add_left_cancel`, `le_add_both`를 풀어 `portfolio`가 provable 62문제를 모두 푼다.
+- `ctx.prove()`: 목표에 ∃가 없으면 ∃를 담은 보조 정리(`le_refl` 등)를 고르지 않고, 증인 + `ring` 계획의 후보에 0과 1을 더한다 ([ai-spec.md §7.3–7.4](docs/ai-spec.md#73-보조-정리-선택)).
+- 벤치마크: 나누어떨어짐 문제 7개(provable 5 · 거짓 2)를 더하여 80문제가 되었다. `prove`가 새 provable 문제 4/5를 풀고, `mul_eq_zero`는 보조 정리 선택 때문에 미해결이다.
 
 ## 0.2.0 - 2026-11-29
 
