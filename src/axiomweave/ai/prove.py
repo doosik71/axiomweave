@@ -9,7 +9,7 @@ that closes the trial is replayed on the real context.
 import importlib.util
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from axiomweave.core.expressions import ForAll, Prop, Term
 from axiomweave.errors import AxwError, TacticError
@@ -48,6 +48,8 @@ class Plan:
             return f"induction@{self.intros}({self.subs[0]}; {self.subs[1]})"
         if self.kind == "witness_ring":
             return f"exists({self.witness}); ring()"
+        if self.kind == "split":
+            return f"split({self.subs[0]}; {self.subs[1]})"
         return f"{self.kind}({deep})"
 
 
@@ -132,10 +134,14 @@ def execute(ctx: "ProofContext", plan: Plan) -> None:
             if found is not None and ctx.goals[0].target.contains(found[0]):
                 ctx.rewrite(fact, reverse=found[2])  # type: ignore[arg-type]
         ctx.ring()
-    elif plan.kind == "induction":
-        for _ in range(plan.intros):
-            ctx.intro()
-        ctx.induction()
+    elif plan.kind in ("induction", "split"):
+        if plan.kind == "split":
+            _intro_prefix(ctx)
+            ctx.split()
+        else:
+            for _ in range(plan.intros):
+                ctx.intro()
+            ctx.induction()
         for sub in plan.subs:
             with ctx.focus():
                 execute(ctx, sub)
@@ -303,10 +309,96 @@ def _var_patterns(prop: Prop, keys: frozenset[object]) -> list[Term]:
     return found
 
 
+def _prop_match(pattern: Prop, prop: Prop, keys: frozenset[Any], subst: dict[Any, Term]) -> bool:
+    """First-order matching of a lemma's formula against a goal formula; bound
+    variables are matched to bound variables of the same sort."""
+    from axiomweave.ai.propositional import _match
+
+    tag = pattern.tag
+    if tag != prop.tag:
+        return False
+    if tag == "eq":
+        return all(
+            _match(a, b, keys, subst) for a, b in zip(pattern.sides, prop.sides, strict=True)
+        )
+    if tag in ("pvar", "pred"):
+        if pattern._node[1] != prop._node[1] or len(pattern.args) != len(prop.args):
+            return False
+        return all(_match(a, b, keys, subst) for a, b in zip(pattern.args, prop.args, strict=True))
+    if tag in ("and", "or", "imp"):
+        return _prop_match(pattern.left, prop.left, keys, subst) and _prop_match(
+            pattern.right, prop.right, keys, subst
+        )
+    if tag in ("forall", "exists"):
+        if pattern.var.sort != prop.var.sort:
+            return False
+        inner = dict(subst)
+        inner[pattern.var.key] = prop.var
+        if not _prop_match(pattern.body, prop.body, keys | {pattern.var.key}, inner):
+            return False
+        subst.update({key: t for key, t in inner.items() if key != pattern.var.key})
+        return True
+    return pattern == prop  # atoms and ⊥
+
+
+def _size(prop: Prop) -> int:
+    """Occurrences of function symbols in the formula's atoms."""
+    stack, total = [prop], 0
+    while stack:
+        p = stack.pop()
+        if p.tag in ("and", "or", "imp"):
+            stack.extend([p.left, p.right])
+        elif p.tag in ("forall", "exists"):
+            stack.append(p.body)
+        else:
+            sides = p.sides if p.tag == "eq" else p.args if p.tag in ("pvar", "pred") else ()
+            for side in sides:
+                stack_terms = [side]
+                while stack_terms:
+                    t = stack_terms.pop()
+                    if t._node[0] == "app":
+                        total += 1
+                        stack_terms.extend(t._node[2])
+    return total
+
+
+def _premises(body: Prop) -> tuple[list[Prop], Prop]:
+    premises = []
+    while body.tag == "imp":
+        premises.append(body.left)
+        body = body.right
+    return premises, body
+
+
+def _sequent(view: "GoalView") -> tuple[list[Prop], Prop]:
+    """Hypotheses (with their conjuncts) and target once the ∀/→ prefix is introduced."""
+    hypotheses = [p for _, p in view.context]
+    core = view.target
+    while core.tag in ("forall", "imp"):
+        if core.tag == "imp":
+            hypotheses.append(core.left)
+        core = core.right if core.tag == "imp" else core.body
+    index = 0
+    while index < len(hypotheses):
+        if hypotheses[index].tag == "and":
+            hypotheses.extend([hypotheses[index].left, hypotheses[index].right])
+        index += 1
+    return hypotheses, core
+
+
 def related_lemmas(ctx: "ProofContext", view: "GoalView") -> tuple[object, ...]:
+    """The second selection of ai-spec §7.3 (see `_related`)."""
+    return _related(ctx, view)[0]
+
+
+def _related(
+    ctx: "ProofContext", view: "GoalView"
+) -> tuple[tuple[object, ...], tuple[object, ...]]:
     """The second selection of ai-spec §7.3: unfolding equations that bring in new
-    symbols, then lemmas over the enlarged symbols ranked by how many of their
-    patterns match the goal's terms or the unfolded terms."""
+    symbols, then lemmas over the enlarged symbols ranked by relevance (patterns
+    matching goal or unfolded terms, premises matching hypotheses, a conclusion
+    matching the target), and the focused selection: the unfolding equations and
+    the top lemma when its score is strictly the highest (else empty)."""
     from axiomweave.ai.propositional import _match
 
     props = [view.target, *(p for _, p in view.context)]
@@ -345,9 +437,8 @@ def related_lemmas(ctx: "ProofContext", view: "GoalView") -> tuple[object, ...]:
             unfolders.append(handle)
             reached |= new
             unfolded.extend(instances)
-    if not unfolders:
-        return ()
     pool = terms + [s for t in unfolded for s in _subterms(t) if s not in terms]
+    hypotheses, core = _sequent(view)
     ranked: list[tuple[int, int, object]] = []
     for index, (handle, statement) in enumerate(eligible):
         if handle in unfolders or not _constants([statement]) <= reached:
@@ -357,10 +448,19 @@ def related_lemmas(ctx: "ProofContext", view: "GoalView") -> tuple[object, ...]:
         for pattern in _var_patterns(body, keys):
             if any(_match(pattern, t, keys, {}) for t in pool):  # type: ignore[arg-type]
                 score += 1
+        premises, conclusion = _premises(body)
+        for premise in premises:  # weighted by size: le(a, b) says little, prime(p) much
+            if any(_prop_match(premise, hyp, keys, {}) for hyp in hypotheses):
+                score += _size(premise)
+        if _prop_match(conclusion, core, keys, {}):
+            score += 1
         if score:
             ranked.append((-score, index, handle))
-    chosen = unfolders + [handle for _, _, handle in sorted(ranked, key=lambda r: r[:2])]
-    return tuple(chosen[:MAX_LEMMAS])
+    ranked.sort(key=lambda r: r[:2])
+    chosen = unfolders + [handle for _, _, handle in ranked]
+    unique = bool(ranked) and (len(ranked) == 1 or ranked[0][0] < ranked[1][0])
+    focused = (*unfolders, ranked[0][2]) if unique else ()
+    return tuple(chosen[:MAX_LEMMAS]), focused
 
 
 # --- plan enumeration (ai-spec §7.4) --------------------------------------------------
@@ -388,7 +488,12 @@ class Planner:
         return not trial.goals
 
     def solve(self, view: "GoalView", depth: int) -> Plan | None:
-        candidates: list[Plan] = [Plan("auto")]
+        if view.target.tag == "and":  # ∧R is invertible: nothing is lost by splitting first
+            return self._split(view, depth)
+        # A witness checked by SymPy is cheap and nearly certain, so it goes first.
+        witness = self._witness_plan(view) if self.has_sympy else None
+        candidates: list[Plan] = [witness] if witness is not None else []
+        candidates.append(Plan("auto"))
         body = view.target
         prefix: list[str] = []
         while body.tag == "forall":
@@ -399,12 +504,12 @@ class Planner:
         lemmas = self.lemmas if self.lemmas is not None else select_lemmas(self.ctx, view)
         if lemmas:
             candidates.append(Plan("lemmas", lemmas))
-        witness = self._witness_plan(view) if self.has_sympy else None
-        if witness is not None:
-            candidates.append(witness)
         for plan in candidates:
             if self._try(view, plan):
                 return plan
+        split = self._split(view, depth)
+        if split is not None:
+            return split
         if depth > 0:
             for position, sort in enumerate(prefix):
                 if sort != NAT:
@@ -417,7 +522,9 @@ class Planner:
         if lemmas:
             deep.append(Plan("lemmas", lemmas, depth=DEEP_DEPTH))
         if self.lemmas is None:  # lemmas reached by unfolding, ranked by relevance (§7.3)
-            related = related_lemmas(self.ctx, view)
+            related, focused = _related(self.ctx, view)
+            if focused and focused != related:  # the clearly best lemma alone first
+                deep.append(Plan("lemmas", focused))
             if related and related != lemmas:
                 deep.append(Plan("lemmas", related))
         for plan in deep:
@@ -467,6 +574,27 @@ class Planner:
             except AxwError:
                 continue
         return None
+
+    def _split(self, view: "GoalView", depth: int) -> Plan | None:
+        """After the ∀/→ prefix, solve the two sides of a conjunction separately, so
+        each side gets every plan (e.g. its own witness)."""
+        try:
+            trial = _trial(self.ctx, view)
+            _intro_prefix(trial)
+            if trial.goals[0].target.tag != "and":
+                return None
+            trial.split()
+        except AxwError:
+            return None
+        left_view, right_view = trial.goals
+        left = self.solve(left_view, depth)
+        if left is None:
+            return None
+        right = self.solve(right_view, depth)
+        if right is None:
+            return None
+        plan = Plan("split", subs=(left, right))
+        return plan if self._try(view, plan) else None
 
     def _induction(self, view: "GoalView", intros: int, depth: int) -> Plan | None:
         try:

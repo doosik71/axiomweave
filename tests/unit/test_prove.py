@@ -238,3 +238,34 @@ def test_related_lemmas_reached_by_unfolding() -> None:
     assert len(chosen[0]) <= MAX_LEMMAS
     record = run(BY_NAME["arith.mul_eq_zero"], "prove")
     assert record.solved, record.error
+
+
+def test_split_plan_gives_each_conjunct_its_own_witness() -> None:
+    from axiomweave.lib.arithmetic.divisibility import dvd
+    from axiomweave.lib.arithmetic.peano import numeral
+
+    plans: list[Plan] = []
+
+    def body(ctx: ProofContext) -> None:
+        plans.append(ctx.prove())
+
+    two, four, six = numeral(2), numeral(4), numeral(6)
+    result = proved(dvd(two, four) & dvd(two, six), body)
+    assert result.status is Status.VERIFIED, str(result)  # type: ignore[attr-defined]
+    assert plans[0].kind == "split"
+    assert [sub.kind for sub in plans[0].subs] == ["witness_ring", "witness_ring"]
+
+
+def test_premises_matching_hypotheses_focus_the_selection() -> None:
+    from axiomweave.ai.prove import _related
+    from axiomweave.bench.core import problem_theory
+
+    focused: list[tuple[str, ...]] = []
+
+    def body(ctx: ProofContext) -> None:
+        while ctx.goals[0].target.tag in ("forall", "imp"):
+            ctx.intro()
+        focused.append(tuple(h.name for h in _related(ctx, ctx.goals[0])[1]))
+
+    problem_theory(BY_NAME["arith.prime_dvd_square"], body).check()
+    assert focused[0] == ("arith.prime.prime_dvd_mul",)  # both premises match hypotheses
