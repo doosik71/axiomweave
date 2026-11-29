@@ -176,14 +176,14 @@ def test_bench_command(tmp_path: Path) -> None:
     result = axw("bench", "--category", "arithmetic", "--solver", "ring", "--json", str(out))
     assert result.returncode == 0, result.stdout + result.stderr
     assert "arith.two_plus_two" in result.stdout
-    assert "arithmetic     ring 13/22" in result.stdout
+    assert "arithmetic     ring 13/25" in result.stdout
     records = json.loads(out.read_text(encoding="utf-8"))
-    assert len(records) == 24 and {r["solver"] for r in records} == {"ring"}
+    assert len(records) == 27 and {r["solver"] for r in records} == {"ring"}
     assert axw("bench", "--solver", "nope").returncode == 2
     assert axw("bench", "--category", "nope").returncode == 2
     references = axw("bench", "--check-references", "--category", "propositional")
     assert references.returncode == 0
-    assert "references: 20/20 verified" in references.stdout
+    assert "references: 21/21 verified" in references.stdout
 
 
 def test_missing_or_invalid_files(tmp_path: Path) -> None:

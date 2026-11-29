@@ -277,13 +277,13 @@ Problem(
 | `imports`    | `arith`, `propositional`, `classical` 등. 가져온 Theory에 문제와 같은 명제(α-동치)의 정리가 있으면 안 된다 (검색만으로 풀리는 문제를 피한다). 테스트가 확인한다. |
 | `expected`   | `"unprovable"`은 가져온 Theory와 직관주의 논리로 증명할 수 없음이 알려진 문제이다 (예: $P \lor \lnot P$, 술꾼 역설). 이런 문제가 `VERIFIED`가 되면 결함 신호이다. |
 
-**v0.1 문제 집합 (64문제, provable 55 · unprovable 9).**
+**v0.1 문제 집합 (73문제, provable 62 · unprovable 11).**
 
 | 범주          | 수   | 예                                                                                                 |
 | ------------- | ---- | -------------------------------------------------------------------------------------------------- |
-| `propositional` | 25 (20 · 5) | 커링, 분배, 이중 부정 법칙, 드모르간의 직관주의 방향, 비둘기집 PHP(3,2)·(4,3); 증명 불가: 배중률, 이중 부정 제거, 퍼스, Gödel–Dummett $(P\to Q)\lor(Q\to P)$ |
-| `first_order` | 15 (13 · 2) | 양화사 교환 $\forall\forall$, $\exists\forall \to \forall\exists$, $\forall$과 $\land$의 분배, 등식의 대칭·추이·합동; 증명 불가: 술꾼 역설, $\lnot\forall \to \exists\lnot$ |
-| `arithmetic`  | 24 (22 · 2) | $2 + 2 = 4$, $(n+1)^2$·$(n+1)^3$ 전개, $n \ne S(n)$, $1 \ne 2$, 덧셈 소거, $m + n = 0 \to m = 0$, 라이브러리에 없는 가환 반환 항등식, 순서 축약 표기의 문제 4개(`le_zero`, `le_succ_cancel`, `not_succ_le_zero`, `le_trans`; [language-spec.md §14.6](language-spec.md#146-순서)); 증명 불가(거짓): $\forall n.\, n + 1 = n$, $\exists n.\, S(n) = 0$ |
+| `propositional` | 27 (21 · 6) | 커링, 분배, 이중 부정 법칙, 드모르간의 직관주의 방향, 비둘기집 PHP(3,2)·(4,3)·(5,4); 증명 불가: 배중률, 약한 배중률, 이중 부정 제거, 퍼스, Gödel–Dummett $(P\to Q)\lor(Q\to P)$ |
+| `first_order` | 19 (16 · 3) | 양화사 교환 $\forall\forall$, $\exists\forall \to \forall\exists$, $\forall$과 $\land$의 분배, 등식의 대칭·추이·합동, 종 매개변수 문제 2개, 4단계 반복 인스턴스화; 증명 불가: 술꾼 역설, $\lnot\forall \to \exists\lnot$, 이중 부정 이동 |
+| `arithmetic`  | 27 (25 · 2) | $2 + 2 = 4$, $(n+1)^2$·$(n+1)^3$ 전개, $n \ne S(n)$, $n + S(k) \ne n$, $1 \ne 2$, 덧셈 소거(오른쪽·왼쪽), 순서의 덧셈 합, $m + n = 0 \to m = 0$, 라이브러리에 없는 가환 반환 항등식, 순서 축약 표기의 문제 4개(`le_zero`, `le_succ_cancel`, `not_succ_le_zero`, `le_trans`; [language-spec.md §14.6](language-spec.md#146-순서)); 증명 불가(거짓): $\forall n.\, n + 1 = n$, $\exists n.\, S(n) = 0$ |
 
 ### 5.3. 풀이기
 
@@ -343,6 +343,20 @@ axw bench --check-references               # 문제 집합 자체를 참조 증�
 
 - `unprovable` 문제 9개는 어느 풀이기로도 `VERIFIED`가 되지 않았다 (경보 없음).
 - §6 구현 후 `auto`와 `portfolio`는 `first_order` 13/13을 푼다 (아래 §6.6).
+**어려운 문제 추가** (2026-11-29). 기존 문제를 모두 푼 뒤(provable 55/55) 측정을 계속하기 위해 9문제를 더하였다 (73문제, provable 62 · unprovable 11).
+
+| 문제                         | 범주            | 기대       | 결과                                                                 |
+| ---------------------------- | --------------- | ---------- | -------------------------------------------------------------------- |
+| `pigeonhole_5_4`             | `propositional` | provable   | `auto` 2.0초. `prove`는 시험당 단계 한도(§7.4) 때문에 실패             |
+| `weak_em` ($\lnot P \lor \lnot\lnot P$) | `propositional` | unprovable | 모두 실패 (정상)                                          |
+| `poly_symm`, `poly_ex_imp`   | `first_order`   | provable   | 종 매개변수(L2S) 문제. `auto`가 푼다                                   |
+| `iterate_4`                  | `first_order`   | provable   | 미해결: 인스턴스화 4번이 필요하여 기본 `depth` 3을 넘는다              |
+| `dns` (이중 부정 이동)        | `first_order`   | unprovable | 모두 실패 (정상)                                                      |
+| `add_succ_ne_self`           | `arithmetic`    | provable   | `prove`가 푼다 (귀납, 1.1초)                                           |
+| `add_left_cancel`            | `arithmetic`    | provable   | 미해결: 귀납 가설이 다른 인자에 대해 일반화되어야 한다                  |
+| `le_add_both`                | `arithmetic`    | provable   | 미해결: 증인 $j_1 + j_2$ 뒤에 가환 반환 계산이 필요하다 (`prove` 실패 67초) |
+
+- 결과: `portfolio`가 provable 62문제 가운데 59문제를 푼다 (총 163초, 경보 없음). 미해결 3문제가 다음 자동화 개선의 평가 대상이다.
 - 일차 문제는 양화사의 도입·제거가 필요하므로 §6 이전의 기준 풀이기로는 풀리지 않았다. 산술의 남은 5문제는 귀납이나 단사성이 필요하다. 일차 문제는 §6의 첫 평가 대상이고, 산술의 남은 문제는 증명 탐색 루프(§7)의 평가 대상이다.
 
 

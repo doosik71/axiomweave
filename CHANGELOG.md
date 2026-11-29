@@ -12,6 +12,7 @@
 - 자연수 순서: 축약 표기 `le`, `lt`(∃k. m + k = n)와 Theory `arith.order`의 정리 25개(추이·반대칭, 엄격 순서, 덧셈과의 관계, 전순서 `le_total`, `lt_or_ge`) (공리 추가 없음, [language-spec.md §14.6](docs/language-spec.md#146-순서)). 벤치마크에 순서 문제 4개 추가 (64문제). 예제 `examples/arithmetic/order.py`.
 - `ctx.prove()`의 시험마다 `auto` 단계 한도를 20 000으로 두어 실패를 빠르게 한다.
 - `ctx.auto()`의 일차 탐색: ∃R에 시퀀트의 함수 기호를 한 번 적용한 합성 증인을 더하고, 등식 닫기를 합동 폐포로 바꾸었다 ([ai-spec.md §6.3–6.4](docs/ai-spec.md#64-등식-폐포-합동-폐포)). 벤치마크의 provable 55문제를 모두 푼다.
+- 벤치마크에 어려운 문제 9개 추가 (73문제, provable 62 · unprovable 11): PHP(5,4), 약한 배중률, 종 매개변수 문제, 4단계 인스턴스화, 이중 부정 이동, 왼쪽 소거 등. `portfolio`가 59/62를 푼다.
 - 종 인자 추론: `ctx.thm(t)`가 정할 수 없으면 `SchemaFact`를 돌려주고 `exact`, `apply`, `spec`, `mp`가 목표나 인자로부터 종을 정한다. `ctx.search()`는 종 매개변수를 맞추고, `ctx.prove()`는 다형 보조 정리를 목표의 종으로 인스턴스화한다 ([language-spec.md §15.6](docs/language-spec.md#156-종-인자-추론)).
 
 ## 0.1.0 - 2026-11-29

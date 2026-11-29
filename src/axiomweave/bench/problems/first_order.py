@@ -3,7 +3,7 @@
 from collections.abc import Callable
 
 from axiomweave.bench.core import Problem
-from axiomweave.core.expressions import Eq, Exists, ForAll, Prop, Var
+from axiomweave.core.expressions import Eq, Exists, ForAll, Prop, SortParam, Var
 from axiomweave.language.proof import ProofContext
 from axiomweave.language.theory import Theory
 
@@ -133,6 +133,27 @@ def _iff_all(ctx: ProofContext) -> None:
     ctx.exact(ctx.mp(ctx.spec(h, x0), hb))
 
 
+def _by_auto(ctx: ProofContext) -> None:
+    ctx.auto()
+
+
+def _iterate(ctx: ProofContext) -> None:
+    step = ctx.intro()  # ∀x. A(x) → A(f(x))
+    start = ctx.intro()  # A(a)
+    fact = start
+    term = a
+    for _ in range(4):
+        fact = ctx.mp(ctx.spec(step, term), fact)
+        term = f(term)
+    ctx.exact(fact)
+
+
+# Sort-polymorphic problems (fragment L2S, language-spec §15).
+T = SortParam("T")
+p, q = Var("p", T), Var("q", T)
+PT, QT = Prop.symbol("P", T), Prop.symbol("Q", T)
+
+
 PROBLEMS: tuple[Problem, ...] = (
     _provable(
         "all_comm", ForAll(x, ForAll(y, B(x, y))) >> ForAll(y, ForAll(x, B(x, y))), _all_comm
@@ -153,6 +174,18 @@ PROBLEMS: tuple[Problem, ...] = (
         ForAll(x, A(a) >> C(x)) >> (A(a) >> ForAll(x, C(x))),
         _iff_all,
     ),
+    _provable("poly_symm", ForAll([p, q], Eq(p, q) >> Eq(q, p)), _by_auto),
+    _provable(
+        "poly_ex_imp",
+        ForAll(p, PT(p) >> QT(p)) >> (Exists(p, PT(p)) >> Exists(p, QT(p))),
+        _by_auto,
+    ),
+    _provable(
+        "iterate_4",
+        ForAll(x, A(x) >> A(f(x))) >> (A(a) >> A(f(f(f(f(a)))))),
+        _iterate,
+    ),
     _unprovable("drinker", Exists(x, A(x) >> ForAll(y, A(y))), "drinker paradox"),
+    _unprovable("dns", ForAll(x, ~~A(x)) >> ~~ForAll(x, A(x)), "double negation shift"),
     _unprovable("not_all", ~ForAll(x, A(x)) >> Exists(x, ~A(x)), "classical quantifier duality"),
 )

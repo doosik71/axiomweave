@@ -6,6 +6,7 @@ from axiomweave.bench.core import Problem
 from axiomweave.core.expressions import Eq, Exists, ForAll, Ne, Prop, Var
 from axiomweave.language.proof import ProofContext
 from axiomweave.lib.arithmetic.order import (
+    _prove_add_left_cancel,
     _prove_le_of_succ_le_succ,
     _prove_le_trans,
     _prove_le_zero,
@@ -21,9 +22,11 @@ from axiomweave.lib.arithmetic.peano import (
     mul,
     numeral,
     succ,
+    succ_add,
     succ_inj,
     succ_ne_zero,
     zero,
+    zero_add,
 )
 
 a, b, c, d = (Var(name, Nat) for name in ("a", "b", "c", "d"))
@@ -104,6 +107,34 @@ def _succ_inj_add(ctx: ProofContext) -> None:
     ctx.exact(ctx.congr(same, (w, add(w, one))))
 
 
+def _add_succ_ne_self(ctx: ProofContext) -> None:
+    ctx.induction()  # on n
+    with ctx.focus():  # 0 + S(k) ≠ 0
+        k0 = ctx.intro()
+        h = ctx.intro()
+        moved = ctx.trans(ctx.symm(ctx.spec(ctx.thm(zero_add), succ(k0))), h)  # S(k) = 0
+        ctx.exact(ctx.mp(ctx.spec(ctx.thm(succ_ne_zero), k0), moved))
+    with ctx.focus():  # S(x) + S(k) ≠ S(x)
+        x = ctx.intro()
+        ih = ctx.intro()
+        k0 = ctx.intro()
+        h = ctx.intro()
+        shifted = ctx.trans(ctx.symm(ctx.spec(ctx.thm(succ_add), x, succ(k0))), h)
+        inner = ctx.mp(ctx.spec(ctx.thm(succ_inj), add(x, succ(k0)), x), shifted)
+        ctx.exact(ctx.mp(ctx.spec(ih, k0), inner))
+
+
+def _le_add_both(ctx: ProofContext) -> None:
+    for _ in range(4):
+        ctx.intro()
+    j1, e1 = ctx.obtain(ctx.intro())  # a + j1 = b
+    j2, e2 = ctx.obtain(ctx.intro())  # c + j2 = d
+    ctx.exists(add(j1, j2))
+    ctx.rewrite(e1, reverse=True)  # replace b by a + j1
+    ctx.rewrite(e2, reverse=True)  # replace d by c + j2
+    ctx.ring()
+
+
 def _one_ne_two(ctx: ProofContext) -> None:
     h = ctx.intro()
     zero_one = ctx.mp(ctx.spec(ctx.thm(succ_inj), zero, one), h)
@@ -181,6 +212,17 @@ PROBLEMS: tuple[Problem, ...] = (
     ),
     _provable("not_succ_le_zero", ForAll(n, ~le(succ(n), zero)), _prove_not_succ_le_zero),
     _provable("le_trans", ForAll([a, b, c], le(a, b) >> (le(b, c) >> le(a, c))), _prove_le_trans),
+    _provable(
+        "add_left_cancel",
+        ForAll([k, m, n], Eq(add(k, m), add(k, n)) >> Eq(m, n)),
+        _prove_add_left_cancel,
+    ),
+    _provable("add_succ_ne_self", ForAll([n, k], Ne(add(n, succ(k)), n)), _add_succ_ne_self),
+    _provable(
+        "le_add_both",
+        ForAll([a, b, c, d], le(a, b) >> (le(c, d) >> le(add(a, c), add(b, d)))),
+        _le_add_both,
+    ),
     _unprovable("add_one_self", ForAll(n, Eq(add(n, one), n)), "false: n + 1 ≠ n"),
     _unprovable("succ_zero", Exists(n, Eq(succ(n), zero)), "false: 0 is not a successor"),
 )
