@@ -66,8 +66,10 @@ def _lookup(bound: Bound, key: VarKey, side: int) -> int | None:
 
 
 class _Matcher:
-    def __init__(self, metavars: Sequence[Term]) -> None:
+    def __init__(self, metavars: Sequence[Term], sort_params: Sequence[str] = ()) -> None:
         self.metavars = {v.key: v for v in metavars}
+        self.sort_params = frozenset(sort_params)
+        self.sorts: dict[str, Any] = {}  # sort parameter -> sort (language-spec §15.6)
         self.terms: dict[VarKey, Term] = {}
         self.atoms: dict[str, Prop] = {}
         self.predicates: dict[str, tuple[tuple[Term, ...], Prop]] = {}
@@ -78,9 +80,15 @@ class _Matcher:
             if key not in allowed and _lookup(bound, key, 1) is not None:
                 raise _NoMatch
 
-    def term(self, p: Term, t: Term, bound: Bound) -> None:
-        if p.sort != t.sort:
+    def _sort(self, p: Any, t: Any) -> None:
+        if p.name in self.sort_params:
+            if self.sorts.setdefault(p.name, t) != t:
+                raise _NoMatch
+        elif p != t:
             raise _NoMatch
+
+    def term(self, p: Term, t: Term, bound: Bound) -> None:
+        self._sort(p.sort, t.sort)
         pn = p._node
         if pn[0] == "var":
             index = _lookup(bound, p.key, 0)
@@ -131,8 +139,7 @@ class _Matcher:
                 self.term(a, b, bound)
             return
         if tag in ("forall", "exists"):
-            if p.var.sort != t.var.sort:
-                raise _NoMatch
+            self._sort(p.var.sort, t.var.sort)
             self.prop(p.body, t.body, (*bound, (p.var.key, t.var.key)))
             return
         self.prop(p.left, t.left, bound)
@@ -149,7 +156,8 @@ class _Matcher:
         if len(set(indices)) != len(indices):
             raise _NoMatch
         params = tuple(
-            _target_var(bound[i][1], arg) for i, arg in zip(indices, p.args, strict=True)
+            _target_var(bound[i][1], self.sorts.get(arg.sort.name, arg.sort))
+            for i, arg in zip(indices, p.args, strict=True)
         )
         self._closed_under(t.free_vars(), bound, {v.key for v in params})
         known = self.predicates.get(p.name)
@@ -164,10 +172,10 @@ class _Matcher:
             raise _NoMatch
 
 
-def _target_var(key: VarKey, pattern_arg: Term) -> Term:
+def _target_var(key: VarKey, sort: Any) -> Term:
     from axiomweave.core.expressions import Var
 
-    return Var(key[0], pattern_arg.sort)
+    return Var(key[0], sort)
 
 
 # --- candidates and results (ai-spec §4.2, §4.4) -------------------------------------
@@ -198,7 +206,9 @@ def _premise_split(fact_prop: Prop, goal: Prop) -> tuple[Prop, ...] | None:
         current = current.right
 
 
-def _code(short: str, subst: dict[Any, Any], terms: Sequence[Term]) -> str:
+def _code(
+    short: str, subst: dict[Any, Any], terms: Sequence[Term], sorts: dict[str, Any] | None = None
+) -> str:
     text = f"ctx.thm({short})"
     if subst:
         parts = []
@@ -209,6 +219,9 @@ def _code(short: str, subst: dict[Any, Any], terms: Sequence[Term]) -> str:
             else:
                 parts.append(f"{key.name}: {value}")
         text = f"ctx.thm({short}, {{{', '.join(parts)}}})"
+    if sorts:
+        shown = ", ".join(f"{name}: {sort}" for name, sort in sorts.items())
+        text = text[:-1] + f", sorts={{{shown}}})"
     if terms:
         text = f"ctx.spec({text}, {', '.join(str(t) for t in terms)})"
     return text
@@ -242,11 +255,13 @@ def _instance(
     prefix: list[Term],
     conclusion: Prop,
 ) -> SearchResult | None:
-    matcher = _Matcher(prefix)
+    matcher = _Matcher(prefix, ref.sort_params)
     try:
         matcher.prop(conclusion, goal, ())
     except _NoMatch:
         return None
+    if set(matcher.sorts) != set(ref.sort_params):
+        return None  # a sort parameter not determined by the conclusion
     signature = ref.statement.signature()
     if any(v.key not in matcher.terms for v in prefix):
         return None
@@ -255,14 +270,15 @@ def _instance(
         if sorts:
             if name not in matcher.predicates:
                 return None
-            subst[PredicateSymbol(name, sorts)] = matcher.predicates[name]
+            concrete = tuple(matcher.sorts.get(s.name, s) for s in sorts)
+            subst[PredicateSymbol(name, concrete)] = matcher.predicates[name]
         else:
             if name not in matcher.atoms:
                 return None
             subst[Prop.symbol(name)] = matcher.atoms[name]
     terms = [matcher.terms[v.key] for v in prefix]
     try:
-        fact = ctx._instance(ref, subst)
+        fact = ctx._instance(ref, subst, matcher.sorts or None)
         if terms:
             fact = ctx.spec(fact, *terms)
         ctx._in_scope(fact, ctx._current())
@@ -273,7 +289,8 @@ def _instance(
         return None
     short = ref.name.rsplit(".", 1)[1]
     generic = conclusion.tag in ("atom", "pvar")
-    return SearchResult(ref.name, fact, premises, axioms, _code(short, subst, terms), generic)
+    code = _code(short, subst, terms, matcher.sorts)
+    return SearchResult(ref.name, fact, premises, axioms, code, generic)
 
 
 def search(

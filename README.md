@@ -182,7 +182,7 @@ def prove_square_nonnegative(ctx):
 | 부정          | `Not(P)` 또는 `~P`                 | L0 (v0.1) |
 | 함의          | `Implies(P, Q, …)` 또는 `P >> Q`   | L0 (v0.1) |
 | 동치          | `Iff(P, Q)`                        | L0 (v0.1) |
-| 종 매개변수   | `A = SortParam("A")`, `ctx.thm(t, sorts={A: U})` | L2S |
+| 종 매개변수   | `A = SortParam("A")`, `ctx.thm(t, sorts={A: U})` 또는 추론되는 `ctx.thm(t)` | L2S |
 | 전칭 양화     | `ForAll(x, P(x))`                  | L1        |
 | 존재 양화     | `Exists(x, P(x))`                  | L1        |
 | 등식          | `Eq(x, y)`                         | L2        |

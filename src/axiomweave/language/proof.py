@@ -70,6 +70,68 @@ class GoalView:
 
 
 @dataclass(frozen=True)
+class SchemaFact:
+    """The result of `ctx.thm` for a theorem whose sort parameters are not determined
+    yet (language-spec §15.6). `exact`, `apply`, `spec` and `mp` determine them from
+    the goal or their arguments; other uses raise TacticError."""
+
+    ref: DeclRef
+
+    @property
+    def statement(self) -> Prop:
+        return self.ref.statement
+
+    def __str__(self) -> str:
+        return f"{self.ref.name} (sort parameters {', '.join(self.ref.sort_params)} undetermined)"
+
+
+def unify_sorts(
+    pattern: object, target: object, params: frozenset[str], mapping: dict[str, Sort]
+) -> bool:
+    """Structural match of a proposition or term whose sort parameters `params` are
+    holes; extends `mapping` (parameter -> sort). Names and shapes must agree."""
+
+    def sort(p: Sort, t: Sort) -> bool:
+        if p.name in params:
+            return mapping.setdefault(p.name, t) == t
+        return p == t
+
+    def term(p: Term, t: Term) -> bool:
+        pn, tn = p._node, t._node
+        if pn[0] != tn[0] or not sort(p.sort, t.sort):
+            return False
+        if pn[0] == "var":
+            return True
+        if pn[1] != tn[1] or len(pn[2]) != len(tn[2]):
+            return False
+        return all(term(a, b) for a, b in zip(pn[2], tn[2], strict=True))
+
+    def prop(p: Prop, t: Prop) -> bool:
+        tag = p.tag
+        if tag != t.tag:
+            return False
+        if tag == "false":
+            return True
+        if tag == "atom":
+            return p.name == t.name
+        if tag in ("pvar", "pred"):
+            if p._node[1] != t._node[1] or len(p.args) != len(t.args):
+                return False
+            return all(term(a, b) for a, b in zip(p.args, t.args, strict=True))
+        if tag == "eq":
+            return all(term(a, b) for a, b in zip(p.sides, t.sides, strict=True))
+        if tag in ("forall", "exists"):
+            return sort(p.var.sort, t.var.sort) and prop(p.body, t.body)
+        return prop(p.left, t.left) and prop(p.right, t.right)
+
+    if isinstance(pattern, Prop) and isinstance(target, Prop):
+        return prop(pattern, target)
+    if isinstance(pattern, Term) and isinstance(target, Term):
+        return term(pattern, target)
+    return False
+
+
+@dataclass(frozen=True)
 class Fact:
     """A proposition derived in a context; `prop` is what it proves."""
 
@@ -248,9 +310,22 @@ class ProofContext:
 
     @staticmethod
     def _fact(value: object) -> Fact:
+        if isinstance(value, SchemaFact):
+            raise TacticError(
+                f"the sort parameters {', '.join(value.ref.sort_params)} of {value.ref.name} "
+                "cannot be determined here; give sorts={...} to ctx.thm"
+            )
         if not isinstance(value, Fact):
             raise AxwTypeError(f"expected a Fact, got {type(value).__name__}")
         return value
+
+    def _settle(self, schema: SchemaFact, pattern: Prop, target: Prop) -> Fact | None:
+        """Instantiate a schema so that `pattern` (part of its statement) matches `target`."""
+        mapping: dict[str, Sort] = {}
+        params = frozenset(schema.ref.sort_params)
+        if not unify_sorts(pattern, target, params, mapping) or set(mapping) != params:
+            return None
+        return self._instance(schema.ref, None, mapping)
 
     @staticmethod
     def _prop(value: object) -> Prop:
@@ -385,6 +460,14 @@ class ProofContext:
 
     def apply(self, fact: Fact) -> None:
         goal = self._current()
+        if isinstance(fact, SchemaFact):
+            conclusion, settled = fact.statement, None
+            while conclusion.tag == "imp" and settled is None:
+                conclusion = conclusion.right
+                settled = self._settle(fact, conclusion, goal.target)
+            if settled is None:
+                raise TacticError(f"apply: {fact} does not conclude {goal.target}")
+            fact = settled
         fact = self._fact(fact)
         self._in_scope(fact, goal)
         premises: list[Prop] = []
@@ -405,6 +488,11 @@ class ProofContext:
 
     def exact(self, fact: Fact) -> None:
         goal = self._current()
+        if isinstance(fact, SchemaFact):
+            settled = self._settle(fact, fact.statement, goal.target)
+            if settled is None:
+                raise TacticError(f"exact: {fact} does not match {goal.target}")
+            fact = settled
         fact = self._fact(fact)
         self._in_scope(fact, goal)
         if fact.prop != goal.target:
@@ -492,6 +580,14 @@ class ProofContext:
     # --- forward rules (language-spec §6.4, §12.5) -------------------------------
 
     def mp(self, f: Fact, g: Fact) -> Fact:
+        if isinstance(f, SchemaFact):
+            g = self._fact(g)
+            settled = None
+            if f.statement.tag == "imp":
+                settled = self._settle(f, f.statement.left, g.prop)
+            if settled is None:
+                raise TacticError(f"mp: {f} does not take {g.prop}")
+            f = settled
         f, g = self._fact(f), self._fact(g)
         a, b = self._expect(f.prop, "imp", "mp")
         if g.prop != a:
@@ -533,6 +629,19 @@ class ProofContext:
 
     def spec(self, f: Fact, *terms: Term) -> Fact:
         """From `∀x₁ … xₙ. A` derive A[t₁/x₁, …, tₙ/xₙ]."""
+        if isinstance(f, SchemaFact):
+            mapping: dict[str, Sort] = {}
+            params = frozenset(f.ref.sort_params)
+            body = f.statement
+            for term in terms:
+                t = self._term(term)
+                if body.tag != "forall" or not unify_sorts(body.var, t, params, mapping):
+                    raise TacticError(f"spec: {t} does not fit {f}")
+                body = body.body
+            if set(mapping) != params:
+                missing = ", ".join(sorted(params - set(mapping)))
+                raise TacticError(f"spec: the terms do not determine sort parameters {missing}")
+            f = self._instance(f.ref, None, mapping)
         f = self._fact(f)
         if not terms:
             raise TacticError("spec needs at least one term")
@@ -815,13 +924,39 @@ class ProofContext:
         self,
         decl: object,
         subst: Mapping[object, object] | None = None,
-        sorts: Mapping[object, object] | None = None,
+        sorts: Mapping[Any, Any] | None = None,
     ) -> Fact:
         if isinstance(decl, str):
             raise AxwTypeError(f"thm expects a Theorem or Axiom handle, got {decl!r}")
-        return self._instance(self._resolve(decl), subst, sorts)
+        ref = self._resolve(decl)
+        if ref.sort_params and sorts is None:  # infer the sort arguments (§15.6)
+            inferred = self._sorts_from_subst(ref, subst)
+            if set(inferred) == set(ref.sort_params):
+                return self._instance(ref, subst, inferred)
+            if subst:
+                missing = ", ".join(p for p in ref.sort_params if p not in inferred)
+                raise TacticError(
+                    f"thm: the substitution does not determine sort parameters {missing} "
+                    f"of {ref.name}; give sorts={{...}}"
+                )
+            return SchemaFact(ref)  # type: ignore[return-value]
+        return self._instance(ref, subst, sorts)
 
-    def _sort_args(self, ref: DeclRef, sorts: Mapping[object, object] | None) -> dict[str, Sort]:
+    def _sorts_from_subst(
+        self, ref: DeclRef, subst: Mapping[object, object] | None
+    ) -> dict[str, Sort]:
+        """Sort arguments determined by the argument sorts of predicate-variable keys."""
+        signature = ref.statement.signature()
+        mapping: dict[str, Sort] = {}
+        params = set(ref.sort_params)
+        for key in subst or {}:
+            name, arg_sorts = self._subst_key(key)
+            for expected, given in zip(signature.get(name, ()), arg_sorts, strict=False):
+                if expected.name in params and mapping.setdefault(expected.name, given) != given:
+                    raise TacticError(f"thm: conflicting sorts for parameter {expected.name}")
+        return mapping
+
+    def _sort_args(self, ref: DeclRef, sorts: Mapping[Any, Any] | None) -> dict[str, Sort]:
         """Check `sorts` against the sort parameters of `ref` (language-spec §15.3)."""
         given: dict[str, Sort] = {}
         for key, value in (sorts or {}).items():
@@ -842,7 +977,7 @@ class ProofContext:
         self,
         ref: DeclRef,
         subst: Mapping[object, object] | None,
-        sorts: Mapping[object, object] | None = None,
+        sorts: Mapping[Any, Any] | None = None,
     ) -> Fact:
         sort_args = self._sort_args(ref, sorts)
         statement = ref.statement.rename_sorts(sort_args)

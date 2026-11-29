@@ -35,7 +35,7 @@ class Plan:
 
     def __str__(self) -> str:
         if self.kind == "lemmas":
-            names = ", ".join(getattr(h, "name", "?") for h in self.lemmas)
+            names = ", ".join(_lemma_name(item) for item in self.lemmas)
             return f"auto(using=[{names}])"
         if self.kind == "induction":
             return f"induction@{self.intros}({self.subs[0]}; {self.subs[1]})"
@@ -44,6 +44,22 @@ class Plan:
 
 class _OutOfPlans(Exception):
     pass
+
+
+def _lemma_name(item: object) -> str:
+    """A lemma is a handle, or (handle, sorts) for an instance of a sort schema."""
+    if isinstance(item, tuple):
+        handle, sorts = item
+        shown = ", ".join(f"{k}={v}" for k, v in sorts.items())
+        return f"{getattr(handle, 'name', '?')}[{shown}]"
+    return str(getattr(item, "name", "?"))
+
+
+def _lemma_fact(ctx: "ProofContext", item: object) -> object:
+    if isinstance(item, tuple):
+        handle, sorts = item
+        return ctx.thm(handle, sorts=sorts)
+    return ctx.thm(item)
 
 
 # --- executing a plan ---------------------------------------------------------------
@@ -64,7 +80,7 @@ def execute(ctx: "ProofContext", plan: Plan) -> None:
         ctx.ring()
     elif plan.kind == "lemmas":
         _intro_prefix(ctx)
-        ctx.auto(using=[ctx.thm(handle) for handle in plan.lemmas])
+        ctx.auto(using=[_lemma_fact(ctx, item) for item in plan.lemmas])  # type: ignore[misc]
     elif plan.kind == "induction":
         for _ in range(plan.intros):
             ctx.intro()
@@ -108,8 +124,24 @@ def _constants(props: Sequence[Prop]) -> set[str]:
     return names
 
 
+def _sorts(props: Sequence[Prop]) -> list[object]:
+    found: list[object] = []
+    for p in props:
+        sorts, _ = p.symbols()
+        for s in sorted(sorts, key=lambda s: s.name):
+            if s not in found:
+                found.append(s)
+    return found
+
+
 def select_lemmas(ctx: "ProofContext", view: "GoalView") -> tuple[object, ...]:
-    goal_constants = _constants([view.target, *(p for _, p in view.context)])
+    """Lemmas for `auto(using=...)`; a sort schema contributes one instance for each
+    combination of the goal's sorts (ai-spec §7.3)."""
+    import itertools
+
+    props = [view.target, *(p for _, p in view.context)]
+    goal_constants = _constants(props)
+    goal_sorts = _sorts(props)
     chosen: list[object] = []
     candidates = ctx._candidates() if ctx._candidates is not None else ()
     for handle, axioms in candidates:
@@ -117,14 +149,18 @@ def select_lemmas(ctx: "ProofContext", view: "GoalView") -> tuple[object, ...]:
             continue
         ref = ctx._resolve(handle)
         statement = ref.statement
-        if statement.signature() or ref.sort_params:  # schemas need explicit instances
+        if statement.signature():
             continue
         if not _constants([statement]) <= goal_constants:
             continue
-        chosen.append(handle)
-        if len(chosen) == MAX_LEMMAS:
+        if not ref.sort_params:
+            chosen.append(handle)
+        else:
+            for combination in itertools.product(goal_sorts, repeat=len(ref.sort_params)):
+                chosen.append((handle, dict(zip(ref.sort_params, combination, strict=True))))
+        if len(chosen) >= MAX_LEMMAS:
             break
-    return tuple(chosen)
+    return tuple(chosen[:MAX_LEMMAS])
 
 
 # --- plan enumeration (ai-spec §7.4) --------------------------------------------------

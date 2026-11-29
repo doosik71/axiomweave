@@ -58,4 +58,4 @@ def v_symm() -> Prop:
 
 @thy.proof(v_symm)
 def _(ctx: ProofContext) -> None:
-    ctx.exact(ctx.thm(eq_symm, sorts={A: V}))  # … and at sort V
+    ctx.exact(ctx.thm(eq_symm))  # … and at sort V, inferred from the goal

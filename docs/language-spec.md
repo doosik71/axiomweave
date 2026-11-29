@@ -1053,12 +1053,30 @@ ctx.thm(lem, {Prop.symbol("P", U): ((u,), body)}, sorts={A: U})
 
 ### 15.5. 자동화와의 관계
 
-- `ctx.search()`와 `ctx.prove()`의 보조 정리 선택은 종 매개변수를 가진 정리를 후보로 쓰지 않는다 (종 인스턴스를 정하는 맞추기는 이후 과제이다).
+- `ctx.search()`는 맞추기에서 후보의 종 매개변수를 구멍으로 다루어 종 인자를 정한다 ([ai-spec.md §4.3](ai-spec.md#43-맞추기)).
+- `ctx.prove()`는 종 매개변수를 가진 보조 정리를 목표에 나타나는 종으로 인스턴스화하여 쓴다 ([ai-spec.md §7.3](ai-spec.md#73-보조-정리-선택)).
 - Lean 내보내기는 종 매개변수를 `(A : Type)` 인자로, 인스턴스화를 그 인자의 적용으로 옮긴다 ([interop-spec.md §3.5](interop-spec.md#35-선언과-증명)).
 
-### 15.6. 예제
+### 15.6. 종 인자 추론
 
-[examples/logic/polymorphism.py](../examples/logic/polymorphism.py)는 등식의 대칭을 한 번 증명하고 종 `U`와 `V`에서 쓴다.
+종 인자는 커널에는 항상 명시적으로 기록되지만(§15.3), DSL은 다음 경우에 그것을 추론한다. 추론은 Elaboration의 편의일 뿐이며, 커널은 기록된 `sorts`를 그대로 검사한다.
+
+| 경우                                                 | 추론                                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `ctx.thm(t, subst)`에서 스키마 술어 변수의 키가 모든 매개변수를 정함 | 키의 인자 종(예: `Prop.symbol("P", U)`)을 서명과 맞추어 정한다                        |
+| `ctx.thm(t)`로 정할 수 없음                           | 보류 객체 `SchemaFact`를 돌려준다. 다음 전술만 이를 받아 종을 정한다                     |
+| `ctx.exact(schema)`                                   | 명제를 현재 목표와 구조적으로 맞춘다                                                    |
+| `ctx.apply(schema)`                                   | 함의를 펼친 결론을 가장 짧은 것부터 목표와 맞춘다                                       |
+| `ctx.spec(schema, t₁, …)`                             | 앞쪽 $\forall$ 바인더의 종을 각 항의 종과 맞춘다                                         |
+| `ctx.mp(schema, g)`                                   | 함의의 전건을 `g`의 명제와 맞춘다                                                       |
+
+- 맞추기는 종 매개변수를 구멍으로 두고 이름, 연결사, 상수, 변수의 종을 구조적으로 비교한다. 모든 매개변수가 정해져야 하며, 같은 매개변수가 서로 다른 종에 맞추어지면 실패이다 (`TacticError`).
+- 그 밖의 연산(`ctx.auto(using=…)`, `ctx.symm` 등)에 `SchemaFact`를 주면 `TacticError: the sort parameters … cannot be determined here; give sorts={...} to ctx.thm`이다.
+- `sorts=`를 주면 추론하지 않는다 (§15.3).
+
+### 15.7. 예제
+
+[examples/logic/polymorphism.py](../examples/logic/polymorphism.py)는 등식의 대칭을 한 번 증명하고 종 `U`에서는 명시적으로(`sorts={A: U}`), 종 `V`에서는 목표로부터 추론하여 쓴다.
 
 ## 16. 확장 시 유의 사항
 
