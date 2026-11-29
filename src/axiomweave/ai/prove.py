@@ -15,7 +15,7 @@ from axiomweave.core.expressions import ForAll, Prop, Term
 from axiomweave.errors import AxwError, TacticError
 
 if TYPE_CHECKING:
-    from axiomweave.language.proof import GoalView, ProofContext
+    from axiomweave.language.proof import Fact, GoalView, ProofContext
 
 NAT = "arith.Nat"
 MAX_LEMMAS = 8
@@ -23,13 +23,16 @@ DEFAULT_INDUCTION_DEPTH = 1
 DEFAULT_MAX_PLANS = 50
 PLAN_AUTO_LIMIT = 20_000  # auto steps per trial (ai-spec §7.4)
 DEEP_DEPTH = 6  # the deeper auto plans (ai-spec §7.4)
+FORWARD_STEPS = 2  # forward lemma applications tried per goal (ai-spec §7.4)
 
 
 @dataclass(frozen=True)
 class Plan:
     """`kind` is "auto", "ring", "lemmas" (intro, then auto with `lemmas`),
     "induction" (`intros` intros, induction, then `subs` for base and step) or
-    "witness_ring" (destructure, give `witness`, eliminate defined variables, ring).
+    "witness_ring" (destructure, give `witness`, eliminate defined variables, ring),
+    "split" (intro, split, `subs` for the two sides) or "forward" (apply `lemmas[0]`
+    at `terms` to hypotheses, keep the result as a hypothesis, then `subs[0]`).
     `depth` is the auto depth (None: the default)."""
 
     kind: str
@@ -38,6 +41,7 @@ class Plan:
     subs: tuple["Plan", ...] = ()
     depth: int | None = None
     witness: Term | None = None
+    terms: tuple[Term, ...] = ()
 
     def __str__(self) -> str:
         deep = f"depth={self.depth}" if self.depth is not None else ""
@@ -50,6 +54,8 @@ class Plan:
             return f"exists({self.witness}); ring()"
         if self.kind == "split":
             return f"split({self.subs[0]}; {self.subs[1]})"
+        if self.kind == "forward":
+            return f"forward({_lemma_name(self.lemmas[0])}; {self.subs[0]})"
         return f"{self.kind}({deep})"
 
 
@@ -145,8 +151,106 @@ def execute(ctx: "ProofContext", plan: Plan) -> None:
         for sub in plan.subs:
             with ctx.focus():
                 execute(ctx, sub)
+    elif plan.kind == "forward":
+        derived = _forward_fact(ctx, plan.lemmas[0], plan.terms, _hypothesis_facts(ctx))
+        ctx.have(derived.prop)
+        with ctx.focus():
+            ctx.exact(derived)
+        execute(ctx, plan.subs[0])
     else:  # pragma: no cover - plans are built only here
         raise AssertionError(plan.kind)
+
+
+# --- one-step forward reasoning (ai-spec §7.4) ----------------------------------------
+
+
+def _hypothesis_facts(ctx: "ProofContext") -> list["Fact"]:
+    """Introduce the ∀/→ prefix; the hypotheses as facts, with their conjuncts."""
+    from axiomweave.language.proof import Fact, _hyp
+
+    _intro_prefix(ctx)
+    goal = ctx._current()
+    facts = [Fact(prop, _hyp(name), goal.names) for name, prop in goal.context]
+    index = 0
+    while index < len(facts):
+        if facts[index].prop.tag == "and":
+            facts.extend([ctx.and_left(facts[index]), ctx.and_right(facts[index])])
+        index += 1
+    return facts
+
+
+def _prefix(statement: Prop) -> tuple[list[Term], Prop]:
+    variables: list[Term] = []
+    body = statement
+    while body.tag == "forall":
+        variables.append(body.var)
+        body = body.body
+    return variables, body
+
+
+def _match_all(
+    premises: list[Prop], props: list[Prop], keys: frozenset[Any], subst: dict[Any, Term]
+) -> dict[Any, Term] | None:
+    """A substitution matching every premise to some hypothesis (first found)."""
+    if not premises:
+        return subst
+    for prop in props:
+        trial = dict(subst)
+        if _prop_match(premises[0], prop, keys, trial):
+            found = _match_all(premises[1:], props, keys, trial)
+            if found is not None:
+                return found
+    return None
+
+
+def _forward_steps(
+    ctx: "ProofContext", facts: list["Fact"]
+) -> list[tuple[object, tuple[Term, ...]]]:
+    """Lemmas whose premises all match hypotheses, with the instantiating terms:
+    first those concluding ⊥ or the target, then by the size of the matched
+    premises; conclusions already known are skipped."""
+    props = [f.prop for f in facts]
+    goal_exists = any(_has_exists(p) for p in [ctx.goals[0].target, *props])
+    ranked: list[tuple[int, int, object, tuple[Term, ...]]] = []
+    candidates = ctx._candidates() if ctx._candidates is not None else ()
+    for index, (handle, axioms) in enumerate(candidates):
+        ref = ctx._resolve(handle)
+        statement = ref.statement
+        if "classical.em" in axioms or ref.sort_params or statement.signature():
+            continue
+        if _permutative(statement) or (_has_exists(statement) and not goal_exists):
+            continue
+        variables, body = _prefix(statement)
+        premises, conclusion = _premises(body)
+        if not premises:
+            continue
+        keys = frozenset(v.key for v in variables)
+        subst = _match_all(premises, props, keys, {})
+        if subst is None or any(v.key not in subst for v in variables):
+            continue
+        terms = tuple(subst[v.key] for v in variables)
+        instance = conclusion
+        for v, t in zip(variables, terms, strict=True):
+            instance = instance.subst_var(v, t)
+        if instance in props:
+            continue
+        score = sum(_size(p) for p in premises)
+        if instance.tag == "false" or instance == ctx.goals[0].target:
+            score += 1000  # the step closes the goal by itself
+        ranked.append((-score, index, handle, terms))
+    ranked.sort(key=lambda r: r[:2])
+    return [(handle, terms) for _, _, handle, terms in ranked]
+
+
+def _forward_fact(
+    ctx: "ProofContext", handle: object, terms: tuple[Term, ...], facts: list["Fact"]
+) -> "Fact":
+    """The lemma at `terms`, with each premise discharged by an equal hypothesis."""
+    fact = ctx.spec(ctx.thm(handle), *terms)
+    while fact.prop.tag == "imp":
+        premise = fact.prop.left
+        fact = ctx.mp(fact, next(f for f in facts if f.prop == premise))
+    return fact
 
 
 # --- trial contexts (ai-spec §7.1) ----------------------------------------------------
@@ -530,6 +634,35 @@ class Planner:
         for plan in deep:
             if self._try(view, plan):
                 return plan
+        return self._forward(view) if self.lemmas is None else None
+
+    def _forward(self, view: "GoalView") -> Plan | None:
+        """Apply a lemma to the hypotheses once, keep the result as a hypothesis, then
+        select lemmas again (e.g. 2 ≤ 1 gives 1 ≤ 0, which not_succ_le_zero refutes)."""
+        try:
+            trial = _trial(self.ctx, view)
+            steps = _forward_steps(trial, _hypothesis_facts(trial))
+        except AxwError:
+            return None
+        for handle, terms in steps[:FORWARD_STEPS]:
+            try:
+                after = _trial(self.ctx, view)
+                derived = _forward_fact(after, handle, terms, _hypothesis_facts(after))
+                after.have(derived.prop)
+                with after.focus():
+                    after.exact(derived)
+            except AxwError:
+                continue
+            target = after.goals[0].target
+            if derived.prop.tag == "false" or derived.prop == target:
+                subs = [Plan("auto")]  # the new hypothesis closes the goal
+            else:
+                related, focused = _related(self.ctx, after.goals[0])
+                subs = [Plan("lemmas", c) for c in dict.fromkeys((focused, related)) if c]
+            for sub in subs:
+                plan = Plan("forward", lemmas=(handle,), subs=(sub,), terms=terms)
+                if self._try(view, plan):
+                    return plan
         return None
 
     def _witness_plan(self, view: "GoalView") -> Plan | None:

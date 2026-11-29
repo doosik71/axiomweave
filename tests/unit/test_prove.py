@@ -269,3 +269,19 @@ def test_premises_matching_hypotheses_focus_the_selection() -> None:
 
     problem_theory(BY_NAME["arith.prime_dvd_square"], body).check()
     assert focused[0] == ("arith.prime.prime_dvd_mul",)  # both premises match hypotheses
+
+
+def test_forward_steps_put_closing_conclusions_first() -> None:
+    # ¬prime(1): the conjunct 2 ≤ 1 is lt(1, 1), so lt_irrefl gives ⊥ in one step.
+    from axiomweave.ai.prove import _forward_steps, _hypothesis_facts
+    from axiomweave.bench.core import problem_theory
+
+    steps: list[tuple[str, tuple[str, ...]]] = []
+
+    def body(ctx: ProofContext) -> None:
+        found = _forward_steps(ctx, _hypothesis_facts(ctx))
+        steps.extend((h.name, tuple(str(t) for t in terms)) for h, terms in found)  # type: ignore[attr-defined]
+
+    problem_theory(BY_NAME["arith.not_prime_one"], body).check()
+    assert steps[0] == ("arith.order.lt_irrefl", ("succ(zero)",))
+    assert ("arith.order.le_of_succ_le_succ", ("succ(zero)", "zero")) in steps
