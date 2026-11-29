@@ -3,13 +3,15 @@
 from collections.abc import Callable
 
 from axiomweave.bench.core import Problem
-from axiomweave.core.expressions import Eq, Exists, ForAll, Ne, Prop, Var
-from axiomweave.language.proof import ProofContext
+from axiomweave.core.expressions import Eq, Exists, ForAll, Ne, Prop, Term, Var
+from axiomweave.language.proof import Fact, ProofContext
+from axiomweave.language.theory import Theory
 from axiomweave.lib.arithmetic.divisibility import (
     _prove_dvd_add,
     _prove_dvd_refl,
     _prove_dvd_trans,
     _prove_mul_eq_zero,
+    divisibility,
     dvd,
 )
 from axiomweave.lib.arithmetic.order import (
@@ -36,9 +38,21 @@ from axiomweave.lib.arithmetic.peano import (
     zero,
     zero_add,
 )
+from axiomweave.lib.arithmetic.prime import (
+    _prove_is_gcd_comm,
+    _prove_is_gcd_unique,
+    _prove_is_gcd_zero,
+    _prove_not_prime_one,
+    _prove_not_prime_zero,
+    is_gcd,
+    prime,
+    prime_dvd_mul,
+    prime_theory,
+)
 
 a, b, c, d = (Var(name, Nat) for name in ("a", "b", "c", "d"))
 k, m, n = Var("k", Nat), Var("m", Nat), Var("n", Nat)
+g, h, p = Var("g", Nat), Var("h", Nat), Var("p", Nat)
 w = Var("w", Nat)
 one, two, three = numeral(1), numeral(2), numeral(3)
 
@@ -55,6 +69,13 @@ def _provable(
     return Problem(f"arith.{name}", "arithmetic", lambda: statement, "provable", (arith,), proof)
 
 
+def _provable_in(
+    name: str, statement: Prop, imports: tuple[Theory, ...], proof: Callable[[ProofContext], object]
+) -> Problem:
+    """A provable problem importing library theories beyond arith."""
+    return Problem(f"arith.{name}", "arithmetic", lambda: statement, "provable", imports, proof)
+
+
 def _unprovable(name: str, statement: Prop, note: str) -> Problem:
     return Problem(
         f"arith.{name}", "arithmetic", lambda: statement, "unprovable", (arith,), None, note
@@ -64,6 +85,73 @@ def _unprovable(name: str, statement: Prop, note: str) -> Problem:
 def _two_dvd_six(ctx: ProofContext) -> None:
     ctx.exists(three)
     ctx.ring()
+
+
+def _prime_two(ctx: ProofContext) -> None:
+    from axiomweave.lib.arithmetic.divisibility import eq_zero_of_zero_dvd, le_of_dvd
+    from axiomweave.lib.arithmetic.order import (
+        le_antisymm,
+        le_lt_or_eq,
+        le_of_succ_le_succ,
+        le_refl,
+        le_zero,
+    )
+
+    def spec(decl: object, *terms: Term) -> Fact:
+        return ctx.spec(ctx.thm(decl), *terms)
+
+    ctx.split()
+    with ctx.focus():
+        ctx.exact(spec(le_refl, two))
+    with ctx.focus():  # m ∣ 2 gives m ≤ 2; m < 2 leaves m = 1 (m = 0 would give 2 = 0)
+        m0 = ctx.intro()
+        h0 = ctx.intro()
+        bound = ctx.mp(ctx.mp(spec(le_of_dvd, m0, two), spec(succ_ne_zero, one)), h0)
+        strict, same = ctx.cases(ctx.mp(spec(le_lt_or_eq, m0, two), bound))
+        with ctx.focus():
+            weak = ctx.mp(spec(le_of_succ_le_succ, m0, one), strict)
+            below, at_one = ctx.cases(ctx.mp(spec(le_lt_or_eq, m0, one), weak))
+            with ctx.focus():
+                at_most = ctx.mp(spec(le_of_succ_le_succ, m0, zero), below)
+                law = spec(le_antisymm, m0, zero)
+                m_zero = ctx.mp(ctx.mp(law, at_most), spec(le_zero, m0))
+                two_zero = ctx.mp(spec(eq_zero_of_zero_dvd, two), ctx.subst(m_zero, h0))
+                bottom = ctx.mp(spec(succ_ne_zero, one), two_zero)
+                ctx.exact(ctx.absurd(bottom, ctx.goals[0].target))
+            with ctx.focus():
+                ctx.left()
+                ctx.exact(at_one)
+        with ctx.focus():
+            ctx.right()
+            ctx.exact(same)
+
+
+def _gcd_two_four(ctx: ProofContext) -> None:
+    ctx.split()
+    with ctx.focus():
+        ctx.exists(one)
+        ctx.ring()
+    with ctx.focus():
+        ctx.split()
+        with ctx.focus():
+            ctx.exists(two)
+            ctx.ring()
+        with ctx.focus():
+            ctx.intro()
+            h0 = ctx.intro()
+            ctx.intro()
+            ctx.exact(h0)
+
+
+def _prime_dvd_square(ctx: ProofContext) -> None:
+    p0, a0 = ctx.intro(), ctx.intro()
+    hp, hd = ctx.intro(), ctx.intro()
+    euclid = ctx.spec(ctx.thm(prime_dvd_mul), p0, a0, a0)
+    left, right = ctx.cases(ctx.mp(ctx.mp(euclid, hp), hd))
+    with ctx.focus():
+        ctx.exact(left)
+    with ctx.focus():
+        ctx.exact(right)
 
 
 def _n_ne_succ(ctx: ProofContext) -> None:
@@ -255,6 +343,32 @@ PROBLEMS: tuple[Problem, ...] = (
         (order,),
         _prove_mul_eq_zero,
     ),
+    # primes and gcd (abbreviations of language-spec §14.8)
+    _provable_in("not_prime_zero", ~prime(zero), (order,), _prove_not_prime_zero),
+    _provable_in("not_prime_one", ~prime(one), (order,), _prove_not_prime_one),
+    _provable_in("prime_two", prime(two), (divisibility,), _prime_two),
+    _provable_in("is_gcd_zero", ForAll(a, is_gcd(a, a, zero)), (divisibility,), _prove_is_gcd_zero),
+    _provable_in(
+        "is_gcd_comm",
+        ForAll([g, a, b], is_gcd(g, a, b) >> is_gcd(g, b, a)),
+        (arith,),
+        _prove_is_gcd_comm,
+    ),
+    _provable_in(
+        "is_gcd_unique",
+        ForAll([g, h, a, b], is_gcd(g, a, b) >> (is_gcd(h, a, b) >> Eq(g, h))),
+        (divisibility,),
+        _prove_is_gcd_unique,
+    ),
+    _provable_in("gcd_two_four", is_gcd(two, two, numeral(4)), (arith,), _gcd_two_four),
+    _provable_in(
+        "prime_dvd_square",
+        ForAll([p, a], prime(p) >> (dvd(p, mul(a, a)) >> dvd(p, a))),
+        (prime_theory,),
+        _prime_dvd_square,
+    ),
+    _unprovable("prime_four", prime(numeral(4)), "false: 2 divides 4"),
+    _unprovable("gcd_one_two_four", is_gcd(one, two, numeral(4)), "false: 2 divides 2 and 4"),
     _unprovable("two_dvd_all", ForAll(n, dvd(two, n)), "false: 2 does not divide 1"),
     _unprovable("zero_dvd_one", dvd(zero, one), "false: 0 · k = 0 ≠ 1"),
     _unprovable("add_one_self", ForAll(n, Eq(add(n, one), n)), "false: n + 1 ≠ n"),

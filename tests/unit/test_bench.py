@@ -12,11 +12,11 @@ BY_NAME = {p.name: p for p in PROBLEMS}
 
 
 def test_problem_set_shape() -> None:
-    assert len(BY_NAME) == len(PROBLEMS) == 80
+    assert len(BY_NAME) == len(PROBLEMS) == 90
     assert Counter(p.category for p in PROBLEMS) == {
         "propositional": 27,
         "first_order": 19,
-        "arithmetic": 34,
+        "arithmetic": 44,
     }
     for p in PROBLEMS:
         assert p.category in CATEGORIES
@@ -28,7 +28,7 @@ def test_problem_set_shape() -> None:
 def test_reference_proofs_verify() -> None:
     pytest.importorskip("sympy")  # some arithmetic references use ctx.ring()
     records = check_references(PROBLEMS)
-    assert len(records) == sum(p.expected == "provable" for p in PROBLEMS) == 67
+    assert len(records) == sum(p.expected == "provable" for p in PROBLEMS) == 75
     assert alarms(records) == []
     assert all(r.solved and r.nodes for r in records)
 

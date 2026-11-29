@@ -277,13 +277,13 @@ Problem(
 | `imports`    | `arith`, `propositional`, `classical` 등. 가져온 Theory에 문제와 같은 명제(α-동치)의 정리가 있으면 안 된다 (검색만으로 풀리는 문제를 피한다). 테스트가 확인한다. |
 | `expected`   | `"unprovable"`은 가져온 Theory와 직관주의 논리로 증명할 수 없음이 알려진 문제이다 (예: $P \lor \lnot P$, 술꾼 역설). 이런 문제가 `VERIFIED`가 되면 결함 신호이다. |
 
-**v0.1 문제 집합 (80문제, provable 67 · unprovable 13).**
+**v0.1 문제 집합 (90문제, provable 75 · unprovable 15).**
 
 | 범주          | 수   | 예                                                                                                 |
 | ------------- | ---- | -------------------------------------------------------------------------------------------------- |
 | `propositional` | 27 (21 · 6) | 커링, 분배, 이중 부정 법칙, 드모르간의 직관주의 방향, 비둘기집 PHP(3,2)·(4,3)·(5,4); 증명 불가: 배중률, 약한 배중률, 이중 부정 제거, 퍼스, Gödel–Dummett $(P\to Q)\lor(Q\to P)$ |
 | `first_order` | 19 (16 · 3) | 양화사 교환 $\forall\forall$, $\exists\forall \to \forall\exists$, $\forall$과 $\land$의 분배, 등식의 대칭·추이·합동, 종 매개변수 문제 2개, 4단계 반복 인스턴스화; 증명 불가: 술꾼 역설, $\lnot\forall \to \exists\lnot$, 이중 부정 이동 |
-| `arithmetic`  | 34 (30 · 4) | $2 + 2 = 4$, $(n+1)^2$·$(n+1)^3$ 전개, $n \ne S(n)$, $n + S(k) \ne n$, $1 \ne 2$, 덧셈 소거(오른쪽·왼쪽), 순서의 덧셈 합, $m + n = 0 \to m = 0$, 라이브러리에 없는 가환 반환 항등식, 순서 축약 표기의 문제 4개(`le_zero`, `le_succ_cancel`, `not_succ_le_zero`, `le_trans`; [language-spec.md §14.6](language-spec.md#146-순서)), 나누어떨어짐 문제 5개(`dvd_refl`, `dvd_trans`, `dvd_add`, $2 \mid 6$, `mul_eq_zero`; [language-spec.md §14.7](language-spec.md#147-곱셈-나누어떨어짐-나눗셈)); 증명 불가(거짓): $\forall n.\, n + 1 = n$, $\exists n.\, S(n) = 0$, $\forall n.\, 2 \mid n$, $0 \mid 1$ |
+| `arithmetic`  | 44 (38 · 6) | $2 + 2 = 4$, $(n+1)^2$·$(n+1)^3$ 전개, $n \ne S(n)$, $n + S(k) \ne n$, $1 \ne 2$, 덧셈 소거(오른쪽·왼쪽), 순서의 덧셈 합, $m + n = 0 \to m = 0$, 라이브러리에 없는 가환 반환 항등식, 순서 축약 표기의 문제 4개(`le_zero`, `le_succ_cancel`, `not_succ_le_zero`, `le_trans`; [language-spec.md §14.6](language-spec.md#146-순서)), 나누어떨어짐 문제 5개(`dvd_refl`, `dvd_trans`, `dvd_add`, $2 \mid 6$, `mul_eq_zero`; [language-spec.md §14.7](language-spec.md#147-곱셈-나누어떨어짐-나눗셈)), 소수·최대공약수 문제 8개(0·1은 소수가 아님, 2는 소수, `is_gcd`의 0·대칭·유일성, $\gcd(2, 4) = 2$, $p \mid a^2 \to p \mid a$; [language-spec.md §14.8](language-spec.md#148-강한-귀납-최대공약수-소수)); 증명 불가(거짓): $\forall n.\, n + 1 = n$, $\exists n.\, S(n) = 0$, $\forall n.\, 2 \mid n$, $0 \mid 1$, 4는 소수, $\gcd(2, 4) = 1$ |
 
 ### 5.3. 풀이기
 
@@ -370,6 +370,17 @@ axw bench --check-references               # 문제 집합 자체를 참조 증�
 - `prove`가 `mul_eq_zero`를 1.4초에 푼다 (귀납 단계에서 `succ_mul`, `succ_eq_add_one`과 `add_eq_zero_right` 등을 고른다). `portfolio`가 provable 67문제를 모두 풀고 경보는 없다 (전체 232초, 측정 중 다른 작업이 함께 돌아 시간은 다소 길다).
 - 실패하는 목표마다 시험이 하나 늘어, 거짓 문제 `two_dvd_all`에서 `prove`가 실패하기까지 22.7초에서 53초로 늘었다.
 - `arith.order` 문맥에서 `arith.divisibility`의 앞 22개 정리 가운데 `ctx.prove()`만으로 찾는 정리는 15개이다 (이 단계 전 14개, 처음 측정 12개). 못 찾는 7개(`mul_left_cancel`, `eq_one_of_mul_eq_one`, `le_of_mul_le_mul_left`, `dvd_add_right`, `dvd_antisymm`, `le_of_dvd`, `exists_div_mod`)는 귀납 안의 경우 분석, 중첩 귀납 또는 ∃ 가정의 변수에 대한 귀납이 필요하다.
+
+**소수·최대공약수 문제 추가** (2026-11-29). [language-spec.md §14.8](language-spec.md#148-강한-귀납-최대공약수-소수)의 `prime`, `is_gcd` 축약 표기로 provable 8문제와 거짓 2문제를 더하였다 (90문제, provable 75 · unprovable 15). 문제마다 필요한 라이브러리만 가져온다 (`order`, `divisibility` 또는 `prime_dvd_square`의 `arith.prime`).
+
+- `portfolio`가 provable 75문제 가운데 70문제를 풀고 경보는 없다. 새 문제 가운데 `not_prime_zero`, `is_gcd_zero`(`prove`)와 `is_gcd_comm`(`auto`)만 풀린다.
+- 미해결 5문제와 원인:
+  - `gcd_two_four` ($\mathrm{is\_gcd}(2, 2, 4)$): 각 연언은 증인 1, 2 또는 `auto`로 풀리지만, 증인 + `ring` 계획은 목표 전체가 $\exists$일 때만 쓰이고 연언을 나누는 계획이 없다.
+  - `not_prime_one`, `prime_two`: $2 \le 1$의 모순이나 $m \mid 2$의 경우 분석($m \le 2$에서 $m \in \{0, 1, 2\}$)이 필요하다.
+  - `is_gcd_unique`: `dvd_antisymm`에 두 $\forall d$ 가정의 인스턴스를 연결해야 한다.
+  - `prime_dvd_square`: `prime_dvd_mul`의 결론 $p \mid a \lor p \mid a$를 경우 분석해야 한다.
+- 실패가 느려 전체 실행이 232초에서 849초로 늘었다 (`is_gcd_unique`에서 `prove` 실패 299초, `prime_dvd_square` 156초). 다음 자동화 개선의 대상은 연언을 나누는 계획과 실패의 조기 종료이다.
+- `arith.divisibility` 문맥에서 `arith.prime`의 18개 정리 가운데 `ctx.prove()`만으로 찾는 정리는 3개이다 (`is_gcd_zero`, `is_gcd_comm`, `not_prime_zero`). 강한 귀납 스키마, 결정 가능성, 유클리드 호제법, 소수의 무한성의 정리는 하나도 찾지 못한다.
 - 일차 문제는 양화사의 도입·제거가 필요하므로 §6 이전의 기준 풀이기로는 풀리지 않았다. 산술의 남은 5문제는 귀납이나 단사성이 필요하다. 일차 문제는 §6의 첫 평가 대상이고, 산술의 남은 문제는 증명 탐색 루프(§7)의 평가 대상이다.
 
 
