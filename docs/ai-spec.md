@@ -350,13 +350,14 @@ axw bench --check-references               # 문제 집합 자체를 참조 증�
 | `pigeonhole_5_4`             | `propositional` | provable   | `auto` 2.0초. `prove`는 시험당 단계 한도(§7.4) 때문에 실패             |
 | `weak_em` ($\lnot P \lor \lnot\lnot P$) | `propositional` | unprovable | 모두 실패 (정상)                                          |
 | `poly_symm`, `poly_ex_imp`   | `first_order`   | provable   | 종 매개변수(L2S) 문제. `auto`가 푼다                                   |
-| `iterate_4`                  | `first_order`   | provable   | 미해결: 인스턴스화 4번이 필요하여 기본 `depth` 3을 넘는다              |
+| `iterate_4`                  | `first_order`   | provable   | `prove`의 깊은 탐색(§7.4)으로 해결 (0.02초)                            |
 | `dns` (이중 부정 이동)        | `first_order`   | unprovable | 모두 실패 (정상)                                                      |
 | `add_succ_ne_self`           | `arithmetic`    | provable   | `prove`가 푼다 (귀납, 1.1초)                                           |
-| `add_left_cancel`            | `arithmetic`    | provable   | 미해결: 귀납 가설이 다른 인자에 대해 일반화되어야 한다                  |
-| `le_add_both`                | `arithmetic`    | provable   | 미해결: 증인 $j_1 + j_2$ 뒤에 가환 반환 계산이 필요하다 (`prove` 실패 67초) |
+| `add_left_cancel`            | `arithmetic`    | provable   | 치환형 등식 제외(§7.3)와 귀납 단계의 깊은 탐색으로 해결 (61초)          |
+| `le_add_both`                | `arithmetic`    | provable   | 증인 + `ring` 계획(§7.4)으로 해결: `exists(k + k1); ring()` (0.9초)    |
 
-- 결과: `portfolio`가 provable 62문제 가운데 59문제를 푼다 (총 163초, 경보 없음). 미해결 3문제가 다음 자동화 개선의 평가 대상이다.
+- 추가 당시 결과: `portfolio`가 provable 62문제 가운데 59문제를 풀었다 (총 163초).
+- §7.3–7.4의 보완 뒤 (2026-11-29): `portfolio`가 provable 62문제를 모두 풀고 (`prove` 61/62, PHP(5,4)는 시험당 단계 한도 때문에 `auto`가 푼다), 경보는 없다. 전체 실행은 262초이며, 가장 느린 것은 `add_left_cancel`(61초)과 거짓 명제 `add_one_self`에서 `prove`가 실패하기까지의 55초이다.
 - 일차 문제는 양화사의 도입·제거가 필요하므로 §6 이전의 기준 풀이기로는 풀리지 않았다. 산술의 남은 5문제는 귀납이나 단사성이 필요하다. 일차 문제는 §6의 첫 평가 대상이고, 산술의 남은 문제는 증명 탐색 루프(§7)의 평가 대상이다.
 
 
@@ -492,6 +493,7 @@ ctx.prove(induction_depth=1, max_plans=50)
 1. 스키마 변수가 없다 (`ctx.thm(decl)`이 그대로 쓸 수 있는 닫힌 명제이다). 종 매개변수를 가진 정리는 목표(문맥 가정 포함)에 나타나는 종의 모든 조합으로 인스턴스화하여, 인스턴스마다 하나로 센다.
 2. 의존 공리에 `classical.em`이 없다.
 3. 명제에 나타나는 상수 기호가 모두 현재 목표(문맥 가정 포함)에 나타난다.
+4. **치환형(permutative) 등식이 아니다**: $\forall \bar{x}.\, l = r$에서 $r$이 $l$의 변수만 바꾼 것(변수를 지운 모양이 같고 변수 집합이 같음, 예: `add_comm`, `add_right_comm`, `mul_comm`)이면 고르지 않는다. 이런 등식의 패턴은 거의 모든 항과 맞아 $\forall$L 탐색을 넓힌다. `add_left_cancel`의 귀납 단계는 이 등식들이 있으면 2만 단계 안에 끝나지 않았고, 빼면 1초에 풀렸다. 사용자가 `lemmas=`로 직접 준 정리에는 이 조건을 적용하지 않는다.
 
 - 조건 3은 관련 없는 정리가 `auto`의 $\forall$L 탐색을 넓히는 것을 막는다. 예를 들어 목표에 `succ`와 `zero`만 있으면 `add`나 `mul`이 들어간 정리는 고르지 않는다.
 - 선택은 계획의 각 하위 목표에서 그 목표를 기준으로 다시 한다 (귀납의 경우마다 기호가 달라질 수 있다).
@@ -503,7 +505,9 @@ ctx.prove(induction_depth=1, max_plans=50)
 1. `auto()`
 2. `ring()` ($G$가 `Nat` 등식이고 SymPy가 있을 때)
 3. 앞쪽의 $\forall$·$\to$를 `intro`한 뒤 `auto(using=보조 정리)` (§7.3)
-4. $d > 0$이면, 앞쪽 $\forall$ 가운데 종이 `arith.Nat`인 변수마다 바깥에서부터: 그 앞의 변수를 `intro`하고 `induction()`한 뒤, 두 경우를 각각 깊이 $d - 1$로 이 목록에 따라 푼다. 두 경우가 모두 풀리면 성공이다.
+4. **증인 + `ring`** (SymPy가 있을 때): 앞쪽의 $\forall$·$\to$를 `intro`하고 $\exists$ 가정을 모두 `obtain`한 뒤, 목표가 $\exists k{:}\mathit{Nat}.\, t = u$이면 증인 $w$를 고른다. 가정 가운데 변수 하나를 정의하는 등식($s = v$ 또는 $v = s$, $v \notin s$)으로 그 변수를 바꾼 $t[w/k] = u[w/k]$가 다항식 항등식이 되는 첫 $w$를 SymPy로 미리 고른다. 후보는 시퀀트의 `Nat` 항과, 함수 기호를 변수들에 한 번 적용한 항이다. 실행은 `exists(w)`, 정의 등식의 `rewrite`, `ring()`이다.
+5. $d > 0$이면, 앞쪽 $\forall$ 가운데 종이 `arith.Nat`인 변수마다 바깥에서부터: 그 앞의 변수를 `intro`하고 `induction()`한 뒤, 두 경우를 각각 깊이 $d - 1$로 이 목록에 따라 푼다. 두 경우가 모두 풀리면 성공이다.
+6. **깊은 탐색**: `auto(depth=6)`, 그다음 보조 정리가 있으면 `auto(using=보조 정리, depth=6)`. 인스턴스화가 4번 이상 필요한 목표(예: $f(f(f(f(a))))$의 사슬, 귀납 단계에서 여러 보조 정리의 인스턴스가 필요한 경우)를 위한 것이다. 실패할 때 시간이 많이 들므로 귀납 시도 뒤에 둔다 (앞에 두면 `add_succ_ne_self`가 1초에서 29초로 늘었다).
 
 - 한 계획의 시험은 그 계획의 모든 하위 목표 시험을 포함한다. 시험한 계획 수가 `max_plans`를 넘으면 실패로 끝낸다.
 - 각 `auto` 시험은 `depth` 3과 시험용 단계 한도 20 000(`PLAN_AUTO_LIMIT`)을 쓴다. 기본 한도 100 000을 쓰면 풀리지 않는 목표에서 계획마다 한도까지 탐색하여, 실패에 100초 넘게 걸렸다 (`le_trans`). 시험용 한도에서도 벤치마크의 결과는 같았고 실패는 16초로 줄었다. 따라서 `auto()` 단독으로는 풀리지만 2만 단계를 넘는 명제 목표(예: PHP(5, 4))는 `prove`가 찾지 못할 수 있다.

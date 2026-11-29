@@ -2,6 +2,13 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## 미배포 (Unreleased)
+
+### 자동화
+
+- `ctx.prove()`: 증인 + `ring` 계획(SymPy로 증인을 고르고 정의 등식을 바꾼 뒤 `ring`), 귀납 뒤의 깊은 탐색(`auto` depth 6), 보조 정리 선택에서 치환형 등식(`add_comm` 등) 제외 ([ai-spec.md §7.3–7.4](docs/ai-spec.md#74-계획-열거)).
+- 벤치마크: 미해결이던 `iterate_4`, `add_left_cancel`, `le_add_both`를 풀어 `portfolio`가 provable 62문제를 모두 푼다.
+
 ## 0.2.0 - 2026-11-29
 
 ### 커널

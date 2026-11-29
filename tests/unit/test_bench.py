@@ -51,7 +51,7 @@ def test_solvers_and_portfolio() -> None:
     assert two.solved and two.via == "ring" and two.error == ""
     induction = run(BY_NAME["arith.n_ne_succ"], "portfolio")
     assert induction.solved and induction.via == "prove"
-    false = run(BY_NAME["arith.add_one_self"], "portfolio")
+    false = run(BY_NAME["arith.succ_zero"], "portfolio")  # fails quickly
     assert not false.solved and false.via == "" and false.error
 
 

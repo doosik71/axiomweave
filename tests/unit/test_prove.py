@@ -65,7 +65,7 @@ def test_failure_leaves_the_state_unchanged() -> None:
         ctx.intro()
         before = str(ctx)
         with pytest.raises(Exception, match=r"prove: no plan found \(\d+ plans tried\)"):
-            ctx.prove(max_plans=5)
+            ctx.prove(max_plans=2)
         states.extend([before, str(ctx)])
 
     result = proved(ForAll(m, Eq(add(m, succ(zero)), m)), body)  # false, so unprovable
@@ -146,3 +146,41 @@ def test_auto_instantiates_the_whole_prefix_by_matching() -> None:
     statement = ForAll([m, n], Eq(succ(m), succ(n)) >> Eq(m, n))
     result = proved(statement, body)
     assert result.status is Status.VERIFIED, str(result)  # type: ignore[attr-defined]
+
+
+# --- deep plans, witness + ring, permutative lemmas (ai-spec §7.3–7.4) ------------------
+
+
+def test_deep_auto_plan_for_long_chains() -> None:
+    record = run(BY_NAME["fol.iterate_4"], "prove")  # needs four instantiations
+    assert record.solved, record.error
+
+
+def test_witness_then_ring_plan() -> None:
+    plans: list[Plan] = []
+    from axiomweave.bench.core import problem_theory
+
+    def body(ctx: ProofContext) -> None:
+        plans.append(ctx.prove())
+
+    result = problem_theory(BY_NAME["arith.le_add_both"], body).check().results[-1]
+    assert result.status is Status.VERIFIED, str(result)
+    assert plans[0].kind == "witness_ring"
+    assert str(plans[0]) == "exists(add(k, k1)); ring()"
+
+
+def test_permutative_lemmas_are_not_selected() -> None:
+    from axiomweave.ai.prove import _permutative
+    from axiomweave.lib.arithmetic.peano import add_assoc, add_comm, add_right_comm, mul_comm
+
+    assert _permutative(add_comm.statement) and _permutative(add_right_comm.statement)
+    assert _permutative(mul_comm.statement)
+    assert not _permutative(add_assoc.statement)  # the two sides have different shapes
+    chosen: list[tuple[str, ...]] = []
+
+    def body(ctx: ProofContext) -> None:
+        chosen.append(tuple(h.name for h in select_lemmas(ctx, ctx.goals[0])))
+        ctx.prove()
+
+    proved(ForAll([m, n], Eq(add(m, n), add(n, m)) >> Eq(add(n, m), add(m, n))), body)
+    assert "arith.add_comm" not in chosen[0] and "arith.add_assoc" in chosen[0]
