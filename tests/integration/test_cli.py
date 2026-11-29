@@ -320,3 +320,10 @@ def test_check_order_example() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     for name in ("two_steps", "add_mono", "trichotomy"):
         assert f"VERIFIED  examples.order.{name}" in result.stdout
+
+
+def test_check_divisibility_example() -> None:
+    result = axw("check", str(ROOT / "examples" / "arithmetic" / "divisibility.py"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    for name in ("dvd_linear", "dvd_one", "halves"):
+        assert f"VERIFIED  examples.divisibility.{name}" in result.stdout

@@ -4,6 +4,11 @@
 
 ## 미배포 (Unreleased)
 
+### 라이브러리
+
+- `arith.divisibility`: 나누어떨어짐 축약 표기 `dvd(m, n)` (∃k. m · k = n)와 정리 24개 — 곱셈 소거·`mul_eq_zero`, 곱셈과 순서, 나누어떨어짐의 법칙(추이·반대칭·합·`le_of_dvd`), 나눗셈 정리 `exists_div_mod`와 유일성 `div_mod_unique`. 새 상수·공리 없이 표준 `arith` 공리만 사용 ([language-spec.md §14.7](docs/language-spec.md#147-곱셈-나누어떨어짐-나눗셈)).
+- 예제 `examples/arithmetic/divisibility.py`.
+
 ### 자동화
 
 - `ctx.prove()`: 증인 + `ring` 계획(SymPy로 증인을 고르고 정의 등식을 바꾼 뒤 `ring`), 귀납 뒤의 깊은 탐색(`auto` depth 6), 보조 정리 선택에서 치환형 등식(`add_comm` 등) 제외 ([ai-spec.md §7.3–7.4](docs/ai-spec.md#74-계획-열거)).

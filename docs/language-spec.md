@@ -1074,6 +1074,42 @@ from axiomweave.lib.arithmetic.order import order, le, lt, le_trans, le_antisymm
 - 예제 [examples/arithmetic/order.py](../examples/arithmetic/order.py)는 덧셈의 단조성, 삼분법과 `ctx.prove()`로 찾는 순서 명제를 보여 준다.
 - 모든 정리는 직접 쓴 증명으로 검증된다. `le_refl`, `le_succ`처럼 증인(0, 1)이 목표에 나타나지 않는 정리는 자동화로 찾기 어렵다 ([ai-spec.md §6.3](ai-spec.md#63-규칙)의 항 세계).
 
+### 14.7. 곱셈, 나누어떨어짐, 나눗셈
+
+나누어떨어짐은 §14.6의 순서처럼 커널 밖의 **축약 표기**로 제공한다. 나눗셈은 함수 기호(`div`, `mod`)와 정의 공리를 더하지 않고, 몫과 나머지의 **존재와 유일성 정리**로 제공한다. 함수 기호를 쓰면 0으로 나누기의 규약이 필요하고 신뢰 기반(공리)이 늘어나기 때문이다.
+
+```python
+from axiomweave.lib.arithmetic.divisibility import divisibility, dvd, dvd_trans, exists_div_mod
+```
+
+| 표기        | 원시 명제                                       | 비고                                         |
+| ----------- | ----------------------------------------------- | -------------------------------------------- |
+| `dvd(m, n)` | $\exists k{:}\mathit{Nat}.\, m \cdot k = n$     | 바인더 이름은 `le`와 같이 고른다 (`k`, `k1`, …) |
+
+- 인자의 종이 `arith.Nat`이 아니면 `AxwTypeError`이다. $0 \mid n$은 $n = 0$일 때만 성립하고, $m \mid 0$은 항상 성립한다.
+- 정리는 Theory `arith.divisibility`(`arith.order`를 가져옴)에 있다. 공리를 선언하지 않으며, 정리의 의존 공리는 표준 `arith.*` 공리뿐이다. 증명은 `ring()`(선택 의존성 SymPy)을 쓰지 않는다.
+
+| 분류        | 핸들                                              | 명제                                                              |
+| ----------- | ------------------------------------------------- | ----------------------------------------------------------------- |
+| 보조 산술   | `add_eq_zero_left`, `add_right_cancel`            | $m + n = 0 \to m = 0$, $m + a = n + a \to m = n$                 |
+|             | `mul_eq_zero`                                     | $m \cdot n = 0 \to m = 0 \lor n = 0$                              |
+|             | `mul_left_cancel`                                 | $a \ne 0 \to a \cdot m = a \cdot n \to m = n$                     |
+|             | `eq_one_of_mul_eq_one`, `pos_of_ne_zero`          | $m \cdot n = 1 \to m = 1$, $n \ne 0 \to 0 < n$                    |
+| 곱셈과 순서 | `le_mul_succ`, `mul_le_mul_left`                  | $m \le m \cdot S(n)$, $m \le n \to c \cdot m \le c \cdot n$       |
+|             | `le_of_mul_le_mul_left`                           | $c \ne 0 \to c \cdot m \le c \cdot n \to m \le n$                 |
+| 나누어떨어짐 | `dvd_refl`, `dvd_zero`, `one_dvd`                | $n \mid n$, $n \mid 0$, $1 \mid n$                                |
+|             | `eq_zero_of_zero_dvd`                             | $0 \mid n \to n = 0$                                              |
+|             | `dvd_mul_right`, `dvd_mul_left`, `dvd_mul_of_dvd` | $a \mid a \cdot b$, $a \mid b \cdot a$, $a \mid b \to a \mid b \cdot c$ |
+|             | `dvd_trans`, `dvd_antisymm`                       | 추이, 반대칭                                                      |
+|             | `dvd_add`, `dvd_add_right`                        | $a \mid m \to a \mid n \to a \mid m + n$, $a \mid m \to a \mid m + n \to a \mid n$ |
+|             | `le_of_dvd`                                       | $n \ne 0 \to m \mid n \to m \le n$                                |
+| 나눗셈      | `exists_div_mod`                                  | $d \ne 0 \to \exists q\, r.\, d \cdot q + r = n \land r < d$ (변수 순서 $\forall n\, d$) |
+|             | `div_mod_unique`                                  | $r_1 < d \to r_2 < d \to d q_1 + r_1 = d q_2 + r_2 \to q_1 = q_2 \land r_1 = r_2$ |
+|             | `quot_le_of_mul_add_eq`                           | $r_2 < d \to d q_1 + r_1 = d q_2 + r_2 \to q_1 \le q_2$ (유일성의 보조 정리) |
+
+- `dvd_add_right`, `dvd_antisymm`은 나누는 수가 0인 경우와 $S(x)$인 경우로 나누어(귀납을 경우 분석으로 사용) 증명한다. 0이 아닌 경우에는 곱셈 소거(`mul_left_cancel`, `le_of_mul_le_mul_left`)를 쓴다.
+- 예제 [examples/arithmetic/divisibility.py](../examples/arithmetic/divisibility.py)는 일차 결합의 나누어떨어짐, $n \mid 1 \to n = 1$, 2로 나눈 몫과 나머지의 존재를 보여 준다.
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.

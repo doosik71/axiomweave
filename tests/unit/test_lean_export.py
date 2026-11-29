@@ -17,6 +17,7 @@ from axiomweave import Theory
 from axiomweave.backends.lean import ExportError, export_lean
 from axiomweave.kernel import STANDARD_AXIOMS
 from axiomweave.kernel.axioms import CLASSICAL_EM
+from axiomweave.lib.arithmetic.divisibility import divisibility
 from axiomweave.lib.arithmetic.order import order
 from axiomweave.lib.arithmetic.peano import arith
 from axiomweave.lib.logic.classical import classical
@@ -254,6 +255,7 @@ TARGETS = {
     "predicate": lambda: certificate(predicate),
     "arith": lambda: certificate(arith),
     "order": lambda: certificate(order),
+    "divisibility": lambda: certificate(divisibility),
     "classical": lambda: certificate(classical),
     "ring": ring_certificate,
 }
