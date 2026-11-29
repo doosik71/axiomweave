@@ -8,6 +8,8 @@
 
 - `arith.divisibility`: 나누어떨어짐 축약 표기 `dvd(m, n)` (∃k. m · k = n)와 정리 24개 — 곱셈 소거·`mul_eq_zero`, 곱셈과 순서, 나누어떨어짐의 법칙(추이·반대칭·합·`le_of_dvd`), 나눗셈 정리 `exists_div_mod`와 유일성 `div_mod_unique`. 새 상수·공리 없이 표준 `arith` 공리만 사용 ([language-spec.md §14.7](docs/language-spec.md#147-곱셈-나누어떨어짐-나눗셈)).
 - 예제 `examples/arithmetic/divisibility.py`.
+- `arith.prime`: 축약 표기 `is_gcd(g, a, b)`, `prime(p)`와 정리 16개 — 강한 귀납 스키마, 나누어떨어짐의 결정 가능성, 최대공약수의 유일성·존재(유클리드 호제법)·배율, 소인수의 존재, 유클리드 보조정리 `prime_dvd_mul`. 배중률과 새 공리 없이 표준 `arith` 공리만 사용 ([language-spec.md §14.8](docs/language-spec.md#148-강한-귀납-최대공약수-소수)).
+- 예제 `examples/arithmetic/prime.py`.
 
 ### 자동화
 

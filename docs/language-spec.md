@@ -1110,6 +1110,40 @@ from axiomweave.lib.arithmetic.divisibility import divisibility, dvd, dvd_trans,
 - `dvd_add_right`, `dvd_antisymm`은 나누는 수가 0인 경우와 $S(x)$인 경우로 나누어(귀납을 경우 분석으로 사용) 증명한다. 0이 아닌 경우에는 곱셈 소거(`mul_left_cancel`, `le_of_mul_le_mul_left`)를 쓴다.
 - 예제 [examples/arithmetic/divisibility.py](../examples/arithmetic/divisibility.py)는 일차 결합의 나누어떨어짐, $n \mid 1 \to n = 1$, 2로 나눈 몫과 나머지의 존재를 보여 준다.
 
+### 14.8. 강한 귀납, 최대공약수, 소수
+
+최대공약수와 소수도 **축약 표기**로 제공한다. 최대공약수는 함수 기호가 아닌 관계이며, 존재는 유클리드 호제법을 강한 귀납으로 증명한 정리이다.
+
+```python
+from axiomweave.lib.arithmetic.prime import prime_theory, is_gcd, prime, exists_gcd, prime_dvd_mul
+```
+
+| 표기             | 원시 명제                                                                       |
+| ---------------- | ------------------------------------------------------------------------------- |
+| `is_gcd(g, a, b)` | $g \mid a \land (g \mid b \land \forall d.\, d \mid a \to d \mid b \to d \mid g)$ |
+| `prime(p)`       | $2 \le p \land \forall m.\, m \mid p \to m = 1 \lor m = p$                       |
+
+- 바인더 이름은 인자의 자유 변수와 겹치지 않게 고른다 (`d`, `m`, …). 인자의 종이 `arith.Nat`이 아니면 `AxwTypeError`이다.
+- 정리는 Theory `arith.prime`(`arith.divisibility`를 가져옴)에 있다. 공리를 선언하지 않으며, 정리의 의존 공리는 표준 `arith.*` 공리뿐이다.
+
+| 분류         | 핸들                                       | 명제                                                                        |
+| ------------ | ------------------------------------------ | --------------------------------------------------------------------------- |
+| 강한 귀납    | `strong_induction`                         | $(\forall n.\, (\forall m.\, m < n \to P(m)) \to P(n)) \to \forall n.\, P(n)$ (술어 변수 $P$의 스키마, `ctx.thm(strong_induction, {P: ((x,), A)})`로 인스턴스화) |
+| 결정 가능성  | `dvd_or_not_dvd`                           | $m \mid n \lor \lnot\, m \mid n$ (나머지로 결정, 배중률 없음)                |
+|              | `exists_divisor_or_none`                   | $(\exists m.\, m < k \land 2 \le m \land m \mid n) \lor \forall m.\, m < k \to 2 \le m \to \lnot\, m \mid n$ |
+|              | `lt_two_cases`                             | $m < 2 \to m = 0 \lor m = 1$                                                |
+| 최대공약수   | `is_gcd_zero`, `is_gcd_comm`, `is_gcd_unique` | $\gcd(a, 0) = a$, 대칭, 유일성                                          |
+|              | `is_gcd_of_mul_add`, `is_gcd_rem`          | $b q + r = a$일 때 $\gcd(b, r) = g \leftrightarrow \gcd(a, b) = g$ (두 방향)  |
+|              | `exists_gcd`                               | $\forall a\, b.\, \exists g.\, \mathrm{is\_gcd}(g, a, b)$                    |
+|              | `is_gcd_mul_right`                         | $\mathrm{is\_gcd}(g, a, b) \to \mathrm{is\_gcd}(g k, a k, b k)$             |
+| 소수         | `not_prime_zero`, `not_prime_one`, `prime_two` | $0$과 $1$은 소수가 아니고 $2$는 소수이다                               |
+|              | `exists_prime_dvd`                         | $2 \le n \to \exists p.\, \mathrm{prime}(p) \land p \mid n$                  |
+|              | `prime_dvd_mul`                            | 유클리드 보조정리: $\mathrm{prime}(p) \to p \mid a b \to p \mid a \lor p \mid b$ |
+
+- **배중률을 쓰지 않는다.** "n이 소수이거나 진약수가 있다"는 `dvd_or_not_dvd`와 유계 탐색 `exists_divisor_or_none`으로 결정한다.
+- **유클리드 보조정리는 베주 항등식 없이 증명한다.** 자연수에는 뺄셈이 없어 베주 항등식이 $p x = a y + 1$ 또는 $a y = p x + 1$의 두 꼴로 갈라지므로, 대신 $\gcd(p, a)$가 $1$ 또는 $p$임과 `is_gcd_mul_right`($\gcd(p b, a b) = b$)를 쓴다.
+- 예제 [examples/arithmetic/prime.py](../examples/arithmetic/prime.py)는 $p \mid a^2 \to p \mid a$, $\gcd(12, 18)$의 존재, $\gcd(4, 6) \le 4$를 보여 준다.
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.

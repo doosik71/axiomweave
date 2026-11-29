@@ -20,6 +20,7 @@ from axiomweave.kernel.axioms import CLASSICAL_EM
 from axiomweave.lib.arithmetic.divisibility import divisibility
 from axiomweave.lib.arithmetic.order import order
 from axiomweave.lib.arithmetic.peano import arith
+from axiomweave.lib.arithmetic.prime import prime_theory
 from axiomweave.lib.logic.classical import classical
 from axiomweave.lib.logic.predicate import predicate
 from axiomweave.lib.logic.propositional import propositional
@@ -256,6 +257,7 @@ TARGETS = {
     "arith": lambda: certificate(arith),
     "order": lambda: certificate(order),
     "divisibility": lambda: certificate(divisibility),
+    "prime": lambda: certificate(prime_theory),
     "classical": lambda: certificate(classical),
     "ring": ring_certificate,
 }

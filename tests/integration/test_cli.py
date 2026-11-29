@@ -327,3 +327,10 @@ def test_check_divisibility_example() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     for name in ("dvd_linear", "dvd_one", "halves"):
         assert f"VERIFIED  examples.divisibility.{name}" in result.stdout
+
+
+def test_check_prime_example() -> None:
+    result = axw("check", str(ROOT / "examples" / "arithmetic" / "prime.py"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    for name in ("prime_dvd_square", "gcd_of_twelve_and_eighteen", "gcd_at_most_first"):
+        assert f"VERIFIED  examples.prime.{name}" in result.stdout
