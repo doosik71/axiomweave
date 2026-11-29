@@ -2,18 +2,36 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
-## 미배포 (Unreleased)
+## 0.2.0 - 2026-11-29
 
-### 추가
+### 커널
 
-- 단편 L2S: 공리·정리의 종 매개변수. 한 번 증명한 정리를 모든 종에서 `ctx.thm(t, sorts={A: U})`로 인스턴스화한다 ([logic-spec.md §15](docs/logic-spec.md#15-단편-l2s-종-매개변수), [kernel-spec.md §16](docs/kernel-spec.md#16-단편-l2s-종-매개변수), [language-spec.md §15](docs/language-spec.md#15-단편-l2s-dsl-종-매개변수)). 매개변수가 없는 선언과 표준 공리의 해시는 바뀌지 않는다.
-- `SortParam`, 예제 `examples/logic/polymorphism.py`. Lean 내보내기는 종 매개변수를 `Type` 인자로 옮긴다.
-- 표준 Theory `predicate`: 종 매개변수를 쓰는 등식과 양화사의 법칙 13개 (공리 없음, [language-spec.md §10.3](docs/language-spec.md#103-predicate)).
-- 자연수 순서: 축약 표기 `le`, `lt`(∃k. m + k = n)와 Theory `arith.order`의 정리 25개(추이·반대칭, 엄격 순서, 덧셈과의 관계, 전순서 `le_total`, `lt_or_ge`) (공리 추가 없음, [language-spec.md §14.6](docs/language-spec.md#146-순서)). 벤치마크에 순서 문제 4개 추가 (64문제). 예제 `examples/arithmetic/order.py`.
-- `ctx.prove()`의 시험마다 `auto` 단계 한도를 20 000으로 두어 실패를 빠르게 한다.
-- `ctx.auto()`의 일차 탐색: ∃R에 시퀀트의 함수 기호를 한 번 적용한 합성 증인을 더하고, 등식 닫기를 합동 폐포로 바꾸었다 ([ai-spec.md §6.3–6.4](docs/ai-spec.md#64-등식-폐포-합동-폐포)). 벤치마크의 provable 55문제를 모두 푼다.
-- 벤치마크에 어려운 문제 9개 추가 (73문제, provable 62 · unprovable 11): PHP(5,4), 약한 배중률, 종 매개변수 문제, 4단계 인스턴스화, 이중 부정 이동, 왼쪽 소거 등. `portfolio`가 59/62를 푼다.
-- 종 인자 추론: `ctx.thm(t)`가 정할 수 없으면 `SchemaFact`를 돌려주고 `exact`, `apply`, `spec`, `mp`가 목표나 인자로부터 종을 정한다. `ctx.search()`는 종 매개변수를 맞추고, `ctx.prove()`는 다형 보조 정리를 목표의 종으로 인스턴스화한다 ([language-spec.md §15.6](docs/language-spec.md#156-종-인자-추론)).
+- 단편 L2S: 공리·정리의 종 매개변수(`sort_params`)와 참조 노드의 종 인자(`sorts`). 커널은 참조하는 선언의 매개변수를 정확히 정하도록 요구하고, 치환 전에 양화사의 종을 바꾼다 ([logic-spec.md §15](docs/logic-spec.md#15-단편-l2s-종-매개변수), [kernel-spec.md §16](docs/kernel-spec.md#16-단편-l2s-종-매개변수)). 새 검사는 모두 변이 시험으로 점검하였다.
+- 호환성: 매개변수가 없는 선언과 표준 공리의 해시는 바뀌지 않으며, 0.1.0의 L0–L2 인증서는 그대로 검증된다.
+
+### 언어
+
+- `SortParam`과 `ctx.thm(t, sorts={A: U})` ([language-spec.md §15](docs/language-spec.md#15-단편-l2s-dsl-종-매개변수)).
+- 종 인자 추론: `ctx.thm(t)`가 종을 정할 수 없으면 `SchemaFact`를 돌려주고 `exact`, `apply`, `spec`, `mp`가 목표나 인자로부터 정한다 ([§15.6](docs/language-spec.md#156-종-인자-추론)).
+- 자연수 순서의 축약 표기 `le`, `lt` (∃k. m + k = n, [§14.6](docs/language-spec.md#146-순서)).
+- Lean 내보내기는 종 매개변수를 `Type` 인자로 옮긴다.
+
+### 라이브러리
+
+- `predicate`: 종 매개변수를 쓰는 등식과 양화사의 법칙 13개, 공리 없음 ([§10.3](docs/language-spec.md#103-predicate)).
+- `arith.order`: 순서 정리 25개(추이·반대칭, 엄격 순서, 덧셈과의 관계, 전순서 `le_total`, `lt_or_ge`), 표준 `arith` 공리만 사용.
+- 예제 `examples/logic/polymorphism.py`, `examples/arithmetic/order.py`.
+
+### 자동화
+
+- `ctx.auto()`: ∃R의 합성 증인(시퀀트의 함수 기호를 한 번 적용한 항)과 합동 폐포 등식 닫기 ([ai-spec.md §6.3–6.4](docs/ai-spec.md#64-등식-폐포-합동-폐포)).
+- `ctx.search()`는 후보의 종 매개변수를 맞추고, `ctx.prove()`는 다형 보조 정리를 목표의 종으로 인스턴스화한다.
+- `ctx.prove()`의 시험마다 `auto` 단계 한도를 20 000으로 두어 실패를 빠르게 한다 ([ai-spec.md §7.4](docs/ai-spec.md#74-계획-열거)).
+
+### 벤치마크
+
+- 73문제 (provable 62 · unprovable 11). 순서 문제 4개와 어려운 문제 9개(PHP(5,4), 약한 배중률, 종 매개변수 문제, 4단계 인스턴스화, 이중 부정 이동, 왼쪽 소거 등)를 더하였다.
+- `portfolio`가 provable 59/62를 푼다. 미해결: `iterate_4`, `add_left_cancel`, `le_add_both` ([ai-spec.md §5](docs/ai-spec.md#5-벤치마크)).
 
 ## 0.1.0 - 2026-11-29
 

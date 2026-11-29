@@ -8,10 +8,10 @@
 ![Status](https://img.shields.io/badge/status-alpha-yellow)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![Package manager](https://img.shields.io/badge/package%20manager-uv-purple)
-![Version](https://img.shields.io/badge/version-v0.1.0-blue)
+![Version](https://img.shields.io/badge/version-v0.2.0-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0-green)
 
-> **개발 상태:** Alpha · v0.1.0 (2026-11-29). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
+> **개발 상태:** Alpha · v0.2.0 (2026-11-29). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
 >
 > - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`와 순서 `arith.order`), CLI(`check`, `verify`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
 > - **목표 명세(미구현):** 4.2–4.3의 실수 이론 예시, 8장의 예정 명령(`axw prove`, `axw axioms`), 고차 논리 등 로드맵의 Long-term 항목.
@@ -275,7 +275,7 @@ uv lock --upgrade
 
 | 항목                    | 값                                                                |
 | ----------------------- | ----------------------------------------------------------------- |
-| 이름, 버전              | `axiomweave` 0.1.0                                                |
+| 이름, 버전              | `axiomweave` 0.2.0                                                |
 | Python                  | 3.12 이상                                                         |
 | 라이선스                | Apache-2.0 (`LICENSE`)                                            |
 | 필수 의존성             | 없음 (커널과 DSL은 표준 라이브러리만 쓴다)                        |
@@ -426,10 +426,10 @@ uv run mypy src/axiomweave
 uv build
 ```
 
-빌드 결과는 `dist/`에 생성된다 (sdist와 wheel). v0.1.0의 wheel은 프로젝트와 분리된 환경에 설치하여 `axw check`, `axw verify`, `axw bench`가 동작함을 확인하였다:
+빌드 결과는 `dist/`에 생성된다 (sdist와 wheel). v0.2.0의 wheel은 프로젝트와 분리된 환경에 설치하여 `axw check`, `axw verify`, `axw bench`가 동작함을 확인하였다:
 
 ```bash
-uv run --isolated --no-project --with dist/axiomweave-0.1.0-py3-none-any.whl axw --help
+uv run --isolated --no-project --with dist/axiomweave-0.2.0-py3-none-any.whl axw --help
 ```
 
 PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
