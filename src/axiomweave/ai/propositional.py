@@ -68,53 +68,100 @@ class _LimitReached(Exception):
     pass
 
 
-# --- equality closure (ai-spec §6.4) --------------------------------------------------
+# --- equality: congruence closure (ai-spec §6.4) ------------------------------------
+
+Edge = tuple[Term, Term, str, Prop | None]  # (a, b, "hyp" or "congr", hypothesis)
+
+
+def _subterms(term: Term, out: list[Term]) -> None:
+    if term not in out:
+        out.append(term)
+    if term._node[0] == "app":
+        for arg in term._node[2]:
+            _subterms(arg, out)
+
+
+def _congruent(u: Term, v: Term) -> bool:
+    un, vn = u._node, v._node
+    return un[0] == vn[0] == "app" and un[1].name == vn[1].name and len(un[2]) == len(vn[2])
 
 
 def _prove_eq(left: Term, right: Term, equations: Sequence[Prop]) -> EqProof | None:
+    """A proof of left = right from the equations by reflexivity, symmetry,
+    transitivity and congruence, or None. Congruence edges are added until no
+    more apply; each is justified only by edges added before it."""
     if left == right:
         return EqProof("refl", left, right)
-    path = _eq_path(left, right, equations)
-    if path is not None:
-        return path
-    ln, rn = left._node, right._node
-    if ln[0] == "app" and rn[0] == "app" and ln[1].name == rn[1].name and len(ln[2]) == len(rn[2]):
-        parts = []
-        for a, b in zip(ln[2], rn[2], strict=True):
-            part = _prove_eq(a, b, equations)
-            if part is None:
-                return None
-            parts.append(part)
-        return EqProof("congr", left, right, tuple(parts))
-    return None
+    terms: list[Term] = []
+    for t in (left, right, *(side for eq in equations for side in eq.sides)):
+        _subterms(t, terms)
+    parent = {t: t for t in terms}
+
+    def find(t: Term) -> Term:
+        while parent[t] != t:
+            parent[t] = parent[parent[t]]
+            t = parent[t]
+        return t
+
+    edges: list[Edge] = []
+    for eq in equations:
+        a, b = eq.sides
+        edges.append((a, b, "hyp", eq))
+        parent[find(a)] = find(b)
+    apps = [t for t in terms if t._node[0] == "app"]
+    changed = True
+    while changed:
+        changed = False
+        for i, u in enumerate(apps):
+            for v in apps[i + 1 :]:
+                if (
+                    find(u) != find(v)
+                    and _congruent(u, v)
+                    and all(find(a) == find(b) for a, b in zip(u._node[2], v._node[2], strict=True))
+                ):
+                    edges.append((u, v, "congr", None))
+                    parent[find(u)] = find(v)
+                    changed = True
+    if find(left) != find(right):
+        return None
+    return _explain(left, right, edges, len(edges))
 
 
-def _eq_path(left: Term, right: Term, equations: Sequence[Prop]) -> EqProof | None:
-    """A chain of hypothesis equations from left to right (breadth-first)."""
-    previous: dict[Term, tuple[Term, EqProof] | None] = {left: None}
+def _explain(left: Term, right: Term, edges: Sequence[Edge], limit: int) -> EqProof:
+    """A proof of left = right using only edges[:limit] (they connect the two)."""
+    if left == right:
+        return EqProof("refl", left, right)
+    previous: dict[Term, tuple[Term, int, bool] | None] = {left: None}
     frontier = [left]
-    while frontier:
+    while right not in previous:
         following: list[Term] = []
         for node in frontier:
-            for eq in equations:
-                a, b = eq.sides
+            for index in range(limit):
+                a, b, _, _ = edges[index]
                 for start, end, flipped in ((a, b, False), (b, a, True)):
                     if start == node and end not in previous:
-                        previous[end] = (node, EqProof("hyp", start, end, hyp=eq, flipped=flipped))
+                        previous[end] = (node, index, flipped)
                         following.append(end)
-        if right in previous:
-            steps: list[EqProof] = []
-            current = right
-            while previous[current] is not None:
-                node, step = previous[current]  # type: ignore[misc]
-                steps.append(step)
-                current = node
-            steps.reverse()
-            if len(steps) == 1:
-                return steps[0]
-            return EqProof("trans", left, right, tuple(steps))
+        if not following:  # pragma: no cover - the union-find guarantees a path
+            raise AssertionError("no path in the congruence closure")
         frontier = following
-    return None
+    steps: list[EqProof] = []
+    current = right
+    while previous[current] is not None:
+        node, index, flipped = previous[current]  # type: ignore[misc]
+        a, b, kind, hyp = edges[index]
+        start, end = (b, a) if flipped else (a, b)
+        if kind == "hyp":
+            steps.append(EqProof("hyp", start, end, hyp=hyp, flipped=flipped))
+        else:
+            parts = tuple(
+                _explain(x, y, edges, index)
+                for x, y in zip(start._node[2], end._node[2], strict=True)
+            )
+            steps.append(EqProof("congr", start, end, parts))
+        current = node
+    steps.reverse()
+    return steps[0] if len(steps) == 1 else EqProof("trans", left, right, tuple(steps))
 
 
 # --- terms of a sequent ----------------------------------------------------------------
@@ -146,6 +193,56 @@ def _terms(props: Iterable[Prop]) -> list[Term]:
 
     for p in props:
         go(p, frozenset())
+    return found
+
+
+MAX_WITNESSES = 64
+
+
+def _function_symbols(props: Iterable[Prop]) -> list[Any]:
+    """Function symbols applied anywhere in the props (also under binders)."""
+    found: list[Any] = []
+
+    def term(t: Term) -> None:
+        if t._node[0] == "app":
+            if t._node[1] not in found:
+                found.append(t._node[1])
+            for arg in t._node[2]:
+                term(arg)
+
+    def go(p: Prop) -> None:
+        tag = p.tag
+        if tag in ("pvar", "pred"):
+            for arg in p.args:
+                term(arg)
+        elif tag == "eq":
+            for side in p.sides:
+                term(side)
+        elif tag in _QUANTIFIERS:
+            go(p.body)
+        elif tag in ("and", "or", "imp"):
+            go(p.left)
+            go(p.right)
+
+    for p in props:
+        go(p)
+    return found
+
+
+def _witnesses(props: Sequence[Prop], terms: Sequence[Term], sort: Any) -> list[Term]:
+    """Candidate ∃R witnesses beyond the sequent's terms: one application of a
+    function symbol of the sequent to sequent terms (ai-spec §6.3)."""
+    found: list[Term] = []
+    for const in _function_symbols(props):
+        if const.result != sort:
+            continue
+        choices = [[t for t in terms if t.sort == arg] for arg in const.args]
+        for args in itertools.product(*choices):
+            candidate = const(*args)
+            if candidate not in terms and candidate not in found:
+                found.append(candidate)
+                if len(found) == MAX_WITNESSES:
+                    return found
     return found
 
 
@@ -305,7 +402,7 @@ class Search:
             return None
         terms = _terms((*gamma, goal))
         if goal.tag == "exists":
-            for t in terms:
+            for t in [*terms, *_witnesses((*gamma, goal), terms, goal.var.sort)]:
                 if t.sort == goal.var.sort:
                     sub = self.prove(gamma, goal.body.subst_var(goal.var, t), budget - 1)
                     if sub is not None:

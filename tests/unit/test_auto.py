@@ -321,3 +321,72 @@ def test_eigenvariable_names_avoid_used_names() -> None:
             ctx.auto()  # must pick another eigenvariable name
 
     assert thy.check().ok
+
+
+def test_congruence_closure_inside_a_chain() -> None:
+    # f(a) = b and b = c give g(f(a)) = g(c): congruence below the top of the chain.
+    thy = Theory("demo.auto.cc")
+    U = thy.sort("U")
+    a, b, c = (thy.const(name, [], U) for name in ("a", "b", "c"))
+    f = thy.const("f", [U], U)
+    g = thy.const("g", [U, U], U)
+
+    @thy.theorem
+    def t() -> Prop:
+        return (Eq(f(a), b) & Eq(b, c)) >> Eq(g(f(a), a), g(c, a))
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        ctx.auto()
+
+    assert thy.check().ok
+
+
+def test_witnesses_built_from_sequent_symbols() -> None:
+    # The witness f(a) does not occur in the sequent; f and a do. (Symbols that do not
+    # occur, such as an unmentioned constant, are never used: ai-spec §6.3.)
+    thy = Theory("demo.auto.witness")
+    U = thy.sort("U")
+    a = thy.const("a", [], U)
+    f = thy.const("f", [U], U)
+    S = Prop.symbol("S", U)
+    x = Var("x", U)
+
+    @thy.theorem
+    def t() -> Prop:
+        return Eq(a, a) >> (ForAll(x, S(f(x))) >> Exists(x, S(x)))
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        ctx.auto(depth=2)
+
+    @thy.theorem
+    def u() -> Prop:
+        return S(f(a)) >> Exists(x, S(f(f(x))) | S(x))
+
+    @thy.proof(u)
+    def _(ctx: ProofContext) -> None:
+        ctx.auto()
+
+    assert thy.check().ok
+
+
+def test_synthesized_witness_with_congruence() -> None:
+    # The le_trans shape: the witness g(k1, k2) occurs nowhere; associativity and
+    # congruence inside the chain then close a + (k1 + k2) = c.
+    thy = Theory("demo.auto.synth")
+    U = thy.sort("U")
+    a, b, c, k1, k2 = (thy.const(name, [], U) for name in ("a", "b", "c", "k1", "k2"))
+    g = thy.const("g", [U, U], U)
+    x, y, z = Var("x", U), Var("y", U), Var("z", U)
+    assoc = ForAll([x, y, z], Eq(g(g(x, y), z), g(x, g(y, z))))
+
+    @thy.theorem
+    def t() -> Prop:
+        return (assoc & Eq(g(a, k1), b) & Eq(g(b, k2), c)) >> Exists(x, Eq(g(a, x), c))
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        ctx.auto()
+
+    assert thy.check().ok

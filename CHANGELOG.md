@@ -11,6 +11,7 @@
 - 표준 Theory `predicate`: 종 매개변수를 쓰는 등식과 양화사의 법칙 13개 (공리 없음, [language-spec.md §10.3](docs/language-spec.md#103-predicate)).
 - 자연수 순서: 축약 표기 `le`, `lt`(∃k. m + k = n)와 Theory `arith.order`의 정리 15개 (공리 추가 없음, [language-spec.md §14.6](docs/language-spec.md#146-순서)). 벤치마크에 순서 문제 4개 추가 (64문제).
 - `ctx.prove()`의 시험마다 `auto` 단계 한도를 20 000으로 두어 실패를 빠르게 한다.
+- `ctx.auto()`의 일차 탐색: ∃R에 시퀀트의 함수 기호를 한 번 적용한 합성 증인을 더하고, 등식 닫기를 합동 폐포로 바꾸었다 ([ai-spec.md §6.3–6.4](docs/ai-spec.md#64-등식-폐포-합동-폐포)). 벤치마크의 provable 55문제를 모두 푼다.
 - 종 인자 추론: `ctx.thm(t)`가 정할 수 없으면 `SchemaFact`를 돌려주고 `exact`, `apply`, `spec`, `mp`가 목표나 인자로부터 종을 정한다. `ctx.search()`는 종 매개변수를 맞추고, `ctx.prove()`는 다형 보조 정리를 목표의 종으로 인스턴스화한다 ([language-spec.md §15.6](docs/language-spec.md#156-종-인자-추론)).
 
 ## 0.1.0 - 2026-11-29
