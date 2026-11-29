@@ -19,6 +19,7 @@ from axiomweave.kernel import STANDARD_AXIOMS
 from axiomweave.kernel.axioms import CLASSICAL_EM
 from axiomweave.lib.arithmetic.peano import arith
 from axiomweave.lib.logic.classical import classical
+from axiomweave.lib.logic.predicate import predicate
 from axiomweave.lib.logic.propositional import propositional
 from tests.helpers import (
     all_i,
@@ -249,6 +250,7 @@ TARGETS = {
         runpy.run_path(str(ROOT / "examples/logic/polymorphism.py"))["thy"]
     ),
     "propositional": lambda: certificate(propositional),
+    "predicate": lambda: certificate(predicate),
     "arith": lambda: certificate(arith),
     "classical": lambda: certificate(classical),
     "ring": ring_certificate,

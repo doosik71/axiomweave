@@ -376,7 +376,7 @@ Elaboration은 증명 함수의 실행 기록을 [logic-spec.md §8](logic-spec.
 
 ## 10. 표준 Theory
 
-v0.1 패키지는 AxiomLib의 표준 Theory로 `classical`(10.1)과 `propositional`(10.2)을 제공한다. 표준 산술 Theory `arith`는 [14.3](#143-표준-theory-arith)에서 정의한다. 표준 Theory는 일반 사용자 Theory와 같은 DSL로 작성하며, 다른 Theory와 마찬가지로 `check()`에서 커널이 검증한다. 표준 Theory라는 이유로 검증을 생략해서는 안 된다.
+v0.1 패키지는 AxiomLib의 표준 Theory로 `classical`(10.1), `propositional`(10.2), 다형 법칙의 `predicate`(10.3)를 제공한다. 표준 산술 Theory `arith`는 [14.3](#143-표준-theory-arith)에서 정의한다. 표준 Theory는 일반 사용자 Theory와 같은 DSL로 작성하며, 다른 Theory와 마찬가지로 `check()`에서 커널이 검증한다. 표준 Theory라는 이유로 검증을 생략해서는 안 된다.
 
 ### 10.1. `classical`
 
@@ -447,6 +447,36 @@ from axiomweave.lib.logic.propositional import propositional, and_comm, iff_tran
 
 - `and_intro`, `and_left`, `or_inl` 등은 증명 문맥의 같은 이름 전방 추론 연산([6.4](#64-전방-추론-연산))과 이름이 같지만, 이 표의 핸들은 `ctx.thm`으로 사용하는 정리이다.
 - 표는 v0.1의 최소 집합이다. 정리를 추가할 때는 이 표에 먼저 추가하고, 기존 정리의 이름·명제·순서를 바꾸지 않는 것을 권장한다. 정리의 선언 해시가 바뀌면 그 정리를 참조하는 기존 인증서는 재검증되지 않는다.
+
+### 10.3. `predicate`
+
+v0.1 이후 패키지는 종 매개변수([§15](#15-단편-l2s-dsl-종-매개변수))를 쓰는 등식과 양화사의 기본 법칙을 담은 Theory를 제공한다.
+
+```python
+from axiomweave.lib.logic.predicate import predicate, A, B, eq_symm, eq_trans, all_comm
+```
+
+- Theory 이름은 `predicate`이며, 아무 Theory도 가져오지 않고 공리를 선언하지 않는다. 모든 정리의 의존 공리 집합은 비어 있어야 하며, 인증서의 단편은 `L2S`이다.
+- 모든 정리는 종 매개변수 `A`(두 종을 잇는 법칙은 `A`, `B`)를 가진다. 스키마 술어 변수는 `P`, `Q : A → Prop`, `R : A → B → Prop`이다. 구체적인 종에서는 `ctx.thm(eq_symm, sorts={A: U})`로 쓰거나 종을 추론하게 한다 ([§15.6](#156-종-인자-추론)).
+- 고전 원리가 필요한 법칙(예: $\lnot\forall x.\, P(x) \to \exists x.\, \lnot P(x)$, 술꾼 역설)은 이 Theory에 넣어서는 안 된다.
+
+| 분류   | 핸들          | 명제 (`x`, `y`, `z : A`, `w : B`)                                  |
+| ------ | ------------- | ------------------------------------------------------------------ |
+| 등식   | `eq_refl`     | `ForAll(x, Eq(x, x))`                                              |
+|        | `eq_symm`     | `ForAll([x, y], Eq(x, y) >> Eq(y, x))`                             |
+|        | `eq_trans`    | `ForAll([x, y, z], Implies(Eq(x, y), Eq(y, z), Eq(x, z)))`         |
+|        | `eq_subst`    | `ForAll([x, y], Implies(Eq(x, y), P(x), P(y)))`                     |
+| 양화사 | `all_and`     | `Iff(ForAll(x, P(x) & Q(x)), ForAll(x, P(x)) & ForAll(x, Q(x)))`   |
+|        | `ex_or`       | `Iff(Exists(x, P(x) \| Q(x)), Exists(x, P(x)) \| Exists(x, Q(x)))` |
+|        | `all_imp`     | `Implies(ForAll(x, P(x) >> Q(x)), ForAll(x, P(x)), ForAll(x, Q(x)))` |
+|        | `ex_imp`      | `Implies(ForAll(x, P(x) >> Q(x)), Exists(x, P(x)), Exists(x, Q(x)))` |
+|        | `all_comm`    | `ForAll(x, ForAll(w, R(x, w))) >> ForAll(w, ForAll(x, R(x, w)))`   |
+|        | `ex_comm`     | `Exists(x, Exists(w, R(x, w))) >> Exists(w, Exists(x, R(x, w)))`   |
+|        | `ex_all_comm` | `Exists(x, ForAll(w, R(x, w))) >> ForAll(w, Exists(x, R(x, w)))`   |
+|        | `not_ex`      | `Iff(~Exists(x, P(x)), ForAll(x, ~P(x)))`                          |
+|        | `ex_not`      | `Exists(x, ~P(x)) >> ~ForAll(x, P(x))`                             |
+
+- 양화사 법칙의 증명은 `ctx.auto()`(일차 확장, [ai-spec.md §6](ai-spec.md#6-일차-확장))로 한다.
 
 ## 11. 예제
 
