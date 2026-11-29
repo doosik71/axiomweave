@@ -5,7 +5,8 @@
 algorithm by strong induction), not a function symbol, so no constants or
 axioms are added and every theorem depends only on the standard `arith` axioms.
 Euclid's lemma is proved by scaling a gcd (`is_gcd_mul_right`) instead of
-Bézout's identity, which needs subtraction or integers.
+Bézout's identity, which needs subtraction or integers. Infinitely many primes
+follow from a common multiple of 1..n (in place of n!) plus one.
 """
 
 from collections.abc import Callable
@@ -21,6 +22,7 @@ from axiomweave.lib.arithmetic.divisibility import (
     dvd_add,
     dvd_add_right,
     dvd_antisymm,
+    dvd_mul_left,
     dvd_mul_of_dvd,
     dvd_mul_right,
     dvd_refl,
@@ -29,12 +31,14 @@ from axiomweave.lib.arithmetic.divisibility import (
     eq_zero_of_zero_dvd,
     exists_div_mod,
     le_of_dvd,
+    mul_eq_zero,
     pos_of_ne_zero,
 )
 from axiomweave.lib.arithmetic.order import (
     le,
     le_antisymm,
     le_lt_or_eq,
+    le_of_lt,
     le_of_succ_le_succ,
     le_refl,
     le_succ_of_le,
@@ -46,11 +50,13 @@ from axiomweave.lib.arithmetic.order import (
     lt_succ,
     not_lt_zero,
     not_succ_le_zero,
+    succ_le_succ,
 )
 from axiomweave.lib.arithmetic.peano import (
     Nat,
     add,
     add_mul,
+    add_succ,
     add_zero,
     mul,
     mul_right_comm,
@@ -621,3 +627,90 @@ def _prove_prime_dvd_mul(ctx: ProofContext) -> None:
     with ctx.focus():  # gcd(p, a) = p divides a
         ctx.left()
         ctx.exact(ctx.subst(g_p, ga))
+
+
+# --- infinitely many primes -----------------------------------------------------------
+
+
+@prime_theory.theorem
+def exists_common_multiple() -> Prop:
+    return ForAll(n, Exists(k, Ne(k, zero) & ForAll(m, le(one, m) >> (le(m, n) >> dvd(m, k)))))
+
+
+@prime_theory.proof(exists_common_multiple)
+def _prove_exists_common_multiple(ctx: ProofContext) -> None:
+    ctx.induction()  # on n; the multiple plays the role of n!
+    with ctx.focus():  # 1 is a multiple of every m with 1 ≤ m ≤ 0 (there are none)
+        ctx.exists(one)
+        ctx.split()
+        with ctx.focus():
+            ctx.exact(_spec(ctx, succ_ne_zero, zero))
+        with ctx.focus():
+            m0 = ctx.intro()
+            h1, h2 = ctx.intro(), ctx.intro()
+            m_zero = ctx.mp(ctx.mp(_spec(ctx, le_antisymm, m0, zero), h2), _spec(ctx, le_zero, m0))
+            one_le_zero = ctx.subst(m_zero, h1)
+            _absurd(ctx, ctx.mp(_spec(ctx, not_succ_le_zero, zero), one_le_zero))
+    with ctx.focus():  # f · S(x) works for S(x)
+        x0 = ctx.intro()
+        f0, hf = ctx.obtain(ctx.intro())
+        f_ne, univ = ctx.and_left(hf), ctx.and_right(hf)
+        ctx.exists(mul(f0, succ(x0)))
+        ctx.split()
+        with ctx.focus():  # f · S(x) = 0 forces f = 0 or S(x) = 0
+            product_zero = ctx.intro()
+            f_zero, s_zero = ctx.cases(ctx.mp(_spec(ctx, mul_eq_zero, f0, succ(x0)), product_zero))
+            with ctx.focus():
+                ctx.exact(ctx.mp(f_ne, f_zero))
+            with ctx.focus():
+                ctx.exact(ctx.mp(_spec(ctx, succ_ne_zero, x0), s_zero))
+        with ctx.focus():
+            m0 = ctx.intro()
+            h1, h2 = ctx.intro(), ctx.intro()  # 1 ≤ m, m ≤ S(x)
+            strict, same = ctx.cases(ctx.mp(_spec(ctx, le_lt_or_eq, m0, succ(x0)), h2))
+            with ctx.focus():  # m ≤ x: m ∣ f ∣ f · S(x)
+                at_most = ctx.mp(_spec(ctx, le_of_succ_le_succ, m0, x0), strict)
+                divides = ctx.mp(ctx.mp(ctx.spec(univ, m0), h1), at_most)
+                ctx.exact(ctx.mp(_spec(ctx, dvd_mul_of_dvd, m0, f0, succ(x0)), divides))
+            with ctx.focus():  # m = S(x) ∣ f · S(x)
+                ctx.rewrite(same)
+                ctx.exact(_spec(ctx, dvd_mul_left, succ(x0), f0))
+
+
+@prime_theory.theorem
+def exists_prime_gt() -> Prop:
+    return ForAll(n, Exists(p, lt(n, p) & prime(p)))
+
+
+@prime_theory.proof(exists_prime_gt)
+def _prove_exists_prime_gt(ctx: ProofContext) -> None:
+    n0 = ctx.intro()
+    f0, hf = ctx.obtain(_spec(ctx, exists_common_multiple, n0))  # every 1 ≤ m ≤ n divides f
+    f_ne, univ = ctx.and_left(hf), ctx.and_right(hf)
+    one_le_f = ctx.mp(_spec(ctx, pos_of_ne_zero, f0), f_ne)
+    two_le = ctx.mp(_spec(ctx, succ_le_succ, one, f0), one_le_f)  # 2 ≤ S(f)
+    p0, hp = ctx.obtain(ctx.mp(_spec(ctx, exists_prime_dvd, succ(f0)), two_le))
+    is_prime, divides = ctx.and_left(hp), ctx.and_right(hp)  # p ∣ S(f)
+    beyond = ctx.have(lt(n0, p0))
+    with ctx.focus():
+        below, above = ctx.cases(_spec(ctx, lt_or_ge, n0, p0))
+        with ctx.focus():
+            ctx.exact(below)
+        with ctx.focus():  # p ≤ n: p ∣ f and p ∣ f + 1, so p ∣ 1, against 2 ≤ p
+            two_le_p = ctx.and_left(is_prime)
+            one_le_p = ctx.mp(_spec(ctx, le_of_lt, one, p0), two_le_p)
+            p_f = ctx.mp(ctx.mp(ctx.spec(univ, p0), one_le_p), above)
+            plus_one = ctx.trans(
+                _spec(ctx, add_succ, f0, zero),
+                ctx.congr(_spec(ctx, add_zero, f0), (hole, succ(hole))),
+            )  # f + 1 = S(f)
+            p_sum = ctx.subst(ctx.symm(plus_one), divides)  # p ∣ f + 1
+            p_one = ctx.mp(ctx.mp(_spec(ctx, dvd_add_right, p0, f0, one), p_f), p_sum)
+            p_le_one = ctx.mp(
+                ctx.mp(_spec(ctx, le_of_dvd, p0, one), _spec(ctx, succ_ne_zero, zero)), p_one
+            )
+            two_le_one = ctx.mp(ctx.mp(_spec(ctx, le_trans, two, p0, one), two_le_p), p_le_one)
+            one_le_zero = ctx.mp(_spec(ctx, le_of_succ_le_succ, one, zero), two_le_one)
+            _absurd(ctx, ctx.mp(_spec(ctx, not_succ_le_zero, zero), one_le_zero))
+    ctx.exists(p0)
+    ctx.exact(ctx.and_intro(beyond, is_prime))

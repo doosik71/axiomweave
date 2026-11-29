@@ -1139,10 +1139,13 @@ from axiomweave.lib.arithmetic.prime import prime_theory, is_gcd, prime, exists_
 | 소수         | `not_prime_zero`, `not_prime_one`, `prime_two` | $0$과 $1$은 소수가 아니고 $2$는 소수이다                               |
 |              | `exists_prime_dvd`                         | $2 \le n \to \exists p.\, \mathrm{prime}(p) \land p \mid n$                  |
 |              | `prime_dvd_mul`                            | 유클리드 보조정리: $\mathrm{prime}(p) \to p \mid a b \to p \mid a \lor p \mid b$ |
+| 무한성       | `exists_common_multiple`                   | $\exists k.\, k \ne 0 \land \forall m.\, 1 \le m \to m \le n \to m \mid k$ ($n!$ 대신) |
+|              | `exists_prime_gt`                          | $\forall n.\, \exists p.\, n < p \land \mathrm{prime}(p)$                     |
 
 - **배중률을 쓰지 않는다.** "n이 소수이거나 진약수가 있다"는 `dvd_or_not_dvd`와 유계 탐색 `exists_divisor_or_none`으로 결정한다.
 - **유클리드 보조정리는 베주 항등식 없이 증명한다.** 자연수에는 뺄셈이 없어 베주 항등식이 $p x = a y + 1$ 또는 $a y = p x + 1$의 두 꼴로 갈라지므로, 대신 $\gcd(p, a)$가 $1$ 또는 $p$임과 `is_gcd_mul_right`($\gcd(p b, a b) = b$)를 쓴다.
-- 예제 [examples/arithmetic/prime.py](../examples/arithmetic/prime.py)는 $p \mid a^2 \to p \mid a$, $\gcd(12, 18)$의 존재, $\gcd(4, 6) \le 4$를 보여 준다.
+- **소수의 무한성은 팩토리얼 없이 증명한다.** 곱셈 외의 함수 기호를 더하지 않으므로, $1..n$의 공배수 $k \ne 0$의 존재(`exists_common_multiple`, 귀납으로 $k \cdot S(n)$)를 쓴다. $k + 1$의 소인수 $p$가 $p \le n$이면 $p \mid k$와 $p \mid k + 1$에서 $p \mid 1$이 되어 $2 \le p$에 모순이다.
+- 예제 [examples/arithmetic/prime.py](../examples/arithmetic/prime.py)는 $p \mid a^2 \to p \mid a$, $\gcd(12, 18)$의 존재, $\gcd(4, 6) \le 4$, 100보다 큰 소수의 존재를 보여 준다.
 
 ## 15. 단편 L2S DSL: 종 매개변수
 

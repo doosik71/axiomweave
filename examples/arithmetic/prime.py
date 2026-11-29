@@ -5,9 +5,16 @@ Run: uv run axw check examples/arithmetic/prime.py
 
 from axiomweave import Exists, ForAll, ProofContext, Prop, Theory, Var
 from axiomweave.lib.arithmetic.divisibility import dvd, le_of_dvd
-from axiomweave.lib.arithmetic.order import le
+from axiomweave.lib.arithmetic.order import le, lt
 from axiomweave.lib.arithmetic.peano import Nat, mul, numeral, succ_ne_zero
-from axiomweave.lib.arithmetic.prime import exists_gcd, is_gcd, prime, prime_dvd_mul, prime_theory
+from axiomweave.lib.arithmetic.prime import (
+    exists_gcd,
+    exists_prime_gt,
+    is_gcd,
+    prime,
+    prime_dvd_mul,
+    prime_theory,
+)
 
 thy = Theory("examples.prime", imports=[prime_theory])
 a, g, p = (Var(name, Nat) for name in ("a", "g", "p"))
@@ -52,3 +59,13 @@ def _(ctx: ProofContext) -> None:
     nonzero = ctx.spec(ctx.thm(succ_ne_zero), numeral(3))  # 4 ≠ 0
     bound = ctx.spec(ctx.thm(le_of_dvd), g0, numeral(4))
     ctx.exact(ctx.mp(ctx.mp(bound, nonzero), ctx.and_left(hg)))  # g ∣ 4
+
+
+@thy.theorem
+def prime_above_hundred() -> Prop:
+    return Exists(p, lt(numeral(100), p) & prime(p))
+
+
+@thy.proof(prime_above_hundred)
+def _(ctx: ProofContext) -> None:
+    ctx.exact(ctx.spec(ctx.thm(exists_prime_gt), numeral(100)))

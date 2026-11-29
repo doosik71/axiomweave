@@ -35,6 +35,8 @@ THEOREMS = [
     "exists_divisor_or_none",
     "exists_prime_dvd",
     "prime_dvd_mul",
+    "exists_common_multiple",
+    "exists_prime_gt",
 ]
 
 
