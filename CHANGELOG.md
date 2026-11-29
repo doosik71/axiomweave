@@ -15,6 +15,7 @@
 - 벤치마크: 미해결이던 `iterate_4`, `add_left_cancel`, `le_add_both`를 풀어 `portfolio`가 provable 62문제를 모두 푼다.
 - `ctx.prove()`: 목표에 ∃가 없으면 ∃를 담은 보조 정리(`le_refl` 등)를 고르지 않고, 증인 + `ring` 계획의 후보에 0과 1을 더한다 ([ai-spec.md §7.3–7.4](docs/ai-spec.md#73-보조-정리-선택)).
 - 벤치마크: 나누어떨어짐 문제 7개(provable 5 · 거짓 2)를 더하여 80문제가 되었다. `prove`가 새 provable 문제 4/5를 풀고, `mul_eq_zero`는 보조 정리 선택 때문에 미해결이다.
+- `ctx.prove()`: 두 번째 보조 정리 선택 — 목표의 항에 맞는 펼침 등식(`mul_succ` 등)이 더하는 기호까지 허용하고, 목표나 펼친 항과 맞는 패턴 수로 순위를 매긴다. 마지막 계획으로만 시험한다 ([ai-spec.md §7.3](docs/ai-spec.md#73-보조-정리-선택)). `mul_eq_zero`를 풀어 `portfolio`가 provable 67문제를 모두 푼다.
 
 ## 0.2.0 - 2026-11-29
 

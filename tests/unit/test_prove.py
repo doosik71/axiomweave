@@ -8,7 +8,16 @@ from axiomweave import Eq, ForAll, Ne, ProofContext, Prop, Status, Theory, Var
 from axiomweave.ai.prove import MAX_LEMMAS, Plan, select_lemmas
 from axiomweave.bench import run
 from axiomweave.bench.problems import PROBLEMS
-from axiomweave.lib.arithmetic.peano import Nat, add, arith, succ, succ_inj, succ_ne_zero, zero
+from axiomweave.lib.arithmetic.peano import (
+    Nat,
+    add,
+    arith,
+    mul,
+    succ,
+    succ_inj,
+    succ_ne_zero,
+    zero,
+)
 from axiomweave.lib.logic.classical import classical
 
 BY_NAME = {p.name: p for p in PROBLEMS}
@@ -205,3 +214,27 @@ def test_existential_lemmas_only_for_existential_goals() -> None:
     result = proved(statement, body, imports=(order,))
     assert result.status is Status.VERIFIED  # type: ignore[attr-defined]
     assert not any(name.startswith("arith.order.le_") for name in chosen[0])
+
+
+def test_related_lemmas_reached_by_unfolding() -> None:
+    # m · S(x) = 0 mentions no add, but unfolding by mul_succ gives m · x + m = 0,
+    # which add_eq_zero_right matches (ai-spec §7.3, second selection).
+    from axiomweave.ai.prove import related_lemmas
+    from axiomweave.lib.arithmetic.order import order
+
+    x = Var("x", Nat)
+    chosen: list[tuple[str, ...]] = []
+
+    def body(ctx: ProofContext) -> None:
+        ctx.intro()
+        ctx.intro()
+        chosen.append(tuple(h.name for h in related_lemmas(ctx, ctx.goals[0])))
+        ctx.prove()
+
+    statement = ForAll([m, x], Eq(mul(m, succ(x)), zero) >> Eq(m, zero))
+    result = proved(statement, body, imports=(order,))
+    assert result.status is Status.VERIFIED, str(result)  # type: ignore[attr-defined]
+    assert chosen[0][0] == "arith.mul_succ" and "arith.order.add_eq_zero_right" in chosen[0]
+    assert len(chosen[0]) <= MAX_LEMMAS
+    record = run(BY_NAME["arith.mul_eq_zero"], "prove")
+    assert record.solved, record.error
