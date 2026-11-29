@@ -96,6 +96,7 @@ set_option autoImplicit false
 | `theorem n : A` (증명 $D$)          | `theorem n (P₁ : τ₁) … : A := ⟦D⟧`                                                    |
 
 - 매개변수 $P_i$는 명제의 스키마 변수이며, 명제에 처음 나타나는 순서로 나열한다. 타입 $\tau_i$는 인자가 없으면 `Prop`, 있으면 `S₁ → … → Prop`이다.
+- L2S 선언의 종 매개변수 $\alpha_j$([kernel-spec.md §16](kernel-spec.md#16-단편-l2s-종-매개변수))는 스키마 변수보다 앞에 `(α : Type)` 인자로 둔다. 참조 노드의 `sorts`는 그 인자에 종을 적용하는 것으로 옮긴다: `(n S₁ … a₁ …)`.
 - 표준 공리는 §3.6의 대응을 쓰며 `axiom`으로 내보내지 않는다.
 
 **증명 노드** ($\llbracket\cdot\rrbracket$, 각 노드의 결론과 전제 명제는 §3.1의 재계산으로 얻는다)

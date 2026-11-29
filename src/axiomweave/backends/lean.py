@@ -136,7 +136,7 @@ class _Writer:
         self.table = table
         self.uses_arith = uses_arith
         self.consts: dict[str, tuple[tuple[str, ...], str]] = {}
-        self.statements: dict[str, tuple[Prop, Signature]] = {}
+        self.statements: dict[str, tuple[Prop, Signature, tuple[str, ...]]] = {}
         self.params: Signature = {}  # schematic parameters of the current declaration
 
     # --- declarations (interop-spec §3.5) -----------------------------------------
@@ -157,8 +157,10 @@ class _Writer:
 
         assert d.statement is not None
         self.params = self.signature(d.statement)
-        self.statements[d.name] = (d.statement, self.params)
-        binders = "".join(f" ({_name(p)} : {self._param_type(s)})" for p, s in self.params.items())
+        self.statements[d.name] = (d.statement, self.params, d.sort_params)
+        # Sort parameters (fragment L2S) come first as type arguments (interop-spec §3.5).
+        binders = "".join(f" ({_name(p)} : Type)" for p in d.sort_params)
+        binders += "".join(f" ({_name(p)} : {self._param_type(s)})" for p, s in self.params.items())
         statement = self.prop(d.statement, ())
         if d.kind == "axiom" and not standard:
             return f"axiom {_name(d.name)}{binders} :\n    {statement}"
@@ -355,9 +357,12 @@ class _Writer:
             )
 
         if rule in ("thm", "ax"):
-            _, _, name, _, subst = node
-            statement, signature = self.statements[name]
-            args = []
+            _, _, name, _, subst, sort_args = node
+            statement, signature, sort_params = self.statements[name]
+            args = [_name(sort_args[p]) for p in sort_params]
+            if sort_args:
+                statement = table.rename_sorts(statement, sort_args)
+                signature = {k: tuple(sort_args.get(s, s) for s in v) for k, v in signature.items()}
             for key, sorts in signature.items():
                 if key in subst:
                     params, body = subst[key]

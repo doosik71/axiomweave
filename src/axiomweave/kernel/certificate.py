@@ -3,12 +3,13 @@
 Implements kernel-spec §3 (names), §4 (propositions), §5 (derivation trees),
 §6 (bundle structure), §7 (canonical JSON and SHA-256 hashes) and, for
 fragment L1, §13.2–13.6 (terms, quantifiers, declarations, de Bruijn operations)
-and, for fragment L2, §14 (equality).
+and, for fragment L2, §14 (equality); fragment L2S adds sort parameters (§16).
 """
 
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, NoReturn
 
@@ -24,9 +25,10 @@ from axiomweave.kernel.errors import (
 
 FORMAT = "axwp"
 FORMAT_VERSION = 1
-L0, L1, L2 = "L0", "L1", "L2"
-FRAGMENTS = frozenset({L0, L1, L2})
-FIRST_ORDER = frozenset({L1, L2})  # fragments with terms, sorts and quantifiers
+L0, L1, L2, L2S = "L0", "L1", "L2", "L2S"
+FRAGMENTS = frozenset({L0, L1, L2, L2S})
+FIRST_ORDER = frozenset({L1, L2, L2S})  # fragments with terms, sorts and quantifiers
+EQUALITY = frozenset({L2, L2S})  # fragments with equality
 
 RESERVED_WORDS = frozenset({"and", "or", "imp", "false"})
 PROP_RESULT = "prop"  # `result` of a const declaration whose type ends in Prop
@@ -35,7 +37,12 @@ PROP_RESULT = "prop"  # `result` of a const declaration whose type ends in Prop
 _OUTSIDE_L2_TAGS = frozenset({"lam"})
 _OUTSIDE_L1_TAGS = _OUTSIDE_L2_TAGS | {"eq"}
 _OUTSIDE_L0_TAGS = _OUTSIDE_L1_TAGS | {"pvar", "pred", "forall", "exists", "var", "app"}
-_OUTSIDE_TAGS = {L0: _OUTSIDE_L0_TAGS, L1: _OUTSIDE_L1_TAGS, L2: _OUTSIDE_L2_TAGS}
+_OUTSIDE_TAGS = {
+    L0: _OUTSIDE_L0_TAGS,
+    L1: _OUTSIDE_L1_TAGS,
+    L2: _OUTSIDE_L2_TAGS,
+    L2S: _OUTSIDE_L2_TAGS,
+}
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _HASH = re.compile(r"sha256:[0-9a-f]{64}")
@@ -395,6 +402,30 @@ class PropTable:
 
         return go(prop, 0)
 
+    def rename_sorts(self, prop: Prop, mapping: Mapping[str, str]) -> Prop:
+        """Replace sort names in quantifiers (sort-parameter instantiation, kernel-spec §16.4).
+
+        Terms carry no sorts (variables are typed by their binders), so only the
+        quantifier nodes change."""
+        memo: dict[Prop, Prop] = {}
+
+        def go(p: Prop) -> Prop:
+            found = memo.get(p)
+            if found is not None:
+                return found
+            node = self.nodes[p]
+            tag = node[0]
+            if tag in ("forall", "exists"):
+                result = self.make((tag, mapping.get(node[1], node[1]), go(node[2])))
+            elif tag in ("and", "or", "imp"):
+                result = self.make((tag, go(node[1]), go(node[2])))
+            else:  # atoms, false, pvar, pred, eq and terms have no sorts
+                result = p
+            memo[p] = result
+            return result
+
+        return go(prop)
+
     def show(self, prop: Prop) -> str:
         node = self.nodes[prop]
         tag = node[0]
@@ -446,7 +477,7 @@ def decode_prop(value: object, table: PropTable, path: str, fragment: str = L0) 
         left = decode_prop(value[1], table, f"{path}[1]", fragment)
         right = decode_prop(value[2], table, f"{path}[2]", fragment)
         return table.make((tag, left, right))
-    if fragment == L2 and tag == "eq" and len(value) == 3:
+    if fragment in EQUALITY and tag == "eq" and len(value) == 3:
         left = decode_term(value[1], table, f"{path}[1]")
         return table.make(("eq", left, decode_term(value[2], table, f"{path}[2]")))
     if fragment in FIRST_ORDER:
@@ -460,7 +491,7 @@ def decode_prop(value: object, table: PropTable, path: str, fragment: str = L0) 
             name = check_decl_name(value[1], f"{path}[1]")
             return table.make(("pred", name, _decode_args(value[2], table, f"{path}[2]")))
         if tag in ("forall", "exists") and len(value) == 3:
-            sort = check_decl_name(value[1], f"{path}[1]")
+            sort = check_sort_name(value[1], f"{path}[1]", fragment)
             return table.make((tag, sort, decode_prop(value[2], table, f"{path}[2]", fragment)))
     if tag in _OUTSIDE_TAGS[fragment]:
         _fail(E_FRAGMENT, path, f"'{tag}' is outside fragment {fragment}")
@@ -511,12 +542,16 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
             _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
         fields_spec = _L1_RULE_FIELDS[rule]
     if fields_spec is None and rule in _L2_RULE_FIELDS:
-        if fragment != L2:
+        if fragment not in EQUALITY:
             _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
         fields_spec = _L2_RULE_FIELDS[rule]
     if fields_spec is None:
         _fail(E_FORMAT, path, f"unknown rule {rule!r}")
-    check_keys(value, {"rule", *(key for key, _ in fields_spec)}, path)
+    keys = {"rule", *(key for key, _ in fields_spec)}
+    has_sorts = rule in ("thm", "ax") and isinstance(value, dict) and "sorts" in value
+    if has_sorts and fragment != L2S:
+        _fail(E_FRAGMENT, f"{path}.sorts", f"sort arguments are outside fragment {fragment}")
+    check_keys(value, keys | ({"sorts"} if has_sorts else set()), path)
 
     fields: list[Any] = []
     for key, kind in fields_spec:
@@ -528,15 +563,46 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
             fields.append(decode_prop(item, table, sub, fragment))
         elif kind == "H":
             fields.append(check_local_name(item, sub))
-        elif kind in ("N", "Y"):
+        elif kind == "N":
             fields.append(check_decl_name(item, sub))
+        elif kind == "Y":
+            fields.append(check_sort_name(item, sub, fragment))
         elif kind == "X":
             fields.append(check_hash(item, sub))
         elif kind == "T":
             fields.append(decode_term(item, table, sub))
         else:  # "S"
             fields.append(decode_subst(item, table, sub, fragment))
+    if rule in ("thm", "ax"):
+        fields.append(_decode_sort_args(value["sorts"], f"{path}.sorts") if has_sorts else {})
     return (rule, path, *fields)
+
+
+def check_sort_name(name: object, path: str, fragment: str) -> str:
+    """A sort position: a declared sort, or in L2S also a sort parameter (kernel-spec §16)."""
+    if fragment == L2S and _is_identifier(name):
+        return check_local_name(name, path)
+    return check_decl_name(name, path)
+
+
+def _decode_sort_args(value: object, path: str) -> dict[str, str]:
+    """The `sorts` of a thm/ax node: sort parameter -> sort (kernel-spec §16.3)."""
+    if not isinstance(value, dict) or not value:
+        _fail(E_FORMAT, path, "sorts must be a non-empty object")
+    return {
+        check_local_name(key, f"{path}.{key}"): check_sort_name(value[key], f"{path}.{key}", L2S)
+        for key in sorted(value)
+    }
+
+
+def _decode_sort_params(value: object, path: str) -> tuple[str, ...]:
+    """The `sort_params` of an axiom or theorem (kernel-spec §16.2)."""
+    if not isinstance(value, list) or not value:
+        _fail(E_FORMAT, path, "sort_params must be a non-empty array")
+    names = tuple(check_local_name(v, f"{path}[{i}]") for i, v in enumerate(value))
+    if len(set(names)) != len(names):
+        _fail(E_FORMAT, path, "sort_params must not repeat a name")
+    return names
 
 
 def decode_subst(
@@ -558,7 +624,9 @@ def decode_subst(
             params = item["params"]
             if not isinstance(params, list) or not params:
                 _fail(E_FORMAT, f"{sub}.params", "params must be a non-empty array of sorts")
-            sorts = tuple(check_decl_name(s, f"{sub}.params[{i}]") for i, s in enumerate(params))
+            sorts = tuple(
+                check_sort_name(s, f"{sub}.params[{i}]", fragment) for i, s in enumerate(params)
+            )
             result[name] = (sorts, decode_prop(item["body"], table, f"{sub}.body", fragment))
         else:
             result[name] = ((), decode_prop(item, table, sub, fragment))
@@ -601,6 +669,7 @@ class Declaration:
     path: str
     args: tuple[str, ...] = ()  # const argument sorts
     result: str = ""  # const result sort, or PROP_RESULT
+    sort_params: tuple[str, ...] = ()  # axioms and theorems of fragment L2S
 
 
 def check_bundle_header(bundle: object, limits: Limits) -> dict[str, Any]:
@@ -637,9 +706,15 @@ def decode_declaration(
         _fail(E_FORMAT, f"{path}.kind", f"unknown declaration kind {kind!r}")
     if kind in _L1_KINDS and fragment not in FIRST_ORDER:
         _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
-    check_keys(value, _DECL_KEYS[kind], path)
+    has_params = kind in ("axiom", "theorem") and "sort_params" in value
+    if has_params and fragment != L2S:
+        _fail(E_FRAGMENT, f"{path}.sort_params", f"sort parameters are outside fragment {fragment}")
+    check_keys(value, _DECL_KEYS[kind] | ({"sort_params"} if has_params else set()), path)
 
     name = check_decl_name(value["name"], f"{path}.name")
+    sort_params = (
+        _decode_sort_params(value["sort_params"], f"{path}.sort_params") if has_params else ()
+    )
     statement = None
     proof = None
     axioms: tuple[str, ...] = ()
@@ -670,6 +745,7 @@ def decode_declaration(
         path=path,
         args=args,
         result=result,
+        sort_params=sort_params,
     )
 
 

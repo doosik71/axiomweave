@@ -303,3 +303,13 @@ def test_lsp_server_end_to_end(tmp_path: Path) -> None:
     assert read_message(process.stdout)["result"] is None
     write_message(process.stdin, {"jsonrpc": "2.0", "method": "exit"})
     assert process.wait(timeout=60) == 0
+
+
+def test_check_polymorphism_example(tmp_path: Path) -> None:
+    example = ROOT / "examples" / "logic" / "polymorphism.py"
+    result = axw("check", str(example))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  examples.polymorphism.v_symm" in result.stdout
+    certificate = export_example(tmp_path, example)
+    assert json.loads(certificate.read_text(encoding="utf-8"))["fragment"] == "L2S"
+    assert axw("verify", str(certificate)).returncode == 0

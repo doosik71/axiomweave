@@ -89,6 +89,23 @@ class Sort:
         return {"kind": "sort", "name": self.name}
 
 
+class SortParam(Sort):
+    """A sort parameter of a theorem or axiom (fragment L2S, language-spec §15).
+
+    Its name is a single identifier, so it never equals a declared sort's
+    canonical name. Statements that mention it are schemas over sorts."""
+
+    __slots__ = ()
+
+    def __init__(self, name: str) -> None:
+        if not is_local_name(name):
+            raise AxwTypeError(f"invalid sort parameter name {name!r}")
+        super().__init__(name, name, None)
+
+    def __repr__(self) -> str:
+        return f"<SortParam {self.name}>"
+
+
 class Const:
     """A function or predicate symbol declared with `thy.const` (language-spec §12.2)."""
 
@@ -481,6 +498,60 @@ class Prop:
         return sorts, consts
 
     # substitution
+
+    def sort_params(self) -> tuple["SortParam", ...]:
+        """Sort parameters mentioned by the proposition, in order of first occurrence."""
+        found: list[SortParam] = []
+
+        def term(t: Term) -> None:
+            if isinstance(t.sort, SortParam) and t.sort not in found:
+                found.append(t.sort)
+            if t._node[0] == "app":
+                for a in t._node[2]:
+                    term(a)
+
+        def go(p: Prop) -> None:
+            tag = p.tag
+            if tag in ("pvar", "pred"):
+                for a in p.args:
+                    term(a)
+            elif tag == "eq":
+                for side in p.sides:
+                    term(side)
+            elif tag in _QUANTIFIERS:
+                term(p.var)
+                go(p.body)
+            elif tag in _BINARY:
+                go(p.left)
+                go(p.right)
+
+        go(self)
+        return tuple(found)
+
+    def rename_sorts(self, mapping: Mapping[str, Sort]) -> "Prop":
+        """Replace sort parameters by sorts (instantiation, language-spec §15.3)."""
+
+        def term(t: Term) -> Term:
+            node = t._node
+            if node[0] == "var":
+                new = mapping.get(t.sort.name)
+                return t if new is None else Term(("var", node[1]), new)
+            return Term(("app", node[1], tuple(term(a) for a in node[2])), t.sort)
+
+        def go(p: Prop) -> Prop:
+            tag = p.tag
+            node = p._node
+            if tag in ("pvar", "pred"):
+                return Prop((tag, node[1], tuple(term(a) for a in node[2])))
+            if tag == "eq":
+                return Prop(("eq", term(node[1]), term(node[2])))
+            if tag in _QUANTIFIERS:
+                return Prop((tag, term(node[1]), go(node[2])))
+            if tag in _BINARY:
+                return Prop((tag, go(node[1]), go(node[2])))
+            return p
+
+        return go(self) if mapping else self
 
     def substitute(self, mapping: Mapping[str, "Prop"]) -> "Prop":
         """Simultaneously replace atoms by propositions (logic-spec §6.1)."""

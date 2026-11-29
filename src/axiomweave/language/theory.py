@@ -16,7 +16,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from axiomweave.core.expressions import Const, Prop, Sort, is_local_name
+from axiomweave.core.expressions import Const, Prop, Sort, SortParam, is_local_name
 from axiomweave.errors import AxwError, AxwTypeError, DeclarationError
 from axiomweave.kernel import (
     STANDARD_AXIOMS,
@@ -107,6 +107,7 @@ class Axiom:
             "name": self.name,
             "statement": self.statement.to_json(),
         }
+        _add_sort_params(decl, self.statement)
         decl["hash"] = declaration_hash(decl)
         return decl
 
@@ -209,7 +210,8 @@ class Theory:
             raise DeclarationError(f"{name}: {exc}") from None
         sorts, consts = statement.symbols()
         for sort in sorted(sorts, key=lambda h: h.name):
-            self._require_visible(sort, name)
+            if not isinstance(sort, SortParam):  # parameters need no declaration (§15)
+                self._require_visible(sort, name)
         for const in sorted(consts, key=lambda h: h.name):
             self._require_visible(const, name)
 
@@ -316,7 +318,9 @@ class Theory:
             hashes[d.name] = decl["hash"]
             claimed_axioms[d.name] = frozenset(decl["axioms"])
 
-        if _uses_equality(bundle_declarations):
+        if _uses_sort_params(bundle_declarations):
+            self._fragment = "L2S"
+        elif _uses_equality(bundle_declarations):
             self._fragment = "L2"
         elif any(isinstance(d, Sort) for d in declarations):
             self._fragment = "L1"
@@ -423,7 +427,8 @@ class Theory:
             if target.name not in hashes:
                 raise DeclarationError(f"{target.name} has no elaborated proof")
             kind = "axiom" if isinstance(target, Axiom) else "theorem"
-            return DeclRef(kind, target.name, hashes[target.name], target.statement)
+            params = tuple(p.name for p in target.statement.sort_params())
+            return DeclRef(kind, target.name, hashes[target.name], target.statement, params)
 
         def candidates() -> list[tuple[object, frozenset[str]]]:
             before = declarations[: position[id(theorem)]]
@@ -461,6 +466,7 @@ class Theory:
             "statement": theorem.statement.to_json(),
             "proof": derivation,
         }
+        _add_sort_params(decl, theorem.statement)
         decl["hash"] = declaration_hash(decl)
         decl["axioms"] = sorted(_axioms_of(derivation, claimed_axioms))
         pending = TheoremResult(theorem.name, Status.UNPROVEN, (), None)
@@ -478,6 +484,24 @@ class Theory:
         }
         bundle["bundle_hash"] = bundle_hash(bundle)
         return bundle
+
+
+def _add_sort_params(decl: dict[str, Any], statement: Prop) -> None:
+    """Record the sort parameters of an L2S statement (kernel-spec §16.2)."""
+    params = statement.sort_params()
+    if params:
+        decl["sort_params"] = [p.name for p in params]
+
+
+def _uses_sort_params(value: Any) -> bool:
+    """True if a declaration JSON uses an L2S construct (language-spec §15.4)."""
+    if isinstance(value, list):
+        return any(_uses_sort_params(v) for v in value)
+    if isinstance(value, dict):
+        if "sort_params" in value or "sorts" in value:
+            return True
+        return any(_uses_sort_params(v) for v in value.values())
+    return False
 
 
 def _uses_equality(value: Any) -> bool:

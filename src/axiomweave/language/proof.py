@@ -18,6 +18,8 @@ from axiomweave.core.expressions import (
     PredicateSymbol,
     Prop,
     SchemaValue,
+    Sort,
+    SortParam,
     Term,
     Var,
     VarKey,
@@ -39,6 +41,7 @@ class DeclRef:
     name: str
     hash: str
     statement: Prop
+    sort_params: tuple[str, ...] = ()  # fragment L2S
 
 
 Resolver = Callable[[object], DeclRef]
@@ -808,33 +811,64 @@ class ProofContext:
         view = GoalView(goal.context, goal.target, goal.variables)
         return counterexample(view, premises, timeout_ms)
 
-    def thm(self, decl: object, subst: Mapping[object, object] | None = None) -> Fact:
+    def thm(
+        self,
+        decl: object,
+        subst: Mapping[object, object] | None = None,
+        sorts: Mapping[object, object] | None = None,
+    ) -> Fact:
         if isinstance(decl, str):
             raise AxwTypeError(f"thm expects a Theorem or Axiom handle, got {decl!r}")
-        return self._instance(self._resolve(decl), subst)
+        return self._instance(self._resolve(decl), subst, sorts)
 
-    def _instance(self, ref: DeclRef, subst: Mapping[object, object] | None) -> Fact:
-        signature = ref.statement.signature()
+    def _sort_args(self, ref: DeclRef, sorts: Mapping[object, object] | None) -> dict[str, Sort]:
+        """Check `sorts` against the sort parameters of `ref` (language-spec §15.3)."""
+        given: dict[str, Sort] = {}
+        for key, value in (sorts or {}).items():
+            name = key.name if isinstance(key, SortParam) else key
+            if not isinstance(name, str) or not isinstance(value, Sort):
+                raise TacticError("sorts maps sort parameters to sorts")
+            given[name] = value
+        if set(given) != set(ref.sort_params):
+            expected = ", ".join(ref.sort_params) or "none"
+            raise TacticError(f"{ref.name} takes sort parameters: {expected}; got {sorted(given)}")
+        own = set(self._root.target.sort_params())
+        for value in given.values():
+            if isinstance(value, SortParam) and value not in own:
+                raise TacticError(f"sort parameter {value} is not a parameter of this theorem")
+        return given
+
+    def _instance(
+        self,
+        ref: DeclRef,
+        subst: Mapping[object, object] | None,
+        sorts: Mapping[object, object] | None = None,
+    ) -> Fact:
+        sort_args = self._sort_args(ref, sorts)
+        statement = ref.statement.rename_sorts(sort_args)
+        signature = statement.signature()
         values: dict[str, SchemaValue] = {}
         scope: Scope = frozenset()
         for key, value in (subst or {}).items():
-            name, sorts = self._subst_key(key)
+            name, arg_sorts = self._subst_key(key)
             if name not in signature:
                 raise TacticError(f"{name} does not occur in {ref.name}")
-            if signature[name] != sorts:
+            if signature[name] != arg_sorts:
                 raise TacticError(f"{name} has a different arity in {ref.name}")
-            params, body = self._subst_value(name, sorts, value)
+            params, body = self._subst_value(name, arg_sorts, value)
             param_keys = {p.key for p in params}
             free = frozenset(k for k in body.free_vars() if k not in param_keys)
             scope = self._join_scopes(scope, self._scope_of(free))
             values[name] = (params, body)
-        derivation = {
+        derivation: dict[str, Any] = {
             "rule": "thm" if ref.kind == "theorem" else "ax",
             "name": ref.name,
             "hash": ref.hash,
             "subst": _Subst(values),
         }
-        return Fact(ref.statement.instantiate(values), derivation, scope)
+        if sort_args:
+            derivation["sorts"] = {key: value.name for key, value in sort_args.items()}
+        return Fact(statement.instantiate(values), derivation, scope)
 
     @staticmethod
     def _subst_key(key: object) -> tuple[str, tuple[Any, ...]]:

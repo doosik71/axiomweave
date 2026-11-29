@@ -1,6 +1,6 @@
 # AxiomWeave 언어 명세 (Language Specification)
 
-> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수))  
+> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수), L2S: [§15](#15-단편-l2s-dsl-종-매개변수))  
 > 상위 문서: [specification.md](specification.md), 논리 규칙: [logic-spec.md](logic-spec.md). 이 문서는 v0.1 Python 임베디드 DSL의 표면 문법, 선언과 증명 작성 방식, 커널 입력으로의 변환(Elaboration)을 정의한다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위
@@ -1010,7 +1010,57 @@ def _(ctx):
 | `arith`를 가져오지 않은 Theory에서 `ctx.induction()` | `DeclarationError` (증명 상태 `REJECTED`) |
 | `numeral(-1)`, `numeral(True)`                     | `AxwTypeError`       |
 
-## 15. 확장 시 유의 사항
+## 15. 단편 L2S DSL: 종 매개변수
+
+> **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.
+
+### 15.1. 종 매개변수
+
+```python
+from axiomweave import SortParam, Var
+
+A = SortParam("A")       # Theory에 선언하지 않는다
+x, y = Var("x", A), Var("y", A)
+```
+
+- `SortParam(name)`은 `Sort`의 하위 클래스이며, 이름은 지역 이름(단일 식별자)이어야 한다 (`AxwTypeError`). 같은 이름의 `SortParam`은 같다.
+- 명제에 `SortParam`이 나타나면 그 명제를 명제로 갖는 공리·정리는 종 매개변수를 가진다. 매개변수 목록은 명제에 처음 나타나는 순서이며, 선언의 `sort_params`로 기록된다 ([kernel-spec.md §16.2](kernel-spec.md#162-선언)).
+- `SortParam`은 Theory의 가시성 검사를 받지 않는다. 단형 상수에 매개변수 종의 항을 주면 `AxwTypeError`이다.
+
+### 15.2. 증명
+
+종 매개변수를 가진 정리의 증명은 매개변수를 다른 종처럼 다룬다. `intro`, `auto`, 등식 전술 등 모든 전술을 그대로 쓸 수 있다.
+
+### 15.3. 인스턴스화
+
+```python
+ctx.thm(eq_symm, sorts={A: U})                 # 매개변수 A를 종 U로
+ctx.thm(lem, {Prop.symbol("P", U): ((u,), body)}, sorts={A: U})
+```
+
+| 항목                     | 정의                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `sorts`                  | 참조하는 선언의 모든 종 매개변수를 정한다. 키는 `SortParam`이나 그 이름, 값은 `Sort`(또는 현재 정리의 `SortParam`)이다. |
+| 매개변수를 빠뜨리거나 더함 | `TacticError` (`… takes sort parameters: A; got [...]`)                                          |
+| 값이 현재 정리의 매개변수가 아닌 `SortParam` | `TacticError`                                                                    |
+| 치환                     | 스키마 술어 변수의 키는 인스턴스화한 서명의 종으로 쓴다 (예: `Prop.symbol("P", U)`).              |
+
+- Elaboration: 참조 노드에 `sorts`를 기록한다 ([kernel-spec.md §16.3](kernel-spec.md#163-참조-노드)). 명제는 먼저 종을 바꾸고(`Prop.rename_sorts`) 그다음 스키마 치환을 한다.
+
+### 15.4. 단편 선택
+
+번들의 선언 가운데 `sort_params`를 가진 것이나 `sorts`를 가진 참조 노드가 있으면 번들의 단편은 `L2S`이다. 그렇지 않으면 §13.4의 규칙(L2, L1, L0)을 따른다.
+
+### 15.5. 자동화와의 관계
+
+- `ctx.search()`와 `ctx.prove()`의 보조 정리 선택은 종 매개변수를 가진 정리를 후보로 쓰지 않는다 (종 인스턴스를 정하는 맞추기는 이후 과제이다).
+- Lean 내보내기는 종 매개변수를 `(A : Type)` 인자로, 인스턴스화를 그 인자의 적용으로 옮긴다 ([interop-spec.md §3.5](interop-spec.md#35-선언과-증명)).
+
+### 15.6. 예제
+
+[examples/logic/polymorphism.py](../examples/logic/polymorphism.py)는 등식의 대칭을 한 번 증명하고 종 `U`와 `V`에서 쓴다.
+
+## 16. 확장 시 유의 사항
 
 이 절은 L4 이후 개정을 위한 비규범적 메모이다.
 

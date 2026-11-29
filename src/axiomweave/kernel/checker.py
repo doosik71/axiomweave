@@ -121,15 +121,24 @@ def _check_declaration(
 
         assert d.statement is not None
         typed = fragment in FIRST_ORDER
-        signature = check_statement(env, table, d.statement, f"{d.path}.statement") if typed else {}
+        params = frozenset(d.sort_params)
+        signature = (
+            check_statement(env, table, d.statement, f"{d.path}.statement", params) if typed else {}
+        )
         if d.kind == "axiom":
-            env[d.name] = Accepted("axiom", d.computed_hash, d.statement, signature=signature)
+            env[d.name] = Accepted(
+                "axiom",
+                d.computed_hash,
+                d.statement,
+                signature=signature,
+                sort_params=d.sort_params,
+            )
             return DeclarationResult(d.name, d.kind, ACCEPTED, None, None)
 
         assert d.proof is not None
         table.set_budget(limits.max_nodes)
         try:
-            conclusion, axioms = Checker(env, table, typed).infer((), {}, d.proof)
+            conclusion, axioms = Checker(env, table, typed, params).infer((), {}, d.proof)
         finally:
             table.set_budget(None)
         if conclusion != d.statement:
@@ -145,7 +154,9 @@ def _check_declaration(
                 f"{d.path}.axioms",
                 f"recorded {list(d.recorded_axioms)}, computed {list(computed)}",
             )
-        env[d.name] = Accepted("theorem", d.computed_hash, d.statement, axioms, signature)
+        env[d.name] = Accepted(
+            "theorem", d.computed_hash, d.statement, axioms, signature, sort_params=d.sort_params
+        )
         return DeclarationResult(d.name, d.kind, VERIFIED, None, computed)
     except KernelError as exc:
         return DeclarationResult(d.name, d.kind, REJECTED, exc.diagnostic, None)

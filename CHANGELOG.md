@@ -2,6 +2,13 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## 미배포 (Unreleased)
+
+### 추가
+
+- 단편 L2S: 공리·정리의 종 매개변수. 한 번 증명한 정리를 모든 종에서 `ctx.thm(t, sorts={A: U})`로 인스턴스화한다 ([logic-spec.md §15](docs/logic-spec.md#15-단편-l2s-종-매개변수), [kernel-spec.md §16](docs/kernel-spec.md#16-단편-l2s-종-매개변수), [language-spec.md §15](docs/language-spec.md#15-단편-l2s-dsl-종-매개변수)). 매개변수가 없는 선언과 표준 공리의 해시는 바뀌지 않는다.
+- `SortParam`, 예제 `examples/logic/polymorphism.py`. Lean 내보내기는 종 매개변수를 `Type` 인자로 옮긴다.
+
 ## 0.1.0 - 2026-11-29
 
 첫 릴리스. [specification.md §8](docs/specification.md#8-v01-적합성-기준)의 v0.1 적합성 기준을 충족한다 (점검 결과: §8.1).

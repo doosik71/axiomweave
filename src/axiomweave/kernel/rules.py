@@ -33,6 +33,7 @@ class Accepted:
     signature: dict[str, tuple[str, ...]] = field(default_factory=dict)
     args: tuple[str, ...] = ()  # const argument sorts
     result: str = ""  # const result sort or PROP_RESULT
+    sort_params: tuple[str, ...] = ()  # sort parameters of an L2S axiom or theorem
 
 
 Environment = dict[str, Accepted]
@@ -102,6 +103,7 @@ def check_prop(
     delta: Delta,
     path: str,
     signature: dict[str, tuple[str, ...]] | None = None,
+    params: frozenset[str] = frozenset(),
 ) -> None:
     """Check that prop is well formed in delta. With `signature`, also record the
     argument sorts of each schematic variable and require them to be unique."""
@@ -134,7 +136,8 @@ def check_prop(
             go(node[1], d)
             go(node[2], d)
         elif tag in ("forall", "exists"):
-            _sort_decl(env, node[1], path)
+            if node[1] not in params:
+                _sort_decl(env, node[1], path)
             go(node[2], (*d, node[1]))
         elif tag == "eq":
             left = sort_of(env, table, node[1], d, path)
@@ -148,11 +151,16 @@ def check_prop(
 
 
 def check_statement(
-    env: Environment, table: PropTable, prop: Prop, path: str
+    env: Environment,
+    table: PropTable,
+    prop: Prop,
+    path: str,
+    params: frozenset[str] = frozenset(),
 ) -> dict[str, tuple[str, ...]]:
-    """A declared statement must be closed with unique schematic variable names."""
+    """A declared statement must be closed with unique schematic variable names; it may
+    use the declaration's sort parameters as sorts (kernel-spec §16)."""
     signature: dict[str, tuple[str, ...]] = {}
-    check_prop(env, table, prop, (), path, signature)
+    check_prop(env, table, prop, (), path, signature, params)
     return signature
 
 
@@ -182,15 +190,26 @@ class Checker:
     """Recomputes conclusions. `typed` enables the L1 well-formedness checks of the
     propositions and terms written in derivation nodes (always true for L1 bundles)."""
 
-    def __init__(self, env: Environment, table: PropTable, typed: bool) -> None:
+    def __init__(
+        self,
+        env: Environment,
+        table: PropTable,
+        typed: bool,
+        params: frozenset[str] = frozenset(),
+    ) -> None:
         self.env = env
         self.table = table
         self.typed = typed
+        self.params = params  # sort parameters of the declaration being checked
 
     def _wf(self, prop: Prop, delta: Delta, path: str) -> Prop:
         if self.typed:
-            check_prop(self.env, self.table, prop, delta, path)
+            check_prop(self.env, self.table, prop, delta, path, params=self.params)
         return prop
+
+    def _sort(self, name: str, path: str) -> None:
+        if name not in self.params:
+            _sort_decl(self.env, name, path)
 
     def infer(self, delta: Delta, gamma: Context, node: Node) -> Result:
         table = self.table
@@ -267,7 +286,7 @@ class Checker:
 
         if rule == "all_i":
             _, _, sort, body = node
-            _sort_decl(self.env, sort, f"{path}.sort")
+            self._sort(sort, f"{path}.sort")
             conclusion, axioms = self.infer((*delta, sort), gamma, body)
             return table.make(("forall", sort, conclusion)), axioms
 
@@ -329,7 +348,7 @@ class Checker:
         raise AssertionError(f"unhandled rule {rule!r}")  # decoding admits only known rules
 
     def _instance(self, delta: Delta, node: Node) -> Result:
-        rule, path, name, ref_hash, subst = node
+        rule, path, name, ref_hash, subst, sorts = node
         table = self.table
         kind = "theorem" if rule == "thm" else "axiom"
         decl = self.env.get(name)
@@ -338,12 +357,26 @@ class Checker:
         if ref_hash != decl.hash:
             _fail(E_HASH_MISMATCH, f"{path}.hash", f"reference hash does not match {name!r}")
         assert decl.statement is not None
-        extra = sorted(set(subst) - table.atoms(decl.statement))
+        statement, signature = decl.statement, decl.signature
+        if set(sorts) != set(decl.sort_params):
+            _fail(
+                E_TYPE,
+                f"{path}.sorts",
+                f"{name!r} has sort parameters {list(decl.sort_params)}, got {sorted(sorts)}",
+            )
+        if sorts:  # instantiate the sort parameters first (kernel-spec §16.4)
+            for key, value in sorts.items():
+                self._sort(value, f"{path}.sorts.{key}")
+            statement = table.rename_sorts(statement, sorts)
+            signature = {
+                k: tuple(sorts.get(s, s) for s in params) for k, params in signature.items()
+            }
+        extra = sorted(set(subst) - table.atoms(statement))
         if extra:
             _fail(E_SUBST_DOMAIN, f"{path}.subst", f"atoms {extra} do not occur in {name!r}")
         for key, (params, body) in subst.items():
             sub = f"{path}.subst.{key}"
-            expected = decl.signature.get(key, ())
+            expected = signature.get(key, ())
             if params != expected:
                 _fail(
                     E_TYPE,
@@ -351,6 +384,6 @@ class Checker:
                     f"{key!r} takes argument sorts {list(expected)}, value has {list(params)}",
                 )
             self._wf(body, (*delta, *params), sub)
-        conclusion = table.substitute(decl.statement, subst)
+        conclusion = table.substitute(statement, subst)
         axioms = frozenset({name}) if rule == "ax" else decl.axioms
         return conclusion, axioms

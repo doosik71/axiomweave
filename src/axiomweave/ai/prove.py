@@ -115,8 +115,9 @@ def select_lemmas(ctx: "ProofContext", view: "GoalView") -> tuple[object, ...]:
     for handle, axioms in candidates:
         if "classical.em" in axioms:
             continue
-        statement = ctx._resolve(handle).statement
-        if statement.signature():
+        ref = ctx._resolve(handle)
+        statement = ref.statement
+        if statement.signature() or ref.sort_params:  # schemas need explicit instances
             continue
         if not _constants([statement]) <= goal_constants:
             continue

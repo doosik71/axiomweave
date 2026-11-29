@@ -245,6 +245,9 @@ TARGETS = {
     "equality": lambda: certificate(
         runpy.run_path(str(ROOT / "examples/logic/equality.py"))["thy"]
     ),
+    "polymorphism": lambda: certificate(
+        runpy.run_path(str(ROOT / "examples/logic/polymorphism.py"))["thy"]
+    ),
     "propositional": lambda: certificate(propositional),
     "arith": lambda: certificate(arith),
     "classical": lambda: certificate(classical),
