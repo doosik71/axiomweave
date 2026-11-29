@@ -5,6 +5,13 @@ from collections.abc import Callable
 from axiomweave.bench.core import Problem
 from axiomweave.core.expressions import Eq, Exists, ForAll, Ne, Prop, Var
 from axiomweave.language.proof import ProofContext
+from axiomweave.lib.arithmetic.order import (
+    _prove_le_of_succ_le_succ,
+    _prove_le_trans,
+    _prove_le_zero,
+    _prove_not_succ_le_zero,
+    le,
+)
 from axiomweave.lib.arithmetic.peano import (
     Nat,
     add,
@@ -32,7 +39,7 @@ def _by_ring(ctx: ProofContext) -> None:
 
 
 def _provable(
-    name: str, statement: Prop, proof: Callable[[ProofContext], None] = _by_ring
+    name: str, statement: Prop, proof: Callable[[ProofContext], object] = _by_ring
 ) -> Problem:
     return Problem(f"arith.{name}", "arithmetic", lambda: statement, "provable", (arith,), proof)
 
@@ -165,6 +172,15 @@ PROBLEMS: tuple[Problem, ...] = (
         _succ_inj_add,
     ),
     _provable("one_ne_two", Ne(one, two), _one_ne_two),
+    # order (abbreviations of language-spec §14.6; the problems import only arith)
+    _provable("le_zero", ForAll(n, le(zero, n)), _prove_le_zero),
+    _provable(
+        "le_succ_cancel",
+        ForAll([m, n], le(succ(m), succ(n)) >> le(m, n)),
+        _prove_le_of_succ_le_succ,
+    ),
+    _provable("not_succ_le_zero", ForAll(n, ~le(succ(n), zero)), _prove_not_succ_le_zero),
+    _provable("le_trans", ForAll([a, b, c], le(a, b) >> (le(b, c) >> le(a, c))), _prove_le_trans),
     _unprovable("add_one_self", ForAll(n, Eq(add(n, one), n)), "false: n + 1 ≠ n"),
     _unprovable("succ_zero", Exists(n, Eq(succ(n), zero)), "false: 0 is not a successor"),
 )

@@ -9,6 +9,8 @@
 - 단편 L2S: 공리·정리의 종 매개변수. 한 번 증명한 정리를 모든 종에서 `ctx.thm(t, sorts={A: U})`로 인스턴스화한다 ([logic-spec.md §15](docs/logic-spec.md#15-단편-l2s-종-매개변수), [kernel-spec.md §16](docs/kernel-spec.md#16-단편-l2s-종-매개변수), [language-spec.md §15](docs/language-spec.md#15-단편-l2s-dsl-종-매개변수)). 매개변수가 없는 선언과 표준 공리의 해시는 바뀌지 않는다.
 - `SortParam`, 예제 `examples/logic/polymorphism.py`. Lean 내보내기는 종 매개변수를 `Type` 인자로 옮긴다.
 - 표준 Theory `predicate`: 종 매개변수를 쓰는 등식과 양화사의 법칙 13개 (공리 없음, [language-spec.md §10.3](docs/language-spec.md#103-predicate)).
+- 자연수 순서: 축약 표기 `le`, `lt`(∃k. m + k = n)와 Theory `arith.order`의 정리 15개 (공리 추가 없음, [language-spec.md §14.6](docs/language-spec.md#146-순서)). 벤치마크에 순서 문제 4개 추가 (64문제).
+- `ctx.prove()`의 시험마다 `auto` 단계 한도를 20 000으로 두어 실패를 빠르게 한다.
 - 종 인자 추론: `ctx.thm(t)`가 정할 수 없으면 `SchemaFact`를 돌려주고 `exact`, `apply`, `spec`, `mp`가 목표나 인자로부터 종을 정한다. `ctx.search()`는 종 매개변수를 맞추고, `ctx.prove()`는 다형 보조 정리를 목표의 종으로 인스턴스화한다 ([language-spec.md §15.6](docs/language-spec.md#156-종-인자-추론)).
 
 ## 0.1.0 - 2026-11-29

@@ -1040,6 +1040,34 @@ def _(ctx):
 | `arith`를 가져오지 않은 Theory에서 `ctx.induction()` | `DeclarationError` (증명 상태 `REJECTED`) |
 | `numeral(-1)`, `numeral(True)`                     | `AxwTypeError`       |
 
+### 14.6. 순서
+
+자연수의 순서는 커널 밖의 **축약 표기**로 제공한다. 정의 선언(δ)이 없으므로([specification.md §9](specification.md#9-미결-사항)), 새 상수나 공리를 더하지 않고 파생 연결사([§4.4](#44-축약-표기))처럼 원시 명제를 만드는 함수로 둔다.
+
+```python
+from axiomweave.lib.arithmetic.order import order, le, lt, le_trans, le_antisymm
+```
+
+| 표기        | 원시 명제                     | 비고                                                        |
+| ----------- | ----------------------------- | ----------------------------------------------------------- |
+| `le(m, n)`  | $\exists k{:}\mathit{Nat}.\, m + k = n$ | 바인더 이름은 `m`, `n`의 자유 변수와 겹치지 않게 고른다 (`k`, `k1`, …) |
+| `lt(m, n)`  | `le(S(m), n)`                 |                                                             |
+
+- 인자의 종이 `arith.Nat`이 아니면 `AxwTypeError`이다. 표시(`str`)와 인증서에는 원시 명제가 나타난다.
+- 순서 정리는 Theory `arith.order`(`arith`를 가져옴)에 있다. 공리를 선언하지 않으며, 정리의 의존 공리는 표준 `arith.*` 공리뿐이다.
+
+| 분류      | 핸들                                   | 명제                                                        |
+| --------- | -------------------------------------- | ----------------------------------------------------------- |
+| 보조 산술 | `add_left_cancel`                      | $a + m = a + n \to m = n$                                  |
+|           | `add_eq_self`, `add_eq_zero_right`     | $m + n = m \to n = 0$, $m + n = 0 \to n = 0$              |
+| 순서      | `le_refl`, `le_zero`, `le_succ`, `le_add` | $n \le n$, $0 \le n$, $n \le S(n)$, $m \le m + n$     |
+|           | `le_trans`, `le_antisymm`              | 추이, 반대칭                                                |
+|           | `succ_le_succ`, `le_of_succ_le_succ`, `le_succ_of_le` | $m \le n \leftrightarrow S(m) \le S(n)$, $m \le n \to m \le S(n)$ |
+|           | `not_succ_le_zero`                     | $\lnot\, S(n) \le 0$                                       |
+| 엄격 순서 | `lt_irrefl`, `lt_succ`                 | $\lnot\, n < n$, $n < S(n)$                                 |
+
+- 모든 정리는 직접 쓴 증명으로 검증된다. `le_refl`, `le_succ`처럼 증인(0, 1)이 목표에 나타나지 않는 정리는 자동화로 찾기 어렵다 ([ai-spec.md §6.3](ai-spec.md#63-규칙)의 항 세계).
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.

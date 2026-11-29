@@ -13,7 +13,7 @@
 
 > **개발 상태:** Alpha · v0.1.0 (2026-11-29). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
 >
-> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`), CLI(`check`, `verify`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
+> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`와 순서 `arith.order`), CLI(`check`, `verify`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
 > - **목표 명세(미구현):** 4.2–4.3의 실수 이론 예시, 8장의 예정 명령(`axw prove`, `axw axioms`), 고차 논리 등 로드맵의 Long-term 항목.
 
 ## Quick Start

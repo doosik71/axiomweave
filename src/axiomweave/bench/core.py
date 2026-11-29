@@ -16,7 +16,7 @@ from axiomweave.language.proof import ProofContext
 from axiomweave.language.theory import Status, Theory
 
 CATEGORIES = ("propositional", "first_order", "arithmetic")
-Proof = Callable[[ProofContext], None]
+Proof = Callable[[ProofContext], object]  # the return value is ignored
 
 
 @dataclass(frozen=True)

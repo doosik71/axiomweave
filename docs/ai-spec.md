@@ -277,13 +277,13 @@ Problem(
 | `imports`    | `arith`, `propositional`, `classical` 등. 가져온 Theory에 문제와 같은 명제(α-동치)의 정리가 있으면 안 된다 (검색만으로 풀리는 문제를 피한다). 테스트가 확인한다. |
 | `expected`   | `"unprovable"`은 가져온 Theory와 직관주의 논리로 증명할 수 없음이 알려진 문제이다 (예: $P \lor \lnot P$, 술꾼 역설). 이런 문제가 `VERIFIED`가 되면 결함 신호이다. |
 
-**v0.1 문제 집합 (60문제, provable 51 · unprovable 9).**
+**v0.1 문제 집합 (64문제, provable 55 · unprovable 9).**
 
 | 범주          | 수   | 예                                                                                                 |
 | ------------- | ---- | -------------------------------------------------------------------------------------------------- |
 | `propositional` | 25 (20 · 5) | 커링, 분배, 이중 부정 법칙, 드모르간의 직관주의 방향, 비둘기집 PHP(3,2)·(4,3); 증명 불가: 배중률, 이중 부정 제거, 퍼스, Gödel–Dummett $(P\to Q)\lor(Q\to P)$ |
 | `first_order` | 15 (13 · 2) | 양화사 교환 $\forall\forall$, $\exists\forall \to \forall\exists$, $\forall$과 $\land$의 분배, 등식의 대칭·추이·합동; 증명 불가: 술꾼 역설, $\lnot\forall \to \exists\lnot$ |
-| `arithmetic`  | 20 (18 · 2) | $2 + 2 = 4$, $(n+1)^2$·$(n+1)^3$ 전개, $n \ne S(n)$, $1 \ne 2$, 덧셈 소거, $m + n = 0 \to m = 0$, 라이브러리에 없는 가환 반환 항등식; 증명 불가(거짓): $\forall n.\, n + 1 = n$, $\exists n.\, S(n) = 0$ |
+| `arithmetic`  | 24 (22 · 2) | $2 + 2 = 4$, $(n+1)^2$·$(n+1)^3$ 전개, $n \ne S(n)$, $1 \ne 2$, 덧셈 소거, $m + n = 0 \to m = 0$, 라이브러리에 없는 가환 반환 항등식, 순서 축약 표기의 문제 4개(`le_zero`, `le_succ_cancel`, `not_succ_le_zero`, `le_trans`; [language-spec.md §14.6](language-spec.md#146-순서)); 증명 불가(거짓): $\forall n.\, n + 1 = n$, $\exists n.\, S(n) = 0$ |
 
 ### 5.3. 풀이기
 
@@ -486,7 +486,7 @@ ctx.prove(induction_depth=1, max_plans=50)
 4. $d > 0$이면, 앞쪽 $\forall$ 가운데 종이 `arith.Nat`인 변수마다 바깥에서부터: 그 앞의 변수를 `intro`하고 `induction()`한 뒤, 두 경우를 각각 깊이 $d - 1$로 이 목록에 따라 푼다. 두 경우가 모두 풀리면 성공이다.
 
 - 한 계획의 시험은 그 계획의 모든 하위 목표 시험을 포함한다. 시험한 계획 수가 `max_plans`를 넘으면 실패로 끝낸다.
-- 각 `auto` 시험은 §6의 기본 한도(`depth` 3, `limit` 100 000)를 쓴다.
+- 각 `auto` 시험은 `depth` 3과 시험용 단계 한도 20 000(`PLAN_AUTO_LIMIT`)을 쓴다. 기본 한도 100 000을 쓰면 풀리지 않는 목표에서 계획마다 한도까지 탐색하여, 실패에 100초 넘게 걸렸다 (`le_trans`). 시험용 한도에서도 벤치마크의 결과는 같았고 실패는 16초로 줄었다. 따라서 `auto()` 단독으로는 풀리지만 2만 단계를 넘는 명제 목표(예: PHP(5, 4))는 `prove`가 찾지 못할 수 있다.
 
 ### 7.5. `auto`의 보완
 
@@ -510,6 +510,8 @@ ctx.prove(induction_depth=1, max_plans=50)
 | `propositional` (20) | 20 | 0 | 0  | 20 | 20 |
 | `first_order` (13)   | 13 | 0 | 0  | 13 | 13 |
 | `arithmetic` (18)    | 0  | 2 | 13 | 18 | 18 |
+
+순서 문제 4개를 더한 뒤 (2026-11-29, 64문제, 총 56초): `arithmetic` 22문제 가운데 `prove`·`portfolio`가 21문제를 푼다. 풀지 못한 `le_trans`는 두 증인의 합 $k_1 + k_2$를 증인으로 만들어야 하는데, 일차 탐색은 시퀀트에 있는 항만 증인으로 쓰기 때문이다 (§6.3, §6.7).
 
 ### 7.7. 범위 밖
 

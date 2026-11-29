@@ -21,6 +21,7 @@ NAT = "arith.Nat"
 MAX_LEMMAS = 8
 DEFAULT_INDUCTION_DEPTH = 1
 DEFAULT_MAX_PLANS = 50
+PLAN_AUTO_LIMIT = 20_000  # auto steps per trial (ai-spec §7.4)
 
 
 @dataclass(frozen=True)
@@ -73,14 +74,17 @@ def _intro_prefix(ctx: "ProofContext") -> None:
 def execute(ctx: "ProofContext", plan: Plan) -> None:
     """Run a plan on the current goal; it must close the goal."""
     if plan.kind == "auto":
-        ctx.auto()
+        ctx.auto(limit=PLAN_AUTO_LIMIT)
     elif plan.kind == "ring":
         while ctx.goals[0].target.tag == "forall":
             ctx.intro()
         ctx.ring()
     elif plan.kind == "lemmas":
         _intro_prefix(ctx)
-        ctx.auto(using=[_lemma_fact(ctx, item) for item in plan.lemmas])  # type: ignore[misc]
+        ctx.auto(
+            using=[_lemma_fact(ctx, item) for item in plan.lemmas],  # type: ignore[misc]
+            limit=PLAN_AUTO_LIMIT,
+        )
     elif plan.kind == "induction":
         for _ in range(plan.intros):
             ctx.intro()
