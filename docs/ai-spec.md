@@ -398,8 +398,7 @@ axw bench --check-references               # 문제 집합 자체를 참조 증�
 - 남은 `prime_two`(46초에 실패)는 `le_of_dvd`의 전제 $2 \ne 0$이 가정이 아니라 정리의 인스턴스이고, 그 뒤에 $m \le 2$의 다단계 경우 분석이 필요하다.
 **계산 전술을 더한 뒤** (2026-11-30, §7.4의 0과 경우 분할). [language-spec.md §14.9](language-spec.md#149-계산-전술)의 `decide`, `interval_cases`를 계획에 넣었다.
 
-- `prove`가 `prime_two`를 0.2초에 푼다: 분할 뒤 $2 \le 2$는 `decide`, $orall m.\, m \mid 2 	o m = 1 \lor m = 2$는 전방 연쇄가 `le_of_dvd`의 전제 $2 
-e 0$을 `decide`로 풀어 $m \le 2$를 얻고 `interval_cases`의 세 경우를 `decide`로 닫는다.
+- `prove`가 `prime_two`를 0.2초에 푼다: 분할 뒤 $2 \le 2$는 `decide`, $\forall m.\, m \mid 2 \to m = 1 \lor m = 2$는 전방 연쇄가 `le_of_dvd`의 전제 $2 \ne 0$을 `decide`로 풀어 $m \le 2$를 얻고 `interval_cases`의 세 경우를 `decide`로 닫는다.
 - 전체 벤치마크: `portfolio`가 provable 75문제를 **모두** 풀고 경보는 없다 (`prove` 74/75: 명제 PHP(5, 4)만 `auto`의 몫이다). 전체 실행은 743초에서 497초로 줄었다. 닫힌 목표를 `decide`가 먼저 닫아 `not_prime_one`은 8초에서 0.04초, `two_dvd_six`는 0.2초가 되었다. 거짓 문제의 실패 시간(`gcd_one_two_four` 60초 등)은 그대로이며, Z3 반례로 일찍 버리는 것은 M10의 과제이다.
 
 - 일차 문제는 양화사의 도입·제거가 필요하므로 §6 이전의 기준 풀이기로는 풀리지 않았다. 산술의 남은 5문제는 귀납이나 단사성이 필요하다. 일차 문제는 §6의 첫 평가 대상이고, 산술의 남은 문제는 증명 탐색 루프(§7)의 평가 대상이다.
