@@ -2,34 +2,41 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
-## 미배포 (Unreleased)
+## 0.3.0 - 2026-11-30
+
+### 커널
+
+- 변경 없음. 0.2.0의 인증서와 선언 해시는 그대로 검증된다.
 
 ### 명령행
 
 - `axw axioms FILE.py`: 검사한 뒤 정리마다 커널이 확인한 공리 의존과 Theory 전체의 합집합(`uses:`)을 출력한다 ([language-spec.md §8](docs/language-spec.md#8-인증서와-명령행)).
 - `axw prove FILE.py`: 증명이 없는 정리마다 `ctx.prove()`를 증명으로 삼아 검사하고, 시도한 정리마다 `found`/`open`을 출력한다. 사용자 파일은 고치지 않는다.
 
-### 개발
-
-- GitHub Actions CI: Ubuntu와 Windows에서 `ruff`, `mypy`, `pytest`, 벤치마크 참조 증명 검증과 명제·일차 범주의 `auto` 실행.
-
 ### 라이브러리
 
-- `arith.divisibility`: 나누어떨어짐 축약 표기 `dvd(m, n)` (∃k. m · k = n)와 정리 24개 — 곱셈 소거·`mul_eq_zero`, 곱셈과 순서, 나누어떨어짐의 법칙(추이·반대칭·합·`le_of_dvd`), 나눗셈 정리 `exists_div_mod`와 유일성 `div_mod_unique`. 새 상수·공리 없이 표준 `arith` 공리만 사용 ([language-spec.md §14.7](docs/language-spec.md#147-곱셈-나누어떨어짐-나눗셈)).
-- 예제 `examples/arithmetic/divisibility.py`.
-- `arith.prime`: 축약 표기 `is_gcd(g, a, b)`, `prime(p)`와 정리 18개 — 강한 귀납 스키마, 나누어떨어짐의 결정 가능성, 최대공약수의 유일성·존재(유클리드 호제법)·배율, 소인수의 존재, 유클리드 보조정리 `prime_dvd_mul`, 소수의 무한성 `exists_prime_gt`(팩토리얼 대신 공배수 사용). 배중률과 새 공리 없이 표준 `arith` 공리만 사용 ([language-spec.md §14.8](docs/language-spec.md#148-강한-귀납-최대공약수-소수)).
-- 예제 `examples/arithmetic/prime.py`.
+- `arith.divisibility`: 나누어떨어짐 축약 표기 `dvd(m, n)` (∃k. m · k = n)와 정리 24개 — 곱셈 소거·`mul_eq_zero`, 곱셈과 순서, 나누어떨어짐의 법칙(추이·반대칭·합·`le_of_dvd`), 나눗셈 정리 `exists_div_mod`와 유일성 `div_mod_unique` ([language-spec.md §14.7](docs/language-spec.md#147-곱셈-나누어떨어짐-나눗셈)).
+- `arith.prime`: 축약 표기 `is_gcd(g, a, b)`, `prime(p)`와 정리 18개 — 강한 귀납 스키마, 나누어떨어짐의 결정 가능성, 최대공약수의 유일성·존재(유클리드 호제법)·배율, 소인수의 존재, 유클리드 보조정리 `prime_dvd_mul`, 소수의 무한성 `exists_prime_gt`(팩토리얼 대신 공배수 사용) ([language-spec.md §14.8](docs/language-spec.md#148-강한-귀납-최대공약수-소수)).
+- 두 Theory 모두 새 상수·공리나 배중률 없이 표준 `arith` 공리만 쓴다.
+- 예제 `examples/arithmetic/divisibility.py`, `examples/arithmetic/prime.py`.
 
 ### 자동화
 
-- `ctx.prove()`: 증인 + `ring` 계획(SymPy로 증인을 고르고 정의 등식을 바꾼 뒤 `ring`), 귀납 뒤의 깊은 탐색(`auto` depth 6), 보조 정리 선택에서 치환형 등식(`add_comm` 등) 제외 ([ai-spec.md §7.3–7.4](docs/ai-spec.md#74-계획-열거)).
-- 벤치마크: 미해결이던 `iterate_4`, `add_left_cancel`, `le_add_both`를 풀어 `portfolio`가 provable 62문제를 모두 푼다.
-- `ctx.prove()`: 목표에 ∃가 없으면 ∃를 담은 보조 정리(`le_refl` 등)를 고르지 않고, 증인 + `ring` 계획의 후보에 0과 1을 더한다 ([ai-spec.md §7.3–7.4](docs/ai-spec.md#73-보조-정리-선택)).
-- 벤치마크: 나누어떨어짐 문제 7개(provable 5 · 거짓 2)를 더하여 80문제가 되었다. `prove`가 새 provable 문제 4/5를 풀고, `mul_eq_zero`는 보조 정리 선택 때문에 미해결이다.
-- `ctx.prove()`: 두 번째 보조 정리 선택 — 목표의 항에 맞는 펼침 등식(`mul_succ` 등)이 더하는 기호까지 허용하고, 목표나 펼친 항과 맞는 패턴 수로 순위를 매긴다. 마지막 계획으로만 시험한다 ([ai-spec.md §7.3](docs/ai-spec.md#73-보조-정리-선택)). `mul_eq_zero`를 풀어 `portfolio`가 provable 67문제를 모두 푼다.
-- 벤치마크: 소수·최대공약수 문제 10개(provable 8 · 거짓 2)를 더하여 90문제가 되었다. `portfolio`가 provable 70/75를 풀고, 미해결 5문제는 연언 분할과 경우 분석이 필요한 새 문제이다 ([ai-spec.md §5](docs/ai-spec.md#5-벤치마크)).
-- `ctx.prove()`: 연언 목표를 나눠 성분마다 푸는 분할 계획, 증인 + `ring` 계획을 맨 앞으로, 두 번째 선택에 전제·결론 맞추기 점수(전제의 크기로 가중)와 최고 점수 정리만의 좁힌 선택 ([ai-spec.md §7.3–7.4](docs/ai-spec.md#74-계획-열거)). `gcd_two_four`와 `prime_dvd_square`를 새로 푼다.
-- `ctx.prove()`: 전방 연쇄 — 정리와 전제가 있는 가정을 규칙으로 가정에 적용한 결론을 3회까지 더하고, ⊥이나 목표에 닿으면 `auto()`로 닫는다. 싸므로 귀납 앞에서 시험한다 ([ai-spec.md §7.4](docs/ai-spec.md#74-계획-열거)). `not_prime_one`, `is_gcd_unique`를 새로 풀어 `portfolio`가 provable 74/75를 풀고, 전체 벤치마크는 1200초에서 743초로 줄었다.
+`ctx.prove()`의 계획과 보조 정리 선택을 넓혔다 ([ai-spec.md §7.3–7.4](docs/ai-spec.md#74-계획-열거)).
+
+- 계획: 맨 앞의 증인 + `ring`(SymPy로 증인을 고르고, 후보에 0과 1 포함), 연언 목표의 분할, 귀납 뒤의 깊은 탐색(`auto` depth 6), 정리와 전제가 있는 가정을 규칙으로 3회까지 적용하는 전방 연쇄.
+- 첫 선택: 치환형 등식(`add_comm` 등)을 제외하고, 목표에 ∃가 없으면 ∃를 담은 정리를 제외한다.
+- 두 번째 선택: 목표의 항에 맞는 펼침 등식(`mul_succ` 등)과, 패턴·전제·결론 맞추기 점수로 순위를 매긴 정리. 최고 점수 정리가 하나이면 그것만의 좁힌 선택도 시험한다.
+
+### 벤치마크
+
+- 90문제 (provable 75 · unprovable 15). 나누어떨어짐 문제 7개와 소수·최대공약수 문제 10개를 더하였다.
+- `portfolio`가 provable 74/75를 풀고 경보는 없다 (0.2.0의 미해결 `iterate_4`, `add_left_cancel`, `le_add_both` 포함). 미해결은 다단계 경우 분석이 필요한 `prime_two`이다 ([ai-spec.md §5](docs/ai-spec.md#5-벤치마크)).
+
+### 개발
+
+- GitHub Actions CI: Ubuntu와 Windows에서 `ruff`, `mypy`, `pytest`, 벤치마크 참조 증명 검증과 명제·일차 범주의 `auto` 실행.
+- 시작 안내서 [docs/tutorial.md](docs/tutorial.md).
 
 ## 0.2.0 - 2026-11-29
 
