@@ -2,6 +2,12 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## 미배포 (Unreleased)
+
+### 문서
+
+- 로드맵의 M12(수 체계와 해석학)를 선행 과제 M12a와 단계 M12b–M12f로 구체화하고, 함수 도입 원리·`typedef`의 `abs`·곱 타입·Lean 검증 한계에 관한 검토 의견을 더하였다.
+
 ## 0.7.0 - 2026-11-30
 
 ### 고차 논리 (M11)
