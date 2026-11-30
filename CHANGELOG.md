@@ -2,6 +2,12 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## 미배포 (Unreleased)
+
+### 문서
+
+- 로드맵을 README §11에서 [docs/roadmap.md](docs/roadmap.md)로 분리하였다. 고차 논리(L4)를 장기 과제에서 다음 단계 M11로 앞당기고, AI 증명 탐색 모델(이전 M11)을 장기 과제로 미루었다.
+
 ## 0.6.0 - 2026-11-30
 
 ### 자동화 (M10)
