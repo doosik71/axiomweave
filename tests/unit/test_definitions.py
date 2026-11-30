@@ -347,3 +347,31 @@ def test_congruence_library_is_verified_from_arith_alone() -> None:
     assert report.ok, str(report)
     for result in report.results:
         assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)
+
+
+def test_define_sum_builds_the_recursion() -> None:
+    thy = Theory("demo.sums", imports=[arith])
+    tri = thy.define_sum("tri", [], lambda i: i)
+    scaled = thy.define_sum("scaled", [Nat], lambda m, i: mul(m, i))
+    i, m = Var("i", Nat), Var("m", Nat)
+    assert tri.statement == Eq(tri(zero), zero) & ForAll(i, Eq(tri(succ(i)), add(tri(i), i)))
+    assert scaled.statement == ForAll(m, Eq(scaled(m, zero), zero)) & ForAll(
+        [m, i], Eq(scaled(m, succ(i)), add(scaled(m, i), mul(m, i)))
+    )
+    renamed = thy.define_sum("same", [], lambda rec: rec)  # a summand variable named rec
+    r = Var("rec", Nat)
+    assert renamed.statement == Eq(renamed(zero), zero) & ForAll(
+        r, Eq(renamed(succ(r)), add(renamed(r), r))
+    )
+    with pytest.raises(DeclarationError, match="must take 1 parameters"):
+        thy.define_sum("bad", [], lambda a, b: a)
+    assert thy.check().ok
+
+
+def test_sum_library_is_verified_from_arith_alone() -> None:
+    from axiomweave.lib.arithmetic.sums import sum_theory
+
+    report = sum_theory.check()
+    assert report.ok, str(report)
+    for result in report.results:
+        assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)

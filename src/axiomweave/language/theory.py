@@ -334,6 +334,36 @@ class Theory:
         handle.recursive = True
         return self._add_definition(handle, statement)
 
+    def define_sum(self, name: str, args: Sequence[Sort], body: Callable[..., Term]) -> Definition:
+        """Define s(x̄, n) = Σ_{i<n} body(x̄, i) as the primitive recursion s(x̄, 0) = 0,
+        s(x̄, S(n)) = s(x̄, n) + body(x̄, n) (language-spec §17.1)."""
+        nat, zero_const, _ = self._arithmetic(name)
+        add_const = next(
+            (d for d in self.environment() if isinstance(d, Const) and d.name == "arith.add"),
+            None,
+        )
+        if add_const is None:  # pragma: no cover - _arithmetic found the arith theory
+            raise DeclarationError(f"define_sum {name}: needs arith.add")
+        k = len(tuple(args))
+        names = self._parameter_names(body, k + 1, f"{self.name}.{name}", "body")
+        rec_name = next(f"rec{i or ''}" for i in range(k + 2) if f"rec{i or ''}" not in names)
+        positional = inspect.Parameter.POSITIONAL_OR_KEYWORD
+
+        def zero(*xs: Term) -> Term:
+            return _apply(zero_const)
+
+        def succ(*params: Term) -> Term:
+            *xs, n, rec = params
+            return _apply(add_const, rec, body(*xs, n))
+
+        zero.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
+            [inspect.Parameter(p, positional) for p in names[:k]]
+        )
+        succ.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
+            [inspect.Parameter(p, positional) for p in (*names, rec_name)]
+        )
+        return self.define_rec(name, args, nat, zero, succ)
+
     def _new_definition(self, name: str, args: Sequence[Sort], result: object) -> Definition:
         if not is_local_name(name):
             raise DeclarationError(f"invalid definition name {name!r}")

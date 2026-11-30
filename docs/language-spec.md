@@ -1297,6 +1297,30 @@ Theory `arith.congruence`(`arith.mod`, `arith.function`을 가져옴)는 합동�
 
 - `div_add_mod_any` 덕분에 모든 법칙이 $n$에 대한 경우 분석 없이 성립한다. 자연수에 뺄셈이 없으므로 덧셈의 소거($a + c \equiv b + c \to a \equiv b$)는 포함하지 않았다.
 
+### 14.14. 유한합
+
+Theory `arith.sum`(`arith.function`을 가져옴)은 §17.1의 `define_sum`으로 유한합을 정의하고, 닫힌 꼴을 뺄셈과 나눗셈 없이 증명한다. 리스트는 귀납적 자료형(L5)이 필요하므로 포함하지 않는다.
+
+| 정의 | 합 |
+| ---- | -- |
+| `tri(n)` | $\sum_{i<n} i$ |
+| `odd_sum(n)` | $\sum_{i<n} (2i + 1)$ |
+| `square_sum(n)` | $\sum_{i<n} i^2$ |
+| `cube_sum(n)` | $\sum_{i<n} i^3$ |
+| `geom_sum(m, n)` | $\sum_{i<n} m^i$ |
+
+| 핸들 | 명제 |
+| ---- | ---- |
+| `tri_zero`, `tri_succ`, …, `geom_sum_succ` | 각 합의 정의 등식 (10개) |
+| `gauss` | $2 \sum_{i<n} i + n = n^2$ |
+| `odd_sum_eq` | $\sum_{i<n} (2i + 1) = n^2$ |
+| `square_sum_eq` | $6 \sum_{i<n} i^2 + 3n^2 = 2n^3 + n$ |
+| `cube_sum_eq` | $\sum_{i<n} i^3 = \left(\sum_{i<n} i\right)^2$ (니코마코스) |
+| `geom_sum_eq` | $m \sum_{i<n} m^i + 1 = \sum_{i<n} m^i + m^n$ |
+| `pow_two_sum` | $\sum_{i<n} 2^i + 1 = 2^n$ |
+
+- 증명은 모두 $n$에 대한 귀납이며, 단계에서 귀납 가설을 `congr`로 넣고 나머지 다항식 등식을 `ring`의 정규화기로 닫는다. `cube_sum_eq`의 단계는 `gauss`를 함께 쓴다.
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.
@@ -1395,6 +1419,7 @@ power = thy.define_rec("pow", [Nat], Nat, zero=lambda m: numeral(1),
 | ------ | ---- |
 | `thy.define(name, args, result, body)` | 명시 정의. `body(x_1, …, x_k)`가 정의하는 항이다. |
 | `thy.define_rec(name, args, result, zero, succ)` | 원시 재귀 정의. 서명은 `args` 뒤에 `Nat`을 더한 것이다. `zero(x_1, …, x_k)`는 $f(\bar{x}, 0)$의 값, `succ(x_1, …, x_k, n, rec)`는 $f(\bar{x}, S(n))$의 값이며, `rec`는 재귀 호출 $f(\bar{x}, n)$의 항이다. |
+| `thy.define_sum(name, args, body)` | 유한합 $s(\bar{x}, n) = \sum_{i<n} \mathrm{body}(\bar{x}, i)$. `define_rec`으로 $s(\bar{x}, 0) = 0$, $s(\bar{x}, S(n)) = s(\bar{x}, n) + \mathrm{body}(\bar{x}, n)$을 만든다. 결과 종은 `Nat`이다. 일차 정의는 합할 함수를 인자로 받을 수 없으므로, 합마다 따로 정의한다. |
 
 - 변수의 이름은 본문 함수의 매개변수 이름이다. 매개변수의 수가 서명과 다르면 `DeclarationError`이다.
 - 반환값은 `Definition` 핸들이다. 핸들은 상수처럼 호출하여 항을 만들고(`fact(n)`, `power(m, n)`), `ctx.thm(handle)`은 정의 명제 $D_f$의 `Fact`를 돌려준다. 인자가 없는 명시 정의는 상수와 같이 항 자체를 돌려주지 않고 핸들을 돌려주며, 항은 `handle()`로 만든다.
