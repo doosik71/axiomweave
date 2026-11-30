@@ -20,7 +20,7 @@
 
 ### 연계
 
-- Lean 내보내기: 정의를 `noncomputable def`(원시 재귀는 `Nat.rec`)와 `rfl`로 증명한 정의 명제 `f._def`로 옮긴다. Lean이 없는 환경이라 생성한 텍스트의 구조만 시험하였다 ([interop-spec.md §3.5](docs/interop-spec.md#35-선언과-증명)).
+- Lean 내보내기: 정의를 `noncomputable def`(원시 재귀는 `Nat.rec`)와 `rfl`로 증명한 정의 명제 `f._def`로 옮긴다. `examples/arithmetic/functions.py`의 인증서를 Lean 4.36.0으로 교차 검증하였다 ([interop-spec.md §3.5](docs/interop-spec.md#35-선언과-증명)).
 
 ### 전술
 
