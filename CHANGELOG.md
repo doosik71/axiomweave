@@ -13,6 +13,11 @@
 
 - `thy.define(name, args, result, body)`, `thy.define_rec(name, args, result, zero, succ)`와 `Definition` 핸들. `ctx.thm(handle)`이 정의 명제를 준다 ([language-spec.md §17](docs/language-spec.md#17-단편-l2d-dsl-정의)).
 
+### 라이브러리
+
+- `arith.function`: 원시 재귀 정의 `fact`, `pow`와 정리 9개 — 정의 등식, `fact_ne_zero`, `dvd_fact`($1 \le m \le n \to m \mid n!$), 팩토리얼로 증명한 소수의 무한성 `exists_prime_gt_fact`, `pow_one`, `pow_add`. 표준 `arith` 공리만 사용 ([language-spec.md §14.10](docs/language-spec.md#1410-재귀로-정의한-함수)).
+- 예제 `examples/arithmetic/functions.py` ($3! = 6$, $2^3 = 8$).
+
 ### 연계
 
 - Lean 내보내기: 정의를 `noncomputable def`(원시 재귀는 `Nat.rec`)와 `rfl`로 증명한 정의 명제 `f._def`로 옮긴다. Lean이 없는 환경이라 생성한 텍스트의 구조만 시험하였다 ([interop-spec.md §3.5](docs/interop-spec.md#35-선언과-증명)).

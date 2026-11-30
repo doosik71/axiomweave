@@ -405,3 +405,10 @@ def test_prove_without_open_theorems_matches_check() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERIFIED  examples.implication.imp_trans" in result.stdout
     assert "found" not in result.stdout and "open " not in result.stdout
+
+
+def test_check_functions_example() -> None:
+    result = axw("check", str(ROOT / "examples" / "arithmetic" / "functions.py"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  examples.functions.fact_three" in result.stdout
+    assert "VERIFIED  examples.functions.two_cubed" in result.stdout

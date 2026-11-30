@@ -1195,6 +1195,29 @@ def _(ctx):
             ctx.decide()   # m = 0: h의 사본 0 ∣ 2가 거짓, m = 1, 2: 목표가 참
 ```
 
+### 14.10. 재귀로 정의한 함수
+
+Theory `arith.function`(`arith.prime`을 가져옴)은 §17의 원시 재귀 정의로 팩토리얼과 거듭제곱을 도입한다. 새 상수나 공리를 선언하지 않으며, 정리의 의존 공리는 표준 `arith.*` 공리뿐이다 (정의의 참조가 7개 모두에 의존한다, logic-spec §17.2).
+
+```python
+from axiomweave.lib.arithmetic.functions import function, fact, power, dvd_fact, exists_prime_gt_fact
+```
+
+| 정의 | 정의 등식 |
+| ---- | --------- |
+| `fact(n)` | $0! = 1$, $(n + 1)! = (n + 1) \cdot n!$ |
+| `power(m, n)` (커널 이름 `arith.function.pow`) | $m^0 = 1$, $m^{n+1} = m^n \cdot m$ |
+
+| 분류 | 핸들 | 명제 |
+| ---- | ---- | ---- |
+| 정의 등식 | `fact_zero`, `fact_succ`, `pow_zero`, `pow_succ` | 위 표의 등식을 정리로 다시 쓴 것 |
+| 팩토리얼 | `fact_ne_zero` | $n! \ne 0$ |
+| | `dvd_fact` | $1 \le m \to m \le n \to m \mid n!$ |
+| | `exists_prime_gt_fact` | $\forall n.\, \exists p.\, n < p \land \mathrm{prime}(p)$ ($n! + 1$의 소인수, §14.8의 `exists_prime_gt`와 같은 명제) |
+| 거듭제곱 | `pow_one`, `pow_add` | $m^1 = m$, $m^{a+b} = m^a \cdot m^b$ |
+
+- 예제 [examples/arithmetic/functions.py](../examples/arithmetic/functions.py)는 정의 등식으로 $3! = 6$과 $2^3 = 8$을 계산한다.
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.

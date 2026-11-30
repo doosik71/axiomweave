@@ -232,3 +232,24 @@ def test_lean_export_of_definitions(tmp_path: Path) -> None:
     target.write_text(text, encoding="utf-8")
     checked = subprocess.run([lean, str(target)], capture_output=True, text=True, check=False)
     assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+# --- the library arith.function (language-spec §14.10) -----------------------------------
+
+
+def test_function_library_is_verified_from_arith_alone() -> None:
+    from axiomweave.lib.arithmetic.functions import function
+
+    report = function.check()
+    assert report.ok, str(report)
+    for result in report.results:
+        assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)
+    names = {r.name for r in report.results}
+    assert "arith.function.exists_prime_gt_fact" in names
+
+
+def test_euclid_with_the_factorial_states_the_same_theorem() -> None:
+    from axiomweave.lib.arithmetic.functions import exists_prime_gt_fact
+    from axiomweave.lib.arithmetic.prime import exists_prime_gt
+
+    assert exists_prime_gt_fact.statement == exists_prime_gt.statement
