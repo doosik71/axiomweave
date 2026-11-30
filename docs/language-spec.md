@@ -1278,6 +1278,25 @@ Theory `arith.gcd`(`arith.mod`, `arith.prime`을 가져옴)는 최대공약수�
 - `gcd_spec`의 증명: $a + b = 0$이면 둘 다 0이다. 그렇지 않으면 `exists_gcd`의 $g$와 탐색 결과 $G$가 $G \mid g$이고(최대성), $g \le a + b$라서 $g \le G$이므로(탐색) $G = g$이다.
 - 구체적인 값은 `gcd_rec`와 `mod_unique`로 계산한다 (예: $\gcd(12, 18) = \gcd(18, 12) = \gcd(12, 6) = \gcd(6, 0) = 6$).
 
+### 14.13. 합동식
+
+Theory `arith.congruence`(`arith.mod`, `arith.function`을 가져옴)는 합동을 축약 표기로 다룬다.
+
+| 표기 | 원시 명제 |
+| ---- | --------- |
+| `cong(a, b, n)` | $a \bmod n = b \bmod n$ ($a \equiv b \pmod n$; $n = 0$이면 $a = b$) |
+
+| 분류 | 핸들 | 명제 |
+| ---- | ---- | ---- |
+| 나머지 | `div_add_mod_any` | $n \cdot (a \operatorname{div} n) + a \bmod n = a$ (모든 $n$, $n = 0$ 포함) |
+| | `mod_mod`, `mod_add_mod_left`, `mod_add_mod_right`, `mod_mul_mod_left`, `mod_mul_mod_right` | $(a \bmod n) \bmod n = a \bmod n$, $((a \bmod n) + b) \bmod n = (a + b) \bmod n$ 등 |
+| 합동 | `cong_refl`, `cong_symm`, `cong_trans` | 동치 관계 |
+| | `cong_mod`, `cong_add_mul` | $a \bmod n \equiv a$, $a + n k \equiv a$ |
+| | `cong_zero_of_dvd`, `dvd_of_cong_zero` | $n \mid a \leftrightarrow a \equiv 0 \pmod n$ |
+| | `cong_add`, `cong_mul`, `cong_add_right`, `cong_mul_right`, `cong_pow` | 덧셈, 곱셈, 거듭제곱과의 호환 |
+
+- `div_add_mod_any` 덕분에 모든 법칙이 $n$에 대한 경우 분석 없이 성립한다. 자연수에 뺄셈이 없으므로 덧셈의 소거($a + c \equiv b + c \to a \equiv b$)는 포함하지 않았다.
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.

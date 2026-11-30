@@ -338,3 +338,12 @@ def test_gcd_computes_by_euclid_steps() -> None:
 
     result = thy.check().results[-1]
     assert result.status is Status.VERIFIED, result.diagnostics
+
+
+def test_congruence_library_is_verified_from_arith_alone() -> None:
+    from axiomweave.lib.arithmetic.congruence import congruence
+
+    report = congruence.check()
+    assert report.ok, str(report)
+    for result in report.results:
+        assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)
