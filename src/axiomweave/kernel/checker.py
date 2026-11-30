@@ -1,7 +1,7 @@
-"""Kernel entry point: bundle checking stages and the report (kernel-spec §8, §10)."""
+"""Kernel entry point: bundle checking stages and the report (kernel-spec §8, §10, §18)."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from axiomweave.kernel.certificate import (
     DEFAULT_LIMITS,
@@ -19,6 +19,7 @@ from axiomweave.kernel.errors import (
     E_AXIOM_NOT_ALLOWED,
     E_AXIOMS_MISMATCH,
     E_CONCLUSION_MISMATCH,
+    E_DEFINITION,
     E_DUPLICATE_DECL,
     E_HASH_MISMATCH,
     E_INTERNAL,
@@ -26,7 +27,13 @@ from axiomweave.kernel.errors import (
     Diagnostic,
     KernelError,
 )
-from axiomweave.kernel.rules import Accepted, Checker, Environment, check_statement
+from axiomweave.kernel.rules import (
+    Accepted,
+    Checker,
+    Environment,
+    check_definition,
+    check_statement,
+)
 
 VERIFIED = "VERIFIED"
 ACCEPTED = "ACCEPTED"
@@ -118,6 +125,9 @@ def _check_declaration(
                 _require_sort(env, d.result, f"{d.path}.result")
             env[d.name] = Accepted("const", d.computed_hash, args=d.args, result=d.result)
             return DeclarationResult(d.name, d.kind, ACCEPTED, None, None)
+        if d.kind == "definition":
+            _check_definition(env, table, d)
+            return DeclarationResult(d.name, d.kind, ACCEPTED, None, None)
 
         assert d.statement is not None
         typed = fragment in FIRST_ORDER
@@ -163,6 +173,31 @@ def _check_declaration(
     except Exception as exc:  # noqa: BLE001 - internal errors must become rejections
         error = Diagnostic(E_INTERNAL, d.path, repr(exc))
         return DeclarationResult(d.name, d.kind, REJECTED, error, None)
+
+
+def _check_definition(env: Environment, table: PropTable, d: Declaration) -> None:
+    """A definition declaration (kernel-spec §18.3); on success f joins the environment."""
+    for i, sort in enumerate(d.args):
+        _require_sort(env, sort, f"{d.path}.args[{i}]")
+    if d.result == PROP_RESULT:
+        raise KernelError(E_DEFINITION, f"{d.path}.result", "a definition must define a function")
+    _require_sort(env, d.result, f"{d.path}.result")
+    assert d.statement is not None
+    accepted = Accepted("definition", d.computed_hash, d.statement, args=d.args, result=d.result)
+    env[d.name] = accepted  # the statement mentions f; removed again if a check fails
+    try:
+        signature = check_statement(env, table, d.statement, f"{d.path}.statement")
+        if signature:
+            raise KernelError(
+                E_DEFINITION,
+                f"{d.path}.statement",
+                f"a definition may not use schematic variables {sorted(signature)}",
+            )
+        axioms = check_definition(env, table, d.name, d.args, d.statement, f"{d.path}.statement")
+    except BaseException:
+        del env[d.name]
+        raise
+    env[d.name] = replace(accepted, axioms=axioms)
 
 
 def _require_sort(env: Environment, name: str, path: str) -> None:

@@ -767,3 +767,66 @@ L0 번들에서는 이 두 코드가 나타나지 않는다. L0의 타입 오류
 - 정리별 인증서와 해시 기반 저장소(AxiomHub)는 선언 해시를 그대로 식별자로 사용할 수 있도록 설계되어 있다. 이 경우에도 검증은 자기완결 번들로 재구성한 뒤 수행하는 것을 권장한다.
 - 큰 증명을 위한 구조 공유(DAG) 인코딩은 필요해질 때 `format_version`을 올려 도입한다.
 - 커널을 반복(iterative) 방식으로 구현하지 않는 한, 이동과 대입도 깊이 제한([8.5](#85-자원-제한)) 안에서 재귀로 동작해야 한다.
+
+## 18. 단편 L2D: 정의
+
+> **상태:** 확정 · 구현됨 (`axiomweave.kernel`). 이 절은 [logic-spec.md §17](logic-spec.md#17-단편-l2d-정의)의 L2D를 인증서에 인코딩하고 검사하는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §16의 L2S를 따른다.
+
+### 18.1. 단편 표시
+
+번들의 `fragment`는 `"L2D"`이다. L2D는 L2S의 모든 구성을 포함한다. `definition` 선언과 `def` 노드는 L2D 번들에서만 허용되며, 다른 단편의 번들에 나타나면 `E_FRAGMENT`로 거부한다.
+
+### 18.2. 선언
+
+```json
+{"kind": "definition", "name": "arith.function.fact",
+ "args": ["arith.Nat"], "result": "arith.Nat",
+ "statement": ["and", ["eq", ["app", "arith.function.fact", [Z]], S(Z)],
+                      ["forall", "arith.Nat",
+                       ["eq", ["app", "arith.function.fact", [S(v0)]],
+                              M(S(v0), ["app", "arith.function.fact", [v0]])]]],
+ "hash": "sha256:…"}
+```
+
+- 키는 `kind`, `name`, `args`, `result`, `statement`, `hash`이다. `args`와 `result`는 `const` 선언과 같이 선언된 종의 이름이며, `result`는 `"Prop"`일 수 없다 (`E_DEFINITION`).
+- 선언은 이름 `name`의 상수를 서명 (`args`, `result`)으로 도입하고, `statement`는 그 정의 명제 $D_f$이다. 따라서 같은 이름의 `const` 선언을 따로 두지 않는다.
+- 선언 해시는 다른 선언과 같이 `hash`를 뺀 객체의 해시이다([7.3](#73-선언-해시)).
+
+### 18.3. 검사
+
+정의 선언은 다음 순서로 검사한다. 실패하면 그 선언을 `REJECTED`로 보고하며, 그 정의를 참조하는 뒤의 선언은 `E_UNKNOWN_DECL`로 거부된다.
+
+1. `args`·`result`의 종이 환경에 수락되어 있다 (`E_UNKNOWN_DECL`).
+2. 상수 $f$를 서명과 함께 임시로 환경에 더한 상태에서 `statement`의 적격성을 검사한다([13.7](#137-타입-검사)). 스키마 변수(`atom`, `pvar`)는 허용하지 않는다 (`E_DEFINITION`).
+3. 모양을 검사한다 (`E_DEFINITION`). $k$를 `args`의 길이라 할 때,
+   - **명시 정의:** `statement`가 `forall` $k$개(종은 `args` 순서) 안의 `["eq", ["app", f, [v_{k-1}, …, v_0]], t]`이고, $t$에 $f$가 없다.
+   - **원시 재귀 정의:** `args`의 마지막이 `"arith.Nat"`이고, `statement`가 `["and", A, B]`이다. $A$는 `forall` $k-1$개 안의 `["eq", ["app", f, [v_{k-2}, …, v_0, Z]], g]`, $B$는 `forall` $k$개(마지막 종 `arith.Nat`) 안의 `["eq", ["app", f, [v_{k-1}, …, v_1, S(v_0)]], h]`이다. $g$에 $f$가 없고, $h$에 나타나는 $f$의 적용은 모두 `["app", f, [v_{k-1}, …, v_1, v_0]]`이다. 여기서 `Z`, `S`는 §15.2의 원시 항이며, 바인더 아래에서 인덱스는 위치에 따라 이동한 값이다.
+4. 원시 재귀 정의이면 환경에 표준 산술 공리 7개가 수락되어 있어야 하며, 각 공리의 선언 해시는 표준 정책([9.2](#92-표준-정책))의 해시와 같아야 한다 (`E_DEFINITION`). 사용자 정책이 같은 이름에 다른 해시를 허용하더라도 정의의 보존성은 표준 공리에 기대므로 거부한다. 또 `arith.zero : Nat`, `arith.succ : Nat → Nat`가 그 서명의 상수로 수락되어 있어야 한다.
+5. 통과하면 $f$를 상수로, 정의를 수락된 선언(상태 `ACCEPTED`)으로 환경에 더한다. 이후 항의 `app`은 $f$를 일반 상수와 같이 쓴다.
+
+### 18.4. 참조 노드
+
+```json
+{"rule": "def", "name": "arith.function.fact", "hash": "sha256:…"}
+```
+
+- `name`은 수락된 정의, `hash`는 그 선언 해시여야 한다 (`E_UNKNOWN_DECL`, `E_HASH_MISMATCH`).
+- 결론은 그 정의의 `statement`이다. 의존 공리는 명시 정의이면 없고, 원시 재귀 정의이면 표준 산술 공리 7개이다.
+
+### 18.5. 오류 코드 추가
+
+| 코드 | 의미 |
+| ---- | ---- |
+| `E_DEFINITION` | 정의 선언의 모양이 [logic-spec.md §17.1](logic-spec.md#171-정의의-두-꼴)과 맞지 않거나, 원시 재귀 정의에 필요한 표준 산술이 환경에 없음 |
+
+### 18.6. 거부 사례
+
+| 사례 | 오류 코드 |
+| ---- | --------- |
+| L2D가 아닌 번들의 `definition` 선언, `def` 노드 | `E_FRAGMENT` |
+| `result`가 `"Prop"`, 모양이 다름, 순환 정의, 잘못된 재귀 호출, 스키마 변수, 표준 산술이 없거나 해시가 다름 | `E_DEFINITION` |
+| 선언되지 않은 종이나 상수, 없는 정의의 참조 | `E_UNKNOWN_DECL` |
+| 참조 해시가 정의의 해시와 다름 | `E_HASH_MISMATCH` |
+| 정의 명제가 아닌 결론의 주장 | `E_CONCLUSION_MISMATCH` |
+
+- 각 검사는 변이 시험으로 확인하였다 (`tests/soundness/test_kernel_l2d.py`). 바인더의 종, 마지막 인자의 종 `arith.Nat`, 스키마 변수의 금지는 타입 검사나 모양 검사에도 함께 걸리므로, 그 가운데 하나만 끄면 거부는 유지되고 오류 코드만 바뀐다.

@@ -25,10 +25,11 @@ from axiomweave.kernel.errors import (
 
 FORMAT = "axwp"
 FORMAT_VERSION = 1
-L0, L1, L2, L2S = "L0", "L1", "L2", "L2S"
-FRAGMENTS = frozenset({L0, L1, L2, L2S})
-FIRST_ORDER = frozenset({L1, L2, L2S})  # fragments with terms, sorts and quantifiers
-EQUALITY = frozenset({L2, L2S})  # fragments with equality
+L0, L1, L2, L2S, L2D = "L0", "L1", "L2", "L2S", "L2D"
+FRAGMENTS = frozenset({L0, L1, L2, L2S, L2D})
+FIRST_ORDER = frozenset({L1, L2, L2S, L2D})  # fragments with terms, sorts and quantifiers
+EQUALITY = frozenset({L2, L2S, L2D})  # fragments with equality
+SORT_PARAMS = frozenset({L2S, L2D})  # fragments with sort parameters (kernel-spec §16)
 
 RESERVED_WORDS = frozenset({"and", "or", "imp", "false"})
 PROP_RESULT = "prop"  # `result` of a const declaration whose type ends in Prop
@@ -42,6 +43,7 @@ _OUTSIDE_TAGS = {
     L1: _OUTSIDE_L1_TAGS,
     L2: _OUTSIDE_L2_TAGS,
     L2S: _OUTSIDE_L2_TAGS,
+    L2D: _OUTSIDE_L2_TAGS,
 }
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -530,6 +532,9 @@ _L2_RULE_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
     "eq_refl": (("term", "T"),),
     "eq_e": (("eq", "D"), ("motive", "P"), ("of", "D")),
 }
+_L2D_RULE_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
+    "def": (("name", "N"), ("hash", "X")),
+}
 
 
 def decode_derivation(value: object, table: PropTable, path: str, fragment: str = L0) -> Node:
@@ -545,11 +550,15 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
         if fragment not in EQUALITY:
             _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
         fields_spec = _L2_RULE_FIELDS[rule]
+    if fields_spec is None and rule in _L2D_RULE_FIELDS:
+        if fragment != L2D:
+            _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
+        fields_spec = _L2D_RULE_FIELDS[rule]
     if fields_spec is None:
         _fail(E_FORMAT, path, f"unknown rule {rule!r}")
     keys = {"rule", *(key for key, _ in fields_spec)}
     has_sorts = rule in ("thm", "ax") and isinstance(value, dict) and "sorts" in value
-    if has_sorts and fragment != L2S:
+    if has_sorts and fragment not in SORT_PARAMS:
         _fail(E_FRAGMENT, f"{path}.sorts", f"sort arguments are outside fragment {fragment}")
     check_keys(value, keys | ({"sorts"} if has_sorts else set()), path)
 
@@ -579,8 +588,9 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
 
 
 def check_sort_name(name: object, path: str, fragment: str) -> str:
-    """A sort position: a declared sort, or in L2S also a sort parameter (kernel-spec §16)."""
-    if fragment == L2S and _is_identifier(name):
+    """A sort position: a declared sort, or in L2S and L2D also a sort parameter
+    (kernel-spec §16)."""
+    if fragment in SORT_PARAMS and _is_identifier(name):
         return check_local_name(name, path)
     return check_decl_name(name, path)
 
@@ -650,6 +660,7 @@ _DECL_KEYS: dict[str, set[str]] = {
     "theorem": {"kind", "name", "statement", "proof", "hash", "axioms"},
     "sort": {"kind", "name", "hash"},
     "const": {"kind", "name", "args", "result", "hash"},
+    "definition": {"kind", "name", "args", "result", "statement", "hash"},
 }
 _L1_KINDS = frozenset({"sort", "const"})
 
@@ -661,14 +672,14 @@ class Declaration:
     index: int
     kind: str
     name: str
-    statement: Prop | None  # axioms and theorems
+    statement: Prop | None  # axioms, theorems and definitions
     proof: Node | None  # theorems
     recorded_hash: str
     computed_hash: str
     recorded_axioms: tuple[str, ...]
     path: str
-    args: tuple[str, ...] = ()  # const argument sorts
-    result: str = ""  # const result sort, or PROP_RESULT
+    args: tuple[str, ...] = ()  # const and definition argument sorts
+    result: str = ""  # const and definition result sort, or PROP_RESULT
     sort_params: tuple[str, ...] = ()  # axioms and theorems of fragment L2S
 
 
@@ -706,8 +717,10 @@ def decode_declaration(
         _fail(E_FORMAT, f"{path}.kind", f"unknown declaration kind {kind!r}")
     if kind in _L1_KINDS and fragment not in FIRST_ORDER:
         _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
+    if kind == "definition" and fragment != L2D:
+        _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
     has_params = kind in ("axiom", "theorem") and "sort_params" in value
-    if has_params and fragment != L2S:
+    if has_params and fragment not in SORT_PARAMS:
         _fail(E_FRAGMENT, f"{path}.sort_params", f"sort parameters are outside fragment {fragment}")
     check_keys(value, _DECL_KEYS[kind] | ({"sort_params"} if has_params else set()), path)
 
@@ -720,12 +733,12 @@ def decode_declaration(
     axioms: tuple[str, ...] = ()
     args: tuple[str, ...] = ()
     result = ""
-    if kind in ("axiom", "theorem"):
+    if kind in ("axiom", "theorem", "definition"):
         statement = decode_prop(value["statement"], table, f"{path}.statement", fragment)
     if kind == "theorem":
         proof = decode_derivation(value["proof"], table, f"{path}.proof", fragment)
         axioms = _decode_axiom_list(value["axioms"], f"{path}.axioms")
-    if kind == "const":
+    if kind in ("const", "definition"):
         if not isinstance(value["args"], list):
             _fail(E_FORMAT, f"{path}.args", "args must be an array of sort names")
         args = tuple(check_decl_name(s, f"{path}.args[{i}]") for i, s in enumerate(value["args"]))

@@ -19,6 +19,7 @@ E_AXIOMS_MISMATCH = "E_AXIOMS_MISMATCH"
 E_LIMIT = "E_LIMIT"
 E_TYPE = "E_TYPE"  # fragment L1 (kernel-spec §13.9)
 E_VAR_ESCAPE = "E_VAR_ESCAPE"  # fragment L1 (kernel-spec §13.9)
+E_DEFINITION = "E_DEFINITION"  # fragment L2D (kernel-spec §18.5)
 E_INTERNAL = "E_INTERNAL"
 
 

@@ -1,4 +1,5 @@
-"""Type checking and conclusion recomputation (kernel-spec §8.4, §13.7–13.8, §14; logic-spec §8, §12–13).
+"""Type checking and conclusion recomputation (kernel-spec §8.4, §13.7–13.8, §14, §18;
+logic-spec §8, §12–13, §17).
 
 Individual variables are de Bruijn indices. `delta` is the tuple of sorts of
 the variables in scope; index i refers to delta[-1 - i]. A hypothesis records
@@ -8,8 +9,10 @@ the depth len(delta) at which it was introduced and is shifted on lookup.
 from dataclasses import dataclass, field
 from typing import NoReturn
 
+from axiomweave.kernel.axioms import STANDARD_AXIOMS
 from axiomweave.kernel.certificate import PROP_RESULT, Node, Prop, PropTable
 from axiomweave.kernel.errors import (
+    E_DEFINITION,
     E_HASH_MISMATCH,
     E_HYP_NOT_FRESH,
     E_HYP_UNKNOWN,
@@ -25,14 +28,14 @@ from axiomweave.kernel.errors import (
 class Accepted:
     """An accepted declaration in the environment E."""
 
-    kind: str  # "axiom", "theorem", "sort" or "const"
+    kind: str  # "axiom", "theorem", "sort", "const" or "definition"
     hash: str
     statement: Prop | None = None
     axioms: frozenset[str] = frozenset()
     # Argument sorts of each schematic variable of the statement (() for atoms).
     signature: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    args: tuple[str, ...] = ()  # const argument sorts
-    result: str = ""  # const result sort or PROP_RESULT
+    args: tuple[str, ...] = ()  # const and definition argument sorts
+    result: str = ""  # const and definition result sort, or PROP_RESULT
     sort_params: tuple[str, ...] = ()  # sort parameters of an L2S axiom or theorem
 
 
@@ -57,7 +60,7 @@ def _sort_decl(env: Environment, name: str, path: str) -> None:
 
 def _const(env: Environment, name: str, path: str) -> Accepted:
     decl = env.get(name)
-    if decl is None or decl.kind != "const":
+    if decl is None or decl.kind not in ("const", "definition"):  # a definition is a constant
         _fail(E_UNKNOWN_DECL, path, f"no accepted constant named {name!r} before this point")
     return decl
 
@@ -162,6 +165,91 @@ def check_statement(
     signature: dict[str, tuple[str, ...]] = {}
     check_prop(env, table, prop, (), path, signature, params)
     return signature
+
+
+# --- definitions (kernel-spec §18.3) ---------------------------------------------
+
+_NAT = "arith.Nat"
+
+
+def check_definition(
+    env: Environment,
+    table: PropTable,
+    name: str,
+    args: tuple[str, ...],
+    statement: Prop,
+    path: str,
+) -> frozenset[str]:
+    """The shape checks of kernel-spec §18.3 (step 3 and 4) for a definition whose
+    statement is already well formed; returns the axioms a reference depends on."""
+    nodes = table.nodes
+    k = len(args)
+
+    def fail(message: str) -> NoReturn:
+        _fail(E_DEFINITION, path, message)
+
+    def strip(prop: Prop, sorts: tuple[str, ...]) -> Prop:
+        for sort in sorts:
+            node = nodes[prop]
+            if node[0] != "forall" or node[1] != sort:
+                fail(f"expected a binder of sort {sort!r} for each parameter in order")
+            prop = node[2]
+        return prop
+
+    def equation(prop: Prop) -> tuple[Prop, Prop]:
+        node = nodes[prop]
+        if node[0] != "eq":
+            fail("a defining equation must be an equality")
+        return node[1], node[2]
+
+    def var(index: int) -> Prop:
+        return table.make(("var", index))
+
+    def mentions(term: Prop, allowed: Prop | None = None) -> bool:
+        """True if `name` occurs in term other than as the term `allowed`."""
+        if term == allowed:
+            return False
+        node = nodes[term]
+        if node[0] != "app":
+            return False
+        return node[1] == name or any(mentions(a, allowed) for a in node[2])
+
+    if nodes[statement][0] != "and":  # explicit definition: ∀x̄. f(x̄) = t
+        left, right = equation(strip(statement, args))
+        if left != table.make(("app", name, tuple(var(i) for i in reversed(range(k))))):
+            fail(f"the left side must be {name}(x1, …, xk) of the parameters in order")
+        if mentions(right):
+            fail(f"the defining term mentions {name!r}")
+        return frozenset()
+
+    # primitive recursion: (∀x̄. f(x̄, 0) = g) ∧ (∀x̄ ∀n. f(x̄, S(n)) = h)
+    if not args or args[-1] != _NAT:
+        fail(f"a recursive definition recurses on a last argument of sort {_NAT!r}")
+    for const, signature in (("arith.zero", ((), _NAT)), ("arith.succ", ((_NAT,), _NAT))):
+        decl = env.get(const)
+        if decl is None or decl.kind != "const" or (decl.args, decl.result) != signature:
+            fail(f"a recursive definition needs the constant {const!r} of standard arithmetic")
+    for axiom, expected in STANDARD_AXIOMS.items():
+        if not axiom.startswith("arith."):
+            continue
+        decl = env.get(axiom)
+        if decl is None or decl.kind != "axiom" or decl.hash != expected:
+            fail(f"a recursive definition needs the standard axiom {axiom!r}")
+    zero = table.make(("app", "arith.zero", ()))
+    base, step = nodes[statement][1], nodes[statement][2]
+    left, g = equation(strip(base, args[:-1]))
+    if left != table.make(("app", name, (*(var(i) for i in reversed(range(k - 1))), zero))):
+        fail(f"the base equation must have the left side {name}(x1, …, x(k-1), zero)")
+    if mentions(g):
+        fail(f"the base case mentions {name!r}")
+    left, h = equation(strip(step, args))
+    succ_n = table.make(("app", "arith.succ", (var(0),)))
+    if left != table.make(("app", name, (*(var(i) for i in reversed(range(1, k))), succ_n))):
+        fail(f"the step equation must have the left side {name}(x1, …, x(k-1), succ(n))")
+    call = table.make(("app", name, tuple(var(i) for i in reversed(range(k)))))
+    if mentions(h, call):
+        fail(f"the step case may apply {name!r} only as the recursive call {name}(x1, …, n)")
+    return frozenset(a for a in STANDARD_AXIOMS if a.startswith("arith."))
 
 
 # --- conclusion recomputation (kernel-spec §8.4, §13.8) --------------------------
@@ -344,6 +432,16 @@ class Checker:
 
         if rule in ("thm", "ax"):
             return self._instance(delta, node)
+
+        if rule == "def":  # kernel-spec §18.4
+            _, _, name, ref_hash = node
+            decl = self.env.get(name)
+            if decl is None or decl.kind != "definition":
+                _fail(E_UNKNOWN_DECL, path, f"no accepted definition named {name!r}")
+            if ref_hash != decl.hash:
+                _fail(E_HASH_MISMATCH, f"{path}.hash", f"reference hash does not match {name!r}")
+            assert decl.statement is not None
+            return decl.statement, decl.axioms
 
         raise AssertionError(f"unhandled rule {rule!r}")  # decoding admits only known rules
 
