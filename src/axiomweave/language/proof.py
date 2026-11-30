@@ -900,6 +900,74 @@ class ProofContext:
             raise TacticError(f"ring: not a polynomial identity: lhs - rhs = {check.difference}")
         return prove_equal(self, t, u)
 
+    # --- computation on closed natural numbers (language-spec §14.9) --------------------
+
+    def eval_num(self, term: Term) -> Fact:
+        """t = n̲ for a closed term t of value n."""
+        from axiomweave.language.numeric import Numeric
+
+        t = self._term(term)
+        numeric = Numeric(self, "eval_num")
+        if numeric.value(t) is None:
+            raise TacticError(f"eval_num: {t} is not a closed natural-number term")
+        numeric.require()
+        return numeric.eval(t)
+
+    def norm_num(self) -> None:
+        """Close a true goal t = u or t ≠ u between closed natural-number terms."""
+        from axiomweave.language.numeric import Numeric
+
+        goal = self._current()
+        target = goal.target
+        negated = target.tag == "imp" and target.right == Falsehood and target.left.tag == "eq"
+        equation = target.left if negated else target
+        if equation.tag != "eq":
+            raise TacticError(f"norm_num needs a goal t = u or t ≠ u, got {target}")
+        numeric = Numeric(self, "norm_num")
+        values = [numeric.value(side) for side in equation.sides]
+        if None in values:
+            raise TacticError(f"norm_num: {equation} is not between closed natural-number terms")
+        if (values[0] == values[1]) == negated:
+            raise TacticError(f"norm_num: {target} is false")
+        numeric.require()
+        if negated:
+            h = self.intro()
+            self.exact(numeric.refute_eq(h))
+        else:
+            self.exact(numeric.prove_eq(*equation.sides))
+
+    def decide(self) -> None:
+        """Close the goal if it is a true closed proposition of the decidable fragment, or
+        else refute a hypothesis that is a false one (language-spec §14.9)."""
+        from axiomweave.language.numeric import Numeric
+
+        goal = self._current()
+        numeric = Numeric(self, "decide")
+        value = numeric.decidable(goal.target)
+        if value:
+            numeric.require()
+            numeric.prove_goal()
+            return
+        for name, prop in reversed(goal.context):
+            if numeric.decidable(prop) is False:
+                numeric.require()
+                numeric.refute_goal(Fact(prop, _hyp(name), goal.names))
+                return
+        reason = "is false" if value is False else "is not a decidable closed proposition"
+        raise TacticError(f"decide: {goal.target} {reason}, and no hypothesis is decidably false")
+
+    def interval_cases(self, fact: Fact) -> int:
+        """Split the goal by the values of x from `fact : le(x, t)` or `lt(x, t)` with t
+        closed; return the number of new goals (language-spec §14.9)."""
+        from axiomweave.language.numeric import Numeric
+
+        goal = self._current()
+        fact = self._fact(fact)
+        self._in_scope(fact, goal)
+        numeric = Numeric(self, "interval_cases")
+        numeric.require(order=True)
+        return numeric.interval_cases(fact)
+
     # --- counterexample search (interop-spec §4.2) -------------------------------------
 
     def counterexample(self, using: Sequence[object] = (), timeout_ms: int = 5000) -> Any:

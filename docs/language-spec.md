@@ -1149,6 +1149,52 @@ from axiomweave.lib.arithmetic.prime import prime_theory, is_gcd, prime, exists_
 - **소수의 무한성은 팩토리얼 없이 증명한다.** 곱셈 외의 함수 기호를 더하지 않으므로, $1..n$의 공배수 $k \ne 0$의 존재(`exists_common_multiple`, 귀납으로 $k \cdot S(n)$)를 쓴다. $k + 1$의 소인수 $p$가 $p \le n$이면 $p \mid k$와 $p \mid k + 1$에서 $p \mid 1$이 되어 $2 \le p$에 모순이다.
 - 예제 [examples/arithmetic/prime.py](../examples/arithmetic/prime.py)는 $p \mid a^2 \to p \mid a$, $\gcd(12, 18)$의 존재, $\gcd(4, 6) \le 4$, 100보다 큰 소수의 존재를 보여 준다.
 
+### 14.9. 계산 전술
+
+닫힌 자연수 항의 값을 계산하여 증명하는 전술이다. 새 커널 규칙이나 공리 없이 기존 전술과 표준 `arith` 공리로 도출을 만들며, 커널이 모든 단계를 검사한다.
+
+**닫힌 항과 값.** `arith.zero`, `arith.succ`, `arith.add`, `arith.mul`만으로 만든 항(변수 없음)을 닫힌 항이라 하고, 그 값 $v(t)$를 자연수로 계산한다. $\underline{n}$은 수사 $S^n(0)$이다 (`numeral(n)`).
+
+**결정 가능 명제 $D$.** 다음 문법의 닫힌 명제이다. $t, u, a, b$는 닫힌 항이고 $k$는 묶인 `Nat` 변수이다.
+
+$$D ::= \bot \mid t = u \mid D \land D \mid D \lor D \mid D \to D \mid \exists k.\, a + k = b \mid \exists k.\, a \cdot k = b$$
+
+- $\lnot D$, $t \ne u$, $\top$은 $\to$의 경우이다. 마지막 두 꼴은 축약 표기 `le(a, b)`, `lt(a, b)`(§14.6)와 `dvd(a, b)`(§14.7)이다. 진릿값은 값으로 정한다: $a \le b$는 $v(a) \le v(b)$, $a \mid b$는 $v(b)$가 $v(a)$의 배수(0은 0만 나눈다)일 때 참이다.
+
+| 전술 | 동작 |
+| ---- | ---- |
+| `ctx.eval_num(t)` | 닫힌 항 $t$에 대해 $t = \underline{v(t)}$를 증명한 Fact를 돌려준다. |
+| `ctx.norm_num()` | 목표 $t = u$ 또는 $t \ne u$($t, u$ 닫힌 항)가 참이면 닫는다. |
+| `ctx.decide()` | 목표가 $D$에 속하고 참이면 닫는다. 그렇지 않으면 문맥에서 $D$에 속하고 거짓인 가정을 찾아 그것을 반박하여 닫는다. |
+| `ctx.interval_cases(h)` | 아래 참조. |
+
+- `norm_num`과 `decide`는 실패하면(거짓, $D$ 밖, 한도 초과) `TacticError`를 내며 증명 상태를 바꾸지 않는다.
+- **값 한도:** 계산 중 나타나는 모든 값은 `MAX_NUMERAL` = 32 이하여야 한다. 도출의 크기와 깊이는 값에 따라 커진다. 값 63의 반박은 압축 JSON으로 약 0.3 MB, 중첩 깊이 약 200이었으나 `thy.export`의 들여쓴 JSON으로는 약 20 MB였고, 32에서는 약 3 MB이다. 어느 경우나 커널의 중첩 깊이 한도([kernel-spec.md §8.5](kernel-spec.md#85-자원-제한), 512) 안에 있다.
+- **도출:** 값 계산은 `add_zero`, `add_succ`, `mul_zero`, `mul_succ`로 $t = \underline{v(t)}$를 만들고, 값이 다른 두 수사의 등식은 `succ_inj`를 반복한 뒤 `succ_ne_zero`로 반박한다. $\underline{a} + k = \underline{b}$ ($a > b$)는 `arith`의 정리 `zero_add`, `succ_add`로 $S^a(k) = \underline{b}$로 바꿔 반박한다. $\underline{a} \cdot k = \underline{b}$ ($a \nmid b$)는 $\forall k.\, \lnot(\underline{a} \cdot k = \underline{b})$를 `induction`으로 증명하여 반박한다 ($b$에 대한 메타 수준의 재귀). 의존 공리는 표준 `arith.*` 공리뿐이다. 필요한 선언은 목표를 바꾸기 전에 모두 찾으므로, `arith`가 환경에 없으면 증명 상태를 바꾸지 않고 `TacticError`를 낸다.
+
+**`ctx.interval_cases(h)`.** `h`가 `le(x, t)` 또는 `lt(x, t)`의 Fact이고 $x$가 현재 목표의 변수, $t$가 닫힌 항일 때, 현재 목표를 $x$의 가능한 값마다 하나씩 나눈다.
+
+- `le`이면 $n = v(t)$에 대해 $x = 0, 1, \dots, n$의 $n + 1$개, `lt`이면 $x = 0, \dots, n - 1$의 $n$개 목표를 이 순서로 만든다. `lt`이고 $n = 0$이면 목표를 닫는다.
+- $i$번째 목표에는 가정 $x = \underline{i}$가 더해지고, $x$를 담은 문맥의 가정마다 $x$를 $\underline{i}$로 바꾼 사본이 더해지며, 목표 명제의 $x$도 $\underline{i}$로 바뀐다. 원래 가정과 변수 $x$는 남는다.
+- 경우의 분해는 `arith.order`의 `le_lt_or_eq`, `le_of_succ_le_succ`, `le_antisymm`, `le_zero`(`lt`이고 $n = 0$이면 `not_succ_le_zero`)로 증명한다. 이 정리들이 환경에 없으면 `TacticError`이다.
+- 경우의 수는 `MAX_CASES` = 16 이하여야 한다. 분해의 증명은 경우의 수에 대해 세제곱으로 커진다.
+- 분해에 쓴 중간 가정($x = 0 \lor \dots$ 꼴)도 문맥에 남으며, 이 가정들의 사본은 만들지 않는다.
+- 반환값은 만든 목표의 수이다.
+
+```python
+@thy.proof(divisors_of_two)             # ∀m. m ∣ 2 → m = 1 ∨ m = 2
+def _(ctx):
+    m = ctx.intro()
+    h = ctx.intro()
+    two_ne_zero = ctx.have(Ne(two, zero))
+    with ctx.focus():
+        ctx.decide()
+    bound = ctx.mp(ctx.mp(ctx.spec(ctx.thm(le_of_dvd), m, two), two_ne_zero), h)  # m ≤ 2
+    for _ in range(ctx.interval_cases(bound)):   # m = 0, 1, 2
+        with ctx.focus():
+            ctx.decide()   # m = 0: h의 사본 0 ∣ 2가 거짓, m = 1, 2: 목표가 참
+```
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.
