@@ -1270,3 +1270,52 @@ ctx.thm(lem, {Prop.symbol("P", U): ((u,), body)}, sorts={A: U})
 - 매개변수를 받는 정리 선언(README §4.3)은 L1–L3에 포함하지 않았다. 도입한다면 `def t(x: U)`의 매개변수를 전칭 양화로 해석하고, 정리의 적용 `t(a)`를 `ctx.spec`으로 Elaboration하는 방식을 검토한다. `@thy.definition`의 본문을 실행하지 않고 제한된 구문으로 변환하는 방식(proposal §5.5)도 함께 검토한다.
 - `unfold` 등 전술과 자동화 전술은 해당 논리 단편이 도입된 뒤 이 문서에 추가한다. 자동화 전술도 이 문서의 전술과 마찬가지로 [7.1](#71-대응-규칙), [12.6](#126-elaboration), [13.4](#134-elaboration), [14.4](#144-귀납-전술)의 규칙 적용만 생성해야 한다.
 - 정적 린트 도구는 [4.5](#45-연산자-우선순위와-괄호-규칙)의 괄호 규칙 위반을 Python AST에서 검출할 수 있다.
+
+## 17. 단편 L2D DSL: 정의
+
+> **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §17](logic-spec.md#17-단편-l2d-정의)의 정의를 Python DSL로 선언하는 방법을 정의한다. §16의 `@thy.definition` 검토는 아래의 함수 호출 형식으로 결정되었다. 본문 함수는 선언할 때 한 번 호출되어 항을 만들 뿐이며, 증명이나 계산에 Python 코드가 쓰이지 않는다.
+
+### 17.1. 선언
+
+```python
+from axiomweave.lib.arithmetic.peano import Nat, add, arith, mul, numeral, succ
+
+thy = Theory("demo.functions", imports=[arith])
+
+double = thy.define("double", [Nat], Nat, lambda x: add(x, x))
+fact = thy.define_rec("fact", [], Nat, zero=lambda: numeral(1),
+                      succ=lambda n, rec: mul(succ(n), rec))
+power = thy.define_rec("pow", [Nat], Nat, zero=lambda m: numeral(1),
+                       succ=lambda m, n, rec: mul(rec, m))
+```
+
+| 메서드 | 정의 |
+| ------ | ---- |
+| `thy.define(name, args, result, body)` | 명시 정의. `body(x_1, …, x_k)`가 정의하는 항이다. |
+| `thy.define_rec(name, args, result, zero, succ)` | 원시 재귀 정의. 서명은 `args` 뒤에 `Nat`을 더한 것이다. `zero(x_1, …, x_k)`는 $f(\bar{x}, 0)$의 값, `succ(x_1, …, x_k, n, rec)`는 $f(\bar{x}, S(n))$의 값이며, `rec`는 재귀 호출 $f(\bar{x}, n)$의 항이다. |
+
+- 변수의 이름은 본문 함수의 매개변수 이름이다. 매개변수의 수가 서명과 다르면 `DeclarationError`이다.
+- 반환값은 `Definition` 핸들이다. 핸들은 상수처럼 호출하여 항을 만들고(`fact(n)`, `power(m, n)`), `ctx.thm(handle)`은 정의 명제 $D_f$의 `Fact`를 돌려준다. 인자가 없는 명시 정의는 상수와 같이 항 자체를 돌려주지 않고 핸들을 돌려주며, 항은 `handle()`로 만든다.
+- 선언할 때 DSL은 커널과 같은 조건(logic-spec §17.1)을 검사하여 어긋나면 `DeclarationError`를 낸다. 예를 들어 `body`가 정의하는 기호 자체를 쓸 수는 없으며(핸들이 아직 없다), `succ`에서 `rec` 외의 재귀 호출을 만들 수 없다. 원시 재귀 정의는 Theory의 환경에 `arith`가 있어야 한다.
+- 정의를 하나라도 담은 Theory의 인증서는 단편 `L2D`이다.
+
+### 17.2. 정의 등식의 사용
+
+```python
+@thy.theorem
+def fact_two() -> Prop:
+    return Eq(fact(numeral(2)), numeral(2))
+
+@thy.proof(fact_two)
+def _(ctx):
+    zero_eq, succ_eq = ctx.and_left(ctx.thm(fact)), ctx.and_right(ctx.thm(fact))
+    ctx.rewrite(ctx.spec(succ_eq, numeral(1)))     # fact(2) = 2 · fact(1)
+    ctx.rewrite(ctx.spec(succ_eq, zero))           # fact(1) = 1 · fact(0)
+    ctx.rewrite(zero_eq)                           # fact(0) = 1
+    ctx.norm_num()
+```
+
+- 원시 재귀 정의의 `ctx.thm(handle)`은 $(\forall \bar{x}.\, f(\bar{x}, 0) = g) \land (\forall \bar{x}\, \forall n.\, f(\bar{x}, S(n)) = h)$이고, 명시 정의는 $\forall \bar{x}.\, f(\bar{x}) = t$이다.
+- 정의를 쓴 정리의 의존 공리에는, 원시 재귀 정의이면 표준 산술 공리 7개가 들어간다 (logic-spec §17.2).
+- 계산 전술(§14.9), `ctx.search`, `ctx.prove`는 정의를 펼치지 않는다. 정의 등식은 사용자가 `ctx.thm`으로 준다.
+- Lean 내보내기는 원시 재귀 정의를 `Nat.rec`로, 명시 정의를 `def`로 옮기고, 정의 명제는 `rfl`로 증명한다 ([interop-spec.md](interop-spec.md)).

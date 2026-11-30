@@ -36,6 +36,7 @@ from axiomweave.language.proof import Fact, GoalView, ProofContext
 from axiomweave.language.theory import (
     Axiom,
     CheckReport,
+    Definition,
     Diagnostic,
     Status,
     Theorem,
@@ -53,6 +54,7 @@ __all__ = [
     "CheckReport",
     "Const",
     "DeclarationError",
+    "Definition",
     "Diagnostic",
     "Eq",
     "Exists",

@@ -154,6 +154,8 @@ class _Writer:
             if self.uses_arith and definition and definition[:2] == (d.args, d.result):
                 return f"abbrev {_name(d.name)} : {type_} := {definition[2]}"
             return f"axiom {_name(d.name)} : {type_}"
+        if d.kind == "definition":
+            return self._definition(d)
 
         assert d.statement is not None
         self.params = self.signature(d.statement)
@@ -170,6 +172,51 @@ class _Writer:
             assert d.proof is not None
             proof = self.proof((), {}, d.proof)[1]
         return f"theorem {_name(d.name)}{binders} :\n    {statement} :=\n  {proof}"
+
+    def _definition(self, d: Declaration) -> str:
+        """A definition (kernel-spec §18) as a Lean `def`, primitive recursion through
+        `Nat.rec`, and the theorem `f._def` for its statement, proved by `rfl`."""
+        table = self.table
+        assert d.statement is not None
+        self.consts[d.name] = (d.args, d.result)
+        self.params = {}
+        self.statements[d.name] = (d.statement, {}, ())
+        k = len(d.args)
+        result = _name(d.result)
+        binders = "".join(f" ({_var(i)} : {_name(s)})" for i, s in enumerate(d.args))
+
+        def right_side(prop: Prop, binders_count: int) -> Prop:
+            for _ in range(binders_count):
+                prop = table.nodes[prop][2]
+            return table.nodes[prop][2]
+
+        def rfl(sorts: tuple[str, ...]) -> str:
+            return self._lambda(sorts, (), "rfl") if sorts else "rfl"
+
+        head = f"noncomputable def {_name(d.name)}{binders} : {result} :="
+        if table.nodes[d.statement][0] != "and":  # explicit definition
+            value = self.term(right_side(d.statement, k), tuple(d.args))
+            definition = f"{head}\n  {value}"
+            proof = rfl(tuple(d.args))
+        else:  # primitive recursion on the last argument
+            base, step = table.nodes[d.statement][1], table.nodes[d.statement][2]
+            m = k - 1
+            call = table.make(
+                ("app", d.name, tuple(table.make(("var", i)) for i in reversed(range(k))))
+            )
+            zero_case = self.term(right_side(base, m), tuple(d.args[:m]))
+            step_case = self.term(right_side(step, k), tuple(d.args), {call: "ih"})
+            definition = (
+                f"{head}\n  @_root_.Nat.rec (fun _ => {result}) {zero_case}\n"
+                f"    (fun ({_var(m)} : {_name(_NAT)}) (ih : {result}) => {step_case}) {_var(m)}"
+            )
+            proof = (
+                f"(@And.intro {self.prop(base, ())} {self.prop(step, ())} "
+                f"{rfl(tuple(d.args[:m]))} {rfl(tuple(d.args))})"
+            )
+        statement = self.prop(d.statement, ())
+        theorem = f"theorem {_name(d.name + '._def')} :\n    {statement} :=\n  {proof}"
+        return f"{definition}\n\n{theorem}"
 
     @staticmethod
     def _param_type(sorts: tuple[str, ...]) -> str:
@@ -203,11 +250,13 @@ class _Writer:
             return delta[-1 - node[1]]
         return self.consts[node[1]][1]
 
-    def term(self, term: Prop, delta: Delta) -> str:
+    def term(self, term: Prop, delta: Delta, replace: dict[Prop, str] | None = None) -> str:
+        if replace and term in replace:
+            return replace[term]
         node = self.table.nodes[term]
         if node[0] == "var":
             return _var(len(delta) - 1 - node[1])
-        return _apply(_name(node[1]), [self.term(a, delta) for a in node[2]])
+        return _apply(_name(node[1]), [self.term(a, delta, replace) for a in node[2]])
 
     def prop(self, prop: Prop, delta: Delta) -> str:
         node = self.table.nodes[prop]
@@ -373,5 +422,9 @@ class _Writer:
                 else:
                     args.append(self._lambda(sorts, delta, "True") if sorts else "True")
             return table.substitute(statement, subst), _apply(_name(name), args)
+
+        if rule == "def":  # the theorem written after the definition
+            name = node[2]
+            return self.statements[name][0], _name(name + "._def")
 
         raise AssertionError(f"unhandled rule {rule!r}")

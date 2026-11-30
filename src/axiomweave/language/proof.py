@@ -37,7 +37,7 @@ Scope = frozenset[str]  # "h:<hypothesis>" and "v:<variable>" entries
 class DeclRef:
     """What a proof may know about an earlier declaration."""
 
-    kind: str  # "axiom" or "theorem"
+    kind: str  # "axiom", "theorem" or "definition"
     name: str
     hash: str
     statement: Prop
@@ -1047,6 +1047,12 @@ class ProofContext:
         subst: Mapping[object, object] | None,
         sorts: Mapping[Any, Any] | None = None,
     ) -> Fact:
+        if ref.kind == "definition":  # no schematic variables (language-spec §17.2)
+            if subst:
+                raise TacticError(f"{ref.name} is a definition and takes no substitution")
+            self._sort_args(ref, sorts)
+            reference = {"rule": "def", "name": ref.name, "hash": ref.hash}
+            return Fact(ref.statement, reference, frozenset())
         sort_args = self._sort_args(ref, sorts)
         statement = ref.statement.rename_sorts(sort_args)
         signature = statement.signature()

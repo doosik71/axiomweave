@@ -4,6 +4,19 @@
 
 ## 미배포 (Unreleased)
 
+### 커널
+
+- 단편 L2D: 정의 선언 `definition`과 참조 노드 `def`. 명시 정의 $f(\bar{x}) = t$와 마지막 `Nat` 인자에 대한 원시 재귀 정의를 받으며, 모양(순환 정의, 재귀 호출의 꼴)을 검사한다. 원시 재귀 정의는 표준 산술 공리 7개가 환경에 있어야 하고, 그 참조는 이 7개에 의존한다 ([logic-spec.md §17](docs/logic-spec.md#17-단편-l2d-정의), [kernel-spec.md §18](docs/kernel-spec.md#18-단편-l2d-정의)). 새 오류 코드 `E_DEFINITION`. 새 검사는 변이 시험으로 점검하였다.
+- 호환성: L0–L2S 번들과 선언 해시는 바뀌지 않는다.
+
+### 언어
+
+- `thy.define(name, args, result, body)`, `thy.define_rec(name, args, result, zero, succ)`와 `Definition` 핸들. `ctx.thm(handle)`이 정의 명제를 준다 ([language-spec.md §17](docs/language-spec.md#17-단편-l2d-dsl-정의)).
+
+### 연계
+
+- Lean 내보내기: 정의를 `noncomputable def`(원시 재귀는 `Nat.rec`)와 `rfl`로 증명한 정의 명제 `f._def`로 옮긴다. Lean이 없는 환경이라 생성한 텍스트의 구조만 시험하였다 ([interop-spec.md §3.5](docs/interop-spec.md#35-선언과-증명)).
+
 ### 전술
 
 - 계산 전술 ([language-spec.md §14.9](docs/language-spec.md#149-계산-전술)): `ctx.eval_num(t)`(닫힌 항의 값 등식), `ctx.norm_num()`(닫힌 항의 $=$, $\ne$), `ctx.decide()`(닫힌 항의 등식, `le`·`lt`·`dvd`와 명제 연결사로 된 명제를 값으로 판정하여 증명하거나, 거짓인 가정을 반박), `ctx.interval_cases(h)`(`le(x, t)`·`lt(x, t)`에서 $x$의 값마다 목표를 나눔). 새 커널 규칙이나 공리 없이 표준 `arith` 공리로 도출을 만든다. 값은 32, 경우는 16까지이다.

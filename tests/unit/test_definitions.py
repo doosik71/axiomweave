@@ -1,0 +1,234 @@
+"""Definitions in the DSL (language-spec §17) and their Lean export (interop-spec §3)."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from axiomweave import Definition, Eq, ForAll, ProofContext, Prop, Status, Theory, Var
+from axiomweave.backends.lean import export_lean
+from axiomweave.errors import AxwTypeError, DeclarationError, TacticError
+from axiomweave.kernel import STANDARD_AXIOMS, check_bundle
+from axiomweave.kernel.axioms import ARITH_STATEMENTS
+from axiomweave.lib.arithmetic.peano import Nat, add, arith, mul, numeral, succ, zero
+
+x, y = Var("x", Nat), Var("y", Nat)
+
+
+def functions() -> tuple[Theory, Definition, Definition, Definition]:
+    thy = Theory("demo.functions", imports=[arith])
+    double = thy.define("double", [Nat], Nat, lambda x: add(x, x))
+    fact = thy.define_rec(
+        "fact", [], Nat, zero=lambda: numeral(1), succ=lambda n, rec: mul(succ(n), rec)
+    )
+    power = thy.define_rec(
+        "pow", [Nat], Nat, zero=lambda m: numeral(1), succ=lambda m, n, rec: mul(rec, m)
+    )
+    return thy, double, fact, power
+
+
+def prove_fact_two(thy: Theory, fact: Definition) -> None:
+    @thy.theorem
+    def fact_two() -> Prop:
+        return Eq(fact(numeral(2)), numeral(2))
+
+    @thy.proof(fact_two)
+    def _(ctx: ProofContext) -> None:
+        zero_eq, succ_eq = ctx.and_left(ctx.thm(fact)), ctx.and_right(ctx.thm(fact))
+        ctx.rewrite(ctx.spec(succ_eq, numeral(1)))
+        ctx.rewrite(ctx.spec(succ_eq, zero))
+        ctx.rewrite(zero_eq)
+        ctx.norm_num()
+
+
+# --- declaring ------------------------------------------------------------------------
+
+
+def test_statements_of_the_definitions() -> None:
+    _, double, fact, power = functions()
+    assert double.statement == ForAll(x, Eq(double(x), add(x, x)))
+    n, m = Var("n", Nat), Var("m", Nat)
+    assert fact.statement == Eq(fact(zero), numeral(1)) & ForAll(
+        n, Eq(fact(succ(n)), mul(succ(n), fact(n)))
+    )
+    assert power.statement == ForAll(m, Eq(power(m, zero), numeral(1))) & ForAll(
+        [m, n], Eq(power(m, succ(n)), mul(power(m, n), m))
+    )
+    assert (double.recursive, fact.recursive) == (False, True)
+    assert fact.axioms == frozenset(ARITH_STATEMENTS) and double.axioms == frozenset()
+
+
+def test_definitions_verify_and_record_their_axioms() -> None:
+    thy, double, fact, _ = functions()
+    prove_fact_two(thy, fact)
+
+    @thy.theorem
+    def double_two() -> Prop:
+        return Eq(double(numeral(2)), numeral(4))
+
+    @thy.proof(double_two)
+    def _(ctx: ProofContext) -> None:
+        ctx.rewrite(ctx.spec(ctx.thm(double), numeral(2)))
+        ctx.norm_num()
+
+    results = {r.name: r for r in thy.check().results}
+    fact_two = results["demo.functions.fact_two"]
+    assert fact_two.status is Status.VERIFIED, fact_two.diagnostics
+    assert fact_two.axioms == frozenset(ARITH_STATEMENTS)  # the recursion's dependencies
+    assert results["demo.functions.double_two"].status is Status.VERIFIED
+    assert thy._fragment == "L2D"
+
+
+def test_exported_certificate_verifies_independently(tmp_path: Path) -> None:
+    thy, _, fact, _ = functions()
+    prove_fact_two(thy, fact)
+    assert thy.check().ok
+    path = thy.export(tmp_path / "functions.axwp")
+    report = check_bundle(path.read_bytes(), STANDARD_AXIOMS)
+    assert report.ok
+    kinds = {r.name: (r.kind, r.status) for r in report.results}
+    assert kinds["demo.functions.fact"] == ("definition", "ACCEPTED")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["fragment"] == "L2D"
+
+
+def test_definitions_build_terms_like_constants() -> None:
+    thy, double, _, _ = functions()
+    assert double(numeral(1)).sort == Nat
+    one = thy.define("one", [], Nat, lambda: succ(zero))
+    assert one().sort == Nat
+    with pytest.raises(AxwTypeError):
+        double(numeral(1), numeral(2))
+
+
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        (lambda thy: thy.define("f", [Nat], Nat, lambda a, b: a), "must take 1 parameters"),
+        (lambda thy: thy.define("f", [Nat], Nat, lambda a: Eq(a, a)), "must return a Term"),
+        (lambda thy: thy.define("f", [Nat], Nat, lambda a: add(a, y)), "uses other variables"),
+        (lambda thy: thy.define("f", [Nat], Prop, lambda a: a), "result must be a Sort"),
+        (
+            lambda thy: thy.define_rec("f", [], Nat, zero=lambda: zero, succ=lambda n: n),
+            "succ must take 2 parameters",
+        ),
+        (
+            lambda thy: thy.define_rec("f", [Nat], Nat, zero=lambda: zero, succ=lambda m, n, r: r),
+            "zero must take 1 parameters",
+        ),
+        (lambda thy: thy.define("double", [Nat], Nat, lambda a: a), "already declared"),
+    ],
+)
+def test_declaration_errors(make: object, message: str) -> None:
+    thy, *_ = functions()
+    with pytest.raises((DeclarationError, AxwTypeError), match=message):
+        make(thy)  # type: ignore[operator]
+
+
+def test_step_may_not_apply_the_function_elsewhere() -> None:
+    thy = Theory("demo.bad", imports=[arith])
+    calls: list[object] = []
+
+    def step(n: object, rec: object) -> object:
+        calls.append(rec)
+        # rec is f(n); building f(S(n)) needs the handle, reachable from rec's head
+        head = rec._node[1]  # type: ignore[attr-defined]
+        return head(succ(n))  # type: ignore[arg-type]
+
+    with pytest.raises(DeclarationError, match="only as the recursive call"):
+        thy.define_rec("f", [], Nat, zero=lambda: zero, succ=step)
+    assert calls
+    assert not thy._declarations  # nothing was added
+
+
+def test_recursion_needs_arith() -> None:
+    from axiomweave.lib.logic.predicate import predicate
+
+    thy = Theory("demo.nonat", imports=[predicate])
+    with pytest.raises(DeclarationError, match="needs the arith theory"):
+        thy.define_rec("f", [], Nat, zero=lambda: zero, succ=lambda n, rec: rec)
+
+
+def test_thm_of_a_definition_takes_no_substitution() -> None:
+    thy, double, _, _ = functions()
+
+    @thy.theorem
+    def t() -> Prop:
+        return ForAll(x, Eq(double(x), add(x, x)))
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        with pytest.raises(TacticError, match="takes no substitution"):
+            ctx.thm(double, {Prop.symbol("P"): Eq(zero, zero)})
+        ctx.exact(ctx.thm(double))
+
+    result = thy.check().results[-1]
+    assert result.status is Status.VERIFIED
+    assert result.axioms == frozenset()  # an explicit definition needs no axioms
+
+
+def test_automation_does_not_use_definitions() -> None:
+    thy, double, _, _ = functions()
+
+    @thy.theorem
+    def t() -> Prop:
+        return Eq(double(zero), zero)
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        assert all(getattr(c, "name", "") != "demo.functions.double" for c in ctx.search(50))
+        ctx.rewrite(ctx.spec(ctx.thm(double), zero))
+        ctx.norm_num()
+
+    assert thy.check().results[-1].status is Status.VERIFIED
+
+
+def test_earlier_certificates_keep_their_hashes() -> None:
+    # Theories without definitions stay in their fragment; the kernel change did not
+    # touch their encoding (kernel-spec §18.1).
+    thy = Theory("demo.plain", imports=[arith])
+
+    @thy.theorem
+    def t() -> Prop:
+        return Eq(add(zero, zero), zero)
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        ctx.exact(ctx.spec(ctx.thm(arith_add_zero()), zero))
+
+    assert thy.check().ok
+    assert thy._fragment == "L2"
+
+
+def arith_add_zero() -> object:
+    from axiomweave.lib.arithmetic.peano import add_zero
+
+    return add_zero
+
+
+# --- Lean export ------------------------------------------------------------------------
+
+
+def test_lean_export_of_definitions(tmp_path: Path) -> None:
+    thy, _, fact, _ = functions()
+    prove_fact_two(thy, fact)
+    assert thy.check().ok
+    path = thy.export(tmp_path / "functions.axwp")
+    text = export_lean(path.read_bytes(), STANDARD_AXIOMS).text
+    assert (
+        "noncomputable def «demo».«functions».«double» (x0 : «arith».«Nat») : «arith».«Nat» :=\n"
+        "  («arith».«add» x0 x0)"
+    ) in text
+    assert "@_root_.Nat.rec (fun _ => «arith».«Nat») («arith».«succ» «arith».«zero»)" in text
+    assert "(ih : «arith».«Nat») => («arith».«mul» ih x0)) x1" in text  # pow recurses on x1
+    assert "theorem «demo».«functions».«fact».«_def» :" in text
+    assert "«demo».«functions».«fact».«_def»)" in text  # used by the proof of fact_two
+    lean = shutil.which("lean")
+    if lean is None:
+        pytest.skip("`lean` not found; the generated text is not compiled")
+    target = tmp_path / "functions.lean"
+    target.write_text(text, encoding="utf-8")
+    checked = subprocess.run([lean, str(target)], capture_output=True, text=True, check=False)
+    assert checked.returncode == 0, checked.stdout + checked.stderr

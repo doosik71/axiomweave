@@ -1,4 +1,4 @@
-"""Theories, declarations, checking and export (language-spec §5, §8, §12).
+"""Theories, declarations, checking and export (language-spec §5, §8, §12, §17).
 
 `Theory.check()` elaborates every proof in declaration order, packs the
 results into a certificate bundle and passes its bytes to the kernel. Only the
@@ -16,7 +16,18 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from axiomweave.core.expressions import Const, Prop, Sort, SortParam, is_local_name
+from axiomweave.core.expressions import (
+    And,
+    Const,
+    Eq,
+    ForAll,
+    Prop,
+    Sort,
+    SortParam,
+    Term,
+    Var,
+    is_local_name,
+)
 from axiomweave.errors import AxwError, AxwTypeError, DeclarationError
 from axiomweave.kernel import (
     STANDARD_AXIOMS,
@@ -26,6 +37,7 @@ from axiomweave.kernel import (
     check_bundle,
     declaration_hash,
 )
+from axiomweave.kernel.axioms import ARITH_STATEMENTS
 from axiomweave.kernel.errors import E_AXIOM_NOT_ALLOWED
 from axiomweave.language.proof import DeclRef, ProofContext
 
@@ -129,6 +141,44 @@ class Theorem:
 
     def __repr__(self) -> str:
         return f"<Theorem {self.name}: {self.statement} ({self.status.value})>"
+
+
+class Definition(Const):
+    """Handle of a function defined with `thy.define` or `thy.define_rec`
+    (language-spec §17). It builds terms like a constant; `ctx.thm(handle)` gives
+    the defining statement."""
+
+    __slots__ = ("recursive", "statement")
+
+    def __init__(
+        self, name: str, short: str, args: tuple[Sort, ...], result: Sort, theory: object
+    ) -> None:
+        super().__init__(name, short, args, result, theory)
+        self.statement: Prop | None = None
+        self.recursive = False
+
+    @property
+    def axioms(self) -> frozenset[str]:
+        """The axioms a use of the definition depends on (logic-spec §17.2)."""
+        return frozenset(ARITH_STATEMENTS) if self.recursive else frozenset()
+
+    def __repr__(self) -> str:
+        return f"<Definition {self.name}: {self.statement}>"
+
+    def __call__(self, *args: Term) -> Term:
+        result = super().__call__(*args)
+        assert isinstance(result, Term)  # a definition defines a function
+        return result
+
+    def to_json(self) -> dict[str, Any]:
+        assert self.statement is not None and self.result is not None
+        return {
+            "kind": "definition",
+            "name": self.name,
+            "args": [s.name for s in self.args],
+            "result": self.result.name,
+            "statement": self.statement.to_json(),
+        }
 
 
 Declaration = Axiom | Theorem | Sort | Const
@@ -245,6 +295,125 @@ class Theory:
         self._declarations.append(handle)
         return handle() if not arg_sorts else handle
 
+    # --- definitions (language-spec §17) ----------------------------------------------
+
+    def define(
+        self, name: str, args: Sequence[Sort], result: Sort, body: Callable[..., Term]
+    ) -> Definition:
+        """Define f(x1, …, xk) = body(x1, …, xk) explicitly."""
+        handle = self._new_definition(name, args, result)
+        xs = self._parameters(body, handle.args, handle.name, "body")
+        value = self._value(handle, body(*xs), xs, None, "body")
+        statement = _closure(xs, Eq(handle(*xs), value))
+        return self._add_definition(handle, statement)
+
+    def define_rec(
+        self,
+        name: str,
+        args: Sequence[Sort],
+        result: Sort,
+        zero: Callable[..., Term],
+        succ: Callable[..., Term],
+    ) -> Definition:
+        """Define f(x̄, 0) = zero(x̄) and f(x̄, S(n)) = succ(x̄, n, f(x̄, n)) by primitive
+        recursion on a last argument of sort Nat."""
+        nat, zero_const, succ_const = self._arithmetic(name)
+        handle = self._new_definition(name, (*args, nat), result)
+        k = len(handle.args) - 1
+        names = self._parameter_names(succ, k + 2, handle.name, "succ")
+        self._parameter_names(zero, k, handle.name, "zero")
+        xs = [Var(n, s) for n, s in zip(names[:k], handle.args[:k], strict=True)]
+        n = Var(names[k], nat)
+        rec = handle(*xs, n)
+        base = self._value(handle, zero(*xs), xs, None, "zero")
+        step = self._value(handle, succ(*xs, n, rec), [*xs, n], rec, "succ")
+        statement = And(
+            _closure(xs, Eq(handle(*xs, _apply(zero_const)), base)),
+            ForAll([*xs, n], Eq(handle(*xs, _apply(succ_const, n)), step)),
+        )
+        handle.recursive = True
+        return self._add_definition(handle, statement)
+
+    def _new_definition(self, name: str, args: Sequence[Sort], result: object) -> Definition:
+        if not is_local_name(name):
+            raise DeclarationError(f"invalid definition name {name!r}")
+        arg_sorts = tuple(args)
+        for sort in arg_sorts:
+            if not isinstance(sort, Sort):
+                raise AxwTypeError(f"definition argument sorts must be Sort objects, got {sort!r}")
+        if not isinstance(result, Sort):
+            raise AxwTypeError(
+                f"a definition defines a function: result must be a Sort, got {result!r}"
+            )
+        full = self._new_name(name)
+        for sort in (*arg_sorts, result):
+            self._require_visible(sort, full)
+        return Definition(full, name, arg_sorts, result, self)
+
+    def _arithmetic(self, name: str) -> tuple[Sort, Const, Const]:
+        """arith.Nat, arith.zero and arith.succ, with the standard axioms in the environment."""
+        found = {d.name: d for d in self.environment()}
+        nat, zero, succ = (found.get(n) for n in ("arith.Nat", "arith.zero", "arith.succ"))
+        missing = [n for n in ARITH_STATEMENTS if not isinstance(found.get(n), Axiom)]
+        if not isinstance(nat, Sort) or not isinstance(zero, Const) or not isinstance(succ, Const):
+            missing.insert(0, "arith.Nat, arith.zero, arith.succ")
+        if missing:
+            raise DeclarationError(
+                f"define_rec {name}: recursion needs the arith theory ({', '.join(missing)})"
+            )
+        assert isinstance(nat, Sort) and isinstance(zero, Const) and isinstance(succ, Const)
+        return nat, zero, succ
+
+    @staticmethod
+    def _parameter_names(
+        function: Callable[..., Term], count: int, name: str, what: str
+    ) -> list[str]:
+        if not callable(function):
+            raise DeclarationError(f"{name}: {what} must be a function")
+        params = list(inspect.signature(function).parameters)
+        if len(params) != count:
+            raise DeclarationError(
+                f"{name}: {what} must take {count} parameters, got {len(params)}"
+            )
+        return params
+
+    def _parameters(
+        self, function: Callable[..., Term], sorts: tuple[Sort, ...], name: str, what: str
+    ) -> list[Term]:
+        names = self._parameter_names(function, len(sorts), name, what)
+        return [Var(n, s) for n, s in zip(names, sorts, strict=True)]
+
+    @staticmethod
+    def _value(
+        handle: Definition, value: object, xs: Sequence[Term], allowed: Term | None, what: str
+    ) -> Term:
+        """Check a defining term: its sort, free variables and uses of the handle."""
+        if not isinstance(value, Term):
+            raise DeclarationError(f"{handle.name}: {what} must return a Term, got {value!r}")
+        if value.sort != handle.result:
+            raise DeclarationError(
+                f"{handle.name}: {what} has sort {value.sort}, expected {handle.result}"
+            )
+        extra = value.free_vars() - {x.key for x in xs}
+        if extra:
+            names = ", ".join(sorted(n for n, _ in extra))
+            raise DeclarationError(f"{handle.name}: {what} uses other variables: {names}")
+        if _mentions(value, handle, allowed):
+            raise DeclarationError(
+                f"{handle.name}: {what} may use {handle.short} only as the recursive call"
+                if allowed is not None
+                else f"{handle.name}: {what} may not use {handle.short}"
+            )
+        return value
+
+    def _add_definition(self, handle: Definition, statement: Prop) -> Definition:
+        handle.statement = statement
+        self._check_statement(handle.name, statement)
+        self._declarations.append(handle)
+        return handle
+
+    # --- axioms and theorems ------------------------------------------------------------
+
     def axiom(self, function: Callable[[], Prop]) -> Axiom:
         """Declare an axiom schema; its atoms are schematic variables."""
         handle = Axiom(self, *self._statement(function))
@@ -304,6 +473,9 @@ class Theory:
                 signature_decl = d.to_json()
                 signature_decl["hash"] = declaration_hash(signature_decl)
                 bundle_declarations.append(signature_decl)
+                if isinstance(d, Definition):
+                    hashes[d.name] = signature_decl["hash"]
+                    claimed_axioms[d.name] = d.axioms
                 continue
             if isinstance(d, Axiom):
                 bundle_declarations.append(axiom_json[d.name])
@@ -318,7 +490,9 @@ class Theory:
             hashes[d.name] = decl["hash"]
             claimed_axioms[d.name] = frozenset(decl["axioms"])
 
-        if _uses_sort_params(bundle_declarations):
+        if any(isinstance(d, Definition) for d in declarations):
+            self._fragment = "L2D"
+        elif _uses_sort_params(bundle_declarations):
             self._fragment = "L2S"
         elif _uses_equality(bundle_declarations):
             self._fragment = "L2"
@@ -415,8 +589,8 @@ class Theory:
                         f"{target} is not in the environment of {self.name}; import its theory"
                     )
                 target = found
-            if not isinstance(target, Axiom | Theorem):  # sorts and constants are not facts
-                raise AxwTypeError(f"thm expects a Theorem or Axiom, got {target!r}")
+            if not isinstance(target, Axiom | Theorem | Definition):  # sorts, constants
+                raise AxwTypeError(f"thm expects a Theorem, Axiom or Definition, got {target!r}")
             index = position.get(id(target))
             if index is None:
                 raise DeclarationError(
@@ -426,6 +600,9 @@ class Theory:
                 raise DeclarationError(f"{target.name} is not declared before {theorem.name}")
             if target.name not in hashes:
                 raise DeclarationError(f"{target.name} has no elaborated proof")
+            if isinstance(target, Definition):
+                assert target.statement is not None
+                return DeclRef("definition", target.name, hashes[target.name], target.statement)
             kind = "axiom" if isinstance(target, Axiom) else "theorem"
             params = tuple(p.name for p in target.statement.sort_params())
             return DeclRef(kind, target.name, hashes[target.name], target.statement, params)
@@ -486,6 +663,26 @@ class Theory:
         return bundle
 
 
+def _apply(const: Const, *args: Term) -> Term:
+    result = const(*args)
+    assert isinstance(result, Term)
+    return result
+
+
+def _closure(variables: Sequence[Term], body: Prop) -> Prop:
+    return ForAll(list(variables), body) if variables else body
+
+
+def _mentions(term: Term, handle: Const, allowed: Term | None) -> bool:
+    """True if handle occurs in term other than as the term `allowed`."""
+    if allowed is not None and term == allowed:
+        return False
+    node = term._node
+    if node[0] != "app":
+        return False
+    return node[1] == handle or any(_mentions(a, handle, allowed) for a in node[2])
+
+
 def _add_sort_params(decl: dict[str, Any], statement: Prop) -> None:
     """Record the sort parameters of an L2S statement (kernel-spec §16.2)."""
     params = statement.sort_params()
@@ -521,7 +718,7 @@ def _axioms_of(node: dict[str, Any], claimed: dict[str, frozenset[str]]) -> set[
     """Axiom dependencies of a derivation (logic-spec §8.4); the kernel re-checks them."""
     if node["rule"] == "ax":
         return {node["name"]}
-    if node["rule"] == "thm":
+    if node["rule"] in ("thm", "def"):
         return set(claimed.get(node["name"], ()))
     result: set[str] = set()
     for value in node.values():
