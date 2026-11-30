@@ -1079,7 +1079,7 @@ $\mathrm{type}_\Delta(t)$는 항의 타입을 계산하거나 `E_TYPE`(인덱스
 - 환경에 `hol.funext`, `hol.propext`가 표준 해시(§19.10)로 수락되어 있어야 한다 (`E_DEFINITION`, logic-spec §19.3의 공리 의존성).
 - (D8, 검토 대기) `typedef`를 담은 번들에서는 `sort_params`를 가진 모든 공리 선언(가져온 선언 포함)의 선언 해시가 `EXTENSIONAL_AXIOMS`의 `hol.funext` 해시와 같아야 한다. 아니면 번들 전체를 거부한다 (`E_DEFINITION`, logic-spec §19.6). 이 검사는 5단계의 허용 정책과 독립된 구조 검사이므로 `allowed_axioms`로 우회할 수 없으며, `fragment`가 `"L4T"`인 번들에만 적용한다.
 - (D9, 검토 대기) L4T 번들에서 `const` 선언의 `args`·`result`에 `typedef` 종이 있으면 `E_DEFINITION`.
-- (D10, 검토 대기) L4T 번들에서 원시 재귀 `definition`의 `args`·`result`에 `typedef` 종이 있으면 `E_DEFINITION`. 명시 정의는 허용한다.
+- (D10, 검토 대기) L4T 번들에서 원시 재귀 `definition`이 확장 기호(logic-spec §19.6: `typedef` 종, `rep` 상수, 명세 상수, 확장 기호를 정의 명제에 담은 명시 정의의 상수)에 의존하면 `E_DEFINITION`. `args`·`result`와 `statement`를 모두 검사한다. 커널은 선언을 수락할 때 각 상수가 확장 기호인지를 기록하여 간접 의존을 판정한다. 명시 정의는 허용한다.
 - `spec`의 `exists`는 앞서 `VERIFIED`된 정리여야 하며(`E_UNKNOWN_DECL`, `E_HASH_MISMATCH`), 그 명제는 `["exists", τ, Q]` (τ는 `args`·`result`의 커리 타입)이고 `sort_params`가 없어야 한다 (`E_DEFINITION`). 상수는 `args`·`result`의 일차 서명으로 수락된다.
 - 선언 해시는 다른 선언과 같이 `hash`를 뺀 객체의 해시이다.
 
@@ -1093,7 +1093,7 @@ $\mathrm{type}_\Delta(t)$는 항의 타입을 계산하거나 `E_TYPE`(인덱스
 | `spec` | `name`, `hash` | 법칙 $Q(\lambda \bar x.\, c(\bar x))$의 β-정규형 | `exists` 정리의 의존 공리 |
 
 - 결론은 커널이 선언에서 계산한다 (logic-spec §19.3의 표). β-정규화는 §19.5의 유전 대입이며 자원 제한(§19.7)을 따른다.
-- `args`의 타입은 §19.2의 인코딩이고, 수락된 종과 현재 선언의 종 매개변수만 쓸 수 있다.
+- `args`의 타입은 §19.2의 인코딩이다. (D11, 검토 대기) 타입 안의 어떤 종도 종 매개변수일 수 없고(함수 타입의 안쪽까지 재귀적으로 검사), 모든 종은 선언 순서상 그 `typedef` 이전에 수락된 종이거나 그 종 자신이어야 한다. 어기면 `E_DEFINITION`.
 
 ### 20.4. 거부 사례 (구현 시 테스트)
 
