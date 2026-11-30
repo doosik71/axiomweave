@@ -393,3 +393,14 @@ def test_factor_library_is_verified_from_arith_alone() -> None:
     assert report.ok, str(report)
     for result in report.results:
         assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)
+
+
+def test_fta_library_is_verified_from_arith_alone() -> None:
+    from axiomweave.lib.arithmetic.fta import fta
+
+    report = fta.check()
+    assert report.ok, str(report)
+    for result in report.results:
+        assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)
+    names = {r.name for r in report.results}
+    assert {"arith.fta.factorization", "arith.fta.eq_of_val_eq"} <= names

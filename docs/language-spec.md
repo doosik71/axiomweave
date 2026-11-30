@@ -1343,7 +1343,7 @@ Theory `arith.number`(`arith.gcd`, `arith.congruence`를 가져옴)는 베주 �
 
 ### 14.16. 소인수의 중복도
 
-Theory `arith.factor`(`arith.number`를 가져옴)는 소인수 $p$의 중복도 $v_p(n)$(= $p^j \mid n$인 가장 큰 $j$)를 정의한다. 산술의 기본 정리의 **유일성**은 $v_p$가 곱에서 더해진다는 것(`val_mul`)과 $v_p$가 지수를 결정한다는 것(`val_unique`)이다. **존재**(소인수의 곱으로 나타냄)는 소수 판정 함수와 유계 곱이 필요하여 아직 포함하지 않았다.
+Theory `arith.factor`(`arith.number`를 가져옴)는 소인수 $p$의 중복도 $v_p(n)$(= $p^j \mid n$인 가장 큰 $j$)를 정의한다. 산술의 기본 정리의 **유일성**은 $v_p$가 곱에서 더해진다는 것(`val_mul`)과 $v_p$가 지수를 결정한다는 것(`val_unique`)이다. **존재**(소인수의 곱으로 나타냄)는 §14.17의 `arith.fta`에 있다.
 
 | 정의 | 정의 등식 |
 | ---- | --------- |
@@ -1360,6 +1360,30 @@ Theory `arith.factor`(`arith.number`를 가져옴)는 소인수 $p$의 중복도
 | 가법성 | `val_mul` | $\mathrm{prime}(p) \to a \ne 0 \to b \ne 0 \to v_p(a b) = v_p(a) + v_p(b)$ |
 
 - `val_mul`의 증명: $a = p^i A$, $b = p^j B$($p \nmid A$, $p \nmid B$)로 쓰면 $a b = p^{i+j} A B$이다. $p^{i+j+1} \mid a b$이면 $p^{i+j}$를 소거하여 $p \mid A B$이고, 유클리드 보조정리 `prime_dvd_mul`로 모순이다. 따라서 `val_unique`로 $v_p(a b) = i + j$이다.
+
+### 14.17. 산술의 기본 정리
+
+Theory `arith.fta`(`arith.factor`를 가져옴)는 소수 판정 함수와 유계 곱으로 산술의 기본 정리를 진술하고 증명한다.
+
+| 정의 | 정의 등식 |
+| ---- | --------- |
+| `nodiv(p, k)` | $\mathrm{nodiv}(p, 0) = 1$, $\mathrm{nodiv}(p, S k) = \mathrm{ite}(\mathrm{dvdb}(S(S k), p),\ 0,\ \mathrm{nodiv}(p, k))$ — $e < k$인 $S(S e)$가 $p$를 나누지 않으면 1 |
+| `primeb(p)` | $\mathrm{ite}(\mathrm{sg}(p \mathbin{\dot-} 1),\ \mathrm{nodiv}(p, p \mathbin{\dot-} 2),\ 0)$ — 소수이면 1, 아니면 0 |
+| `fac(n, i)` | $\mathrm{ite}(\mathrm{primeb}(i),\ i^{v_i(n)},\ 1)$ |
+| `fprod(n, k)` | $\mathrm{fprod}(n, 0) = 1$, $\mathrm{fprod}(n, S k) = \mathrm{fprod}(n, k) \cdot \mathrm{fac}(n, k)$ — $\prod_{i<k} \mathrm{fac}(n, i)$ |
+
+| 분류 | 핸들 | 명제 |
+| ---- | ---- | ---- |
+| 소수 판정 | `nodiv_zero`, `nodiv_succ`, `nodiv_cases`, `primeb_zero`, `primeb_one`, `primeb_add_two` | 정의 등식과 값 |
+| | `primeb_cases`, `primeb_of_prime`, `primeb_of_not_prime` | $(\mathrm{primeb}(p) = 1 \land \mathrm{prime}(p)) \lor (\mathrm{primeb}(p) = 0 \land \lnot\mathrm{prime}(p))$ — 소수 판정의 결정 가능성 |
+| 인수 | `fac_of_prime`, `fac_of_not_prime`, `fac_mul_ne`, `fac_mul_self`, `fac_large` | 소수 $p$와 $m \ne 0$에 대해 $\mathrm{fac}(p m, k) = \mathrm{fac}(m, k)$($k \ne p$), $\mathrm{fac}(p m, p) = \mathrm{fac}(m, p) \cdot p$, $m < i \to \mathrm{fac}(m, i) = 1$ |
+| | `val_self`, `val_prime_ne`, `val_pow_self` | $v_p(p) = 1$, 다른 소수 $q$에 대해 $v_q(p) = 0$, $v_p(p^k) = k$ |
+| 곱 | `fprod_zero`, `fprod_succ`, `fprod_mul_le`, `fprod_mul_lt`, `fprod_extend`, `fprod_one`, `fprod_congr` | $k \le p \to \mathrm{fprod}(p m, k) = \mathrm{fprod}(m, k)$, $p < k \to \mathrm{fprod}(p m, k) = \mathrm{fprod}(m, k) \cdot p$, 범위를 $m$ 너머로 늘려도 같음, 중복도가 같으면 곱이 같음 |
+| 존재 | `factorization` | $n \ne 0 \to \prod_{i \le n} \mathrm{fac}(n, i) = n$ |
+| 유일성 | `eq_of_val_eq` | $a, b \ne 0$이고 모든 소수 $p$에 대해 $v_p(a) = v_p(b)$이면 $a = b$ |
+
+- `factorization`은 $n$에 대한 강한 귀납이다. $n \ge 2$이면 소인수 $p$로 $n = p m$이라 쓰고, 귀납 가설 $\mathrm{fprod}(m, S m) = m$, 범위를 늘리는 `fprod_extend`, $p$의 자리에서 인수 $p$가 하나 더해지는 `fprod_mul_lt`를 잇는다.
+- 지수가 소수마다 정해진다는 형태의 유일성은 §14.16의 `val_unique`, `val_mul`이며, `eq_of_val_eq`는 그 결과로 수 자체가 결정됨을 보인다.
 
 ## 15. 단편 L2S DSL: 종 매개변수
 
