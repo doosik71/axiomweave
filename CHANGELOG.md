@@ -6,8 +6,7 @@
 
 ### 전술
 
-- 계산 전술 ([language-spec.md §14.9](docs/language-spec.md#149-계산-전술)): `ctx.eval_num(t)`(닫힌 항의 값 등식), `ctx.norm_num()`(닫힌 항의 $=$, $
-e$), `ctx.decide()`(닫힌 항의 등식, `le`·`lt`·`dvd`와 명제 연결사로 된 명제를 값으로 판정하여 증명하거나, 거짓인 가정을 반박), `ctx.interval_cases(h)`(`le(x, t)`·`lt(x, t)`에서 $x$의 값마다 목표를 나눔). 새 커널 규칙이나 공리 없이 표준 `arith` 공리로 도출을 만든다. 값은 32, 경우는 16까지이다.
+- 계산 전술 ([language-spec.md §14.9](docs/language-spec.md#149-계산-전술)): `ctx.eval_num(t)`(닫힌 항의 값 등식), `ctx.norm_num()`(닫힌 항의 $=$, $\ne$), `ctx.decide()`(닫힌 항의 등식, `le`·`lt`·`dvd`와 명제 연결사로 된 명제를 값으로 판정하여 증명하거나, 거짓인 가정을 반박), `ctx.interval_cases(h)`(`le(x, t)`·`lt(x, t)`에서 $x$의 값마다 목표를 나눔). 새 커널 규칙이나 공리 없이 표준 `arith` 공리로 도출을 만든다. 값은 32, 경우는 16까지이다.
 
 ### 자동화
 
