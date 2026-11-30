@@ -61,8 +61,10 @@ def test_eq_construction_and_display() -> None:
     V = thy.sort("V")
     with pytest.raises(AxwTypeError):
         Eq(x, Var("v", V))
+    # Equality of propositions is fragment L4 (language-spec §18.4); mixing types is not.
+    assert str(Eq(Prop.symbol("P"), Prop.symbol("Q"))) == "P = Q"
     with pytest.raises(AxwTypeError):
-        Eq(Prop.symbol("P"), Prop.symbol("Q"))  # type: ignore[arg-type]
+        Eq(Prop.symbol("P"), x)
 
 
 def test_eq_alpha_equivalence_and_encoding() -> None:

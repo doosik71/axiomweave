@@ -4,6 +4,17 @@
 
 ## 미배포 (Unreleased)
 
+### 고차 논리 (M11)
+
+- 커널 단편 `L4` ([kernel-spec §19](docs/kernel-spec.md#19-단편-l4-고차-논리)): 타입 `"prop"`과 `["fun", a, b]`, 항 `lam`·`call`, 모든 단순 타입에 대한 양화와 등식. 새 추론 규칙은 없고, 인스턴스화가 만드는 β-redex는 커널이 유전 대입으로 줄인다. 정규화에는 항 깊이·β-축약 횟수·중첩 한계가 있다. L0–L2D 인증서와 선언 해시는 그대로이다.
+- 외연 정책 `EXTENSIONAL_AXIOMS` = `STANDARD_AXIOMS` + `hol.funext`, `hol.propext`. `STANDARD_AXIOMS`는 바뀌지 않는다. `axw check|axioms|prove|verify|export-lean|graph --policy extensional`.
+- DSL ([language-spec §18](docs/language-spec.md#18-단편-l4-dsl-고차-논리)): `Fun`, `Lam`, 모든 타입의 `Var`(타입이 `Prop`이면 `Prop`), 함수 타입 항의 호출과 즉시 β-축약, 명제의 등식. 전술 `ctx.funext()`, `ctx.propext()`, `ctx.apply`의 고차 패턴 맞추기. `sorts=`에 모든 타입.
+- 라이브러리 `axiomweave.lib.hol`: `hol`, `hol.function`, `hol.set`, `hol.nat` (정리 29개). 고차 귀납 원리는 기존 귀납 공리 스키마에서 도출된다.
+- Lean 내보내기: L4 구성과 `hol.*`의 증명, 정리마다 `#print axioms`, `--check`가 Lean의 공리와 커널의 의존 공리를 대조한다.
+- Z3 반례 탐색은 고차 목표에서 `unknown`이고, `ctx.prove()`는 고차 목표에서 반례 탐색을 하지 않는다.
+- 예제 `examples/logic/higher_order.py`.
+- 바뀐 동작: L0–L2D 번들의 항 자리에 있는 `lam`·`call`과 함수 타입은 `E_FORMAT`·`E_NAME` 대신 `E_FRAGMENT`로 보고한다. `Eq(P, Q)`(명제의 등식)는 오류가 아니라 L4 명제이다. `SortParam("prop")`은 허용하지 않는다.
+
 ### 문서
 
 - 로드맵을 README §11에서 [docs/roadmap.md](docs/roadmap.md)로 분리하였다. 고차 논리(L4)를 장기 과제에서 다음 단계 M11로 앞당기고, AI 증명 탐색 모델(이전 M11)을 장기 과제로 미루었다.

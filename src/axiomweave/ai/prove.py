@@ -934,6 +934,8 @@ def _refutable(ctx: "ProofContext", view: "GoalView") -> bool:
     for prop in (view.target, *(p for _, p in view.context)):
         if any(isinstance(c, Definition) for c in prop.symbols()[1]):
             return False
+        if prop.is_higher_order():  # Z3 does not decide these goals (language-spec §18.8)
+            return False
     return True
 
 

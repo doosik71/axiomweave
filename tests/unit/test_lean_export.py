@@ -54,8 +54,13 @@ def export(obj: object) -> str:
 
 
 def blocks(text: str) -> list[str]:
-    """The declaration blocks after the three header lines."""
-    return text.split("\n\n")[1:]
+    """The declaration blocks after the three header lines, without the final
+    `#print axioms` block (language-spec §18.8)."""
+    parts = text.split("\n\n")[1:]
+    if parts and parts[-1].startswith("#print axioms"):
+        parts = parts[:-1]
+        parts[-1] += "\n"
+    return parts
 
 
 IMP_TRANS = theorem(

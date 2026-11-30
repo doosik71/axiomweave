@@ -16,7 +16,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from axiomweave.core.expressions import Falsehood, Prop, Term, Var, VarKey, _fresh_name
+from axiomweave.core.expressions import Falsehood, Prop, Term, VarKey, _fresh_name, term_var
 from axiomweave.errors import TacticError
 
 if TYPE_CHECKING:
@@ -291,7 +291,7 @@ class Search:
     def _fresh(self, var: Term) -> Term:
         name = var.name if var.name not in self.taken else _fresh_name(var.name, self.taken)
         self.taken.add(name)
-        return Var(name, var.sort)
+        return term_var(name, var.sort)
 
     def prove(self, gamma: Gamma, goal: Prop, budget: int = 0) -> Step | None:
         key = (frozenset(gamma), goal, budget)
@@ -678,7 +678,7 @@ class Replay:
 def _fresh_var(sort: Any, terms: Sequence[Term]) -> Term:
     taken = {name for t in terms for name, _ in t.free_vars()}
     name = "_eq" if "_eq" not in taken else _fresh_name("_eq", taken)
-    return Var(name, sort)
+    return term_var(name, sort)
 
 
 # --- failure hint (ai-spec §3.2) ----------------------------------------------------

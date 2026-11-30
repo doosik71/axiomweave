@@ -1,6 +1,6 @@
 # AxiomWeave 언어 명세 (Language Specification)
 
-> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수), L2S: [§15](#15-단편-l2s-dsl-종-매개변수), L2D: [§17](#17-단편-l2d-dsl-정의), L4 초안: [§18](#18-단편-l4-dsl-고차-논리))  
+> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수), L2S: [§15](#15-단편-l2s-dsl-종-매개변수), L2D: [§17](#17-단편-l2d-dsl-정의), L4: [§18](#18-단편-l4-dsl-고차-논리))  
 > 상위 문서: [specification.md](specification.md), 논리 규칙: [logic-spec.md](logic-spec.md). 이 문서는 v0.1 Python 임베디드 DSL의 표면 문법, 선언과 증명 작성 방식, 커널 입력으로의 변환(Elaboration)을 정의한다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위
@@ -1513,7 +1513,7 @@ def _(ctx):
 
 ## 18. 단편 L4 DSL: 고차 논리
 
-> **상태:** 초안 · 검토 대기 (M11). 이 절의 승인 전에는 구현하지 않는다. 이 절은 [logic-spec.md §18](logic-spec.md#18-단편-l4-고차-논리)의 L4를 Python DSL로 표현하는 방법을 정의한다. 커널 인코딩은 [kernel-spec.md §19](kernel-spec.md#19-단편-l4-고차-논리)를 따른다. 이 절에서 정하지 않은 사항은 §17을 따른다.
+> **상태:** 확정 · 구현됨 (`axiomweave.core.expressions`, `axiomweave.language`, `axiomweave.lib.hol`, M11). 이 절은 [logic-spec.md §18](logic-spec.md#18-단편-l4-고차-논리)의 L4를 Python DSL로 표현하는 방법을 정의한다. 커널 인코딩은 [kernel-spec.md §19](kernel-spec.md#19-단편-l4-고차-논리)를 따른다. 이 절에서 정하지 않은 사항은 §17을 따른다.
 
 ### 18.1. 설계 결정 요약
 
@@ -1586,8 +1586,8 @@ thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
 
 - `hol` Theory는 kernel-spec §19.10의 두 공리를 정확히 그 이름, 종 매개변수, 명제로 선언한다.
 - `EXTENSIONAL_AXIOMS`는 외연 정책의 공리 이름 집합이다. `Theory.check(allowed_axioms=…)`의 이름 해석(§9.3의 규칙)은 이 두 이름을 표준 해시로 대응시킨다.
-- 기본 정책(`allowed_axioms=None`)에서 `hol.*`를 쓴 정리는 `REJECTED`이며, 진단은 `--policy extensional` 또는 `EXTENSIONAL_AXIOMS`를 안내한다.
-- `axw verify --policy extensional`과 `axw axioms`(공리 의존성 표시)는 kernel-spec §19.10을 따른다.
+- 정책은 번들 단위이다 (kernel-spec §8.2의 5단계). `hol`을 가져온 Theory의 번들은 `hol.*` 공리를 선언하므로, 기본 정책(`allowed_axioms=None`)에서는 그 Theory의 모든 정리가 `REJECTED`이다. 진단은 `EXTENSIONAL_AXIOMS`를 안내한다. 외연 정책에서 검증하면 각 정리의 의존 공리가 외연성을 쓰는지 보여 준다.
+- 명령행: `axw check`, `axw axioms`, `axw prove`는 `--policy extensional`로 `Theory.check(allowed_axioms=EXTENSIONAL_AXIOMS)`를, `axw verify`, `axw export-lean`, `axw graph`는 같은 옵션으로 커널의 외연 정책을 쓴다 (kernel-spec §19.10).
 
 ### 18.6. 증명 문맥
 
@@ -1597,7 +1597,7 @@ thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
 | `ctx.spec(f, *terms)` | 항은 모든 타입이다 (`Lam`, `Prop`, 고차 변수 포함). 결과는 β-정규화된다. |
 | `ctx.exists(t)` | 증인은 모든 타입이다. |
 | `ctx.thm(decl, subst, sorts=…)` | `subst`의 값과 `sorts`의 값(모든 타입)이 넓어진다. 값은 현재 문맥의 고차 변수를 담을 수 있다. |
-| `ctx.funext(name=None)` (새) | 목표 $f =_{\tau \to \sigma} g$를 $\forall x{:}\tau.\, f\ x = g\ x$로 바꾼다. `hol.funext`를 인스턴스화한다. |
+| `ctx.funext(name=None)` (새) | 목표 $f =_{\tau \to \sigma} g$를 $\forall x{:}\tau.\, f\ x = g\ x$로 바꾸고 $x$를 도입하여 돌려준다 (`name`은 그 이름). `hol.funext`를 인스턴스화한다. |
 | `ctx.propext()` (새) | 목표 $A =_{\mathsf{Prop}} B$를 두 목표 $A \to B$, $B \to A$로 나눈다. `hol.propext`를 쓴다. |
 | `ctx.apply(f)` | 아래의 고차 패턴 맞추기로 $f$의 앞쪽 고차 바인더를 정한다. |
 
@@ -1606,6 +1606,7 @@ thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
 - 메타변수의 출현이 $?P\ x_1 \cdots x_k$이고 $x_i$가 $C$ 안에서 속박된 서로 다른 변수이면 (Miller 패턴), 대응하는 목표의 부분 항 $t$에서 $?P := \lambda x_1 \ldots x_k.\, t$로 정한다. $t$는 $x_i$ 외의 $C$ 내부 바인더 변수를 담을 수 없다.
 - 패턴이 아닌 출현(예: $?P\ (S\ n)$)은 다른 출현에서 정한 값을 대입하고 β-정규화한 뒤 목표와 비교만 한다.
 - 정해지지 않은 메타변수가 남거나 비교가 실패하면 `TacticError`이다. 메시지는 `ctx.spec`으로 명시하도록 안내한다. 일반 고차 단일화나 여러 해의 탐색은 하지 않는다.
+- 패턴 맞추기는 앞쪽 바인더 가운데 함수 타입이나 `Prop` 타입이 하나라도 있을 때만 한다. 그 밖의 사실에 대한 `apply`의 동작은 바뀌지 않는다. 결론은 함의를 펼치지 않은 것부터 하나씩 펼치며 차례로 시도한다.
 - 예: `ctx.apply(ctx.thm(nat_induction))`은 목표 $\forall n.\, 0 + n = n$에서 $?P := \lambda n.\, 0 + n = n$으로 정하고, 목표 $0 + 0 = 0$과 $\forall n.\, 0 + n = n \to 0 + S(n) = S(n)$을 남긴다.
 
 등식 전술(`ctx.rewrite`, `ctx.subst` 등)은 등식의 타입과 관계없이 쓸 수 있다. 다만 다시 쓰기는 목표 안의 바인더(`ForAll`, `Exists`, `Lam`) 변수를 담은 부분 항을 바꾸지 않는다. 그런 위치는 `ctx.subst`의 동기로 명시한다.
@@ -1642,7 +1643,7 @@ thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
 | `hol.funext` | `theorem` (`_root_.funext`로 증명) |
 | `hol.propext` | `theorem` (`_root_.propext`로 증명) |
 
-- **공리 의존성 확인:** `--check`는 내보낸 각 정리에 대해 Lean의 `#print axioms` 결과가 AxiomWeave 의존 공리의 대응 집합에 포함되는지 검사한다. 대응: `hol.propext` ↦ `propext`, `hol.funext` ↦ `Quot.sound`(Lean의 `funext`가 의존), `classical.em` ↦ `Classical.choice`, `propext`, `Quot.sound`(Lean의 `Classical.em`이 의존), 사용자 공리 ↦ 그 이름의 `axiom`. `arith.*`의 고정 증명이 쓰는 Lean 공리는 구현할 때 확인하여 이 표에 기록한다. 포함되지 않으면 교차 검증 실패이다.
+- **공리 의존성 확인:** 내보낸 파일의 끝에 정리마다 `#print axioms`를 쓰고, `--check`는 그 결과가 AxiomWeave 의존 공리의 대응 집합에 포함되는지 검사한다. 대응: `hol.propext` ↦ `propext`, `hol.funext` ↦ `Quot.sound`(Lean의 `funext`가 의존), `classical.em` ↦ `Classical.choice`, `propext`, `Quot.sound`(Lean의 `Classical.em`이 의존), `arith.succ_ne_zero` ↦ `propext`(Lean 4.36의 `Nat.succ_ne_zero`가 의존), 나머지 `arith.*` ↦ 없음, Lean `axiom`으로 쓴 선언(종, 상수, 사용자 공리) ↦ 그 이름. 포함되지 않거나 결과가 없으면 교차 검증 실패(종료 코드 1)이다. 증명에 `sorry`가 있으면 Lean은 경고만 내지만 `sorryAx`가 대응 집합에 없으므로 이 검사가 실패로 보고한다.
 - Lean의 논리가 더 강하므로(선택 원리 등) 이 검사는 AxiomWeave가 의존을 숨기지 않았는지를 확인할 뿐, 의존 집합이 최소임을 보이지는 않는다.
 
 ### 18.9. 라이브러리
@@ -1651,10 +1652,10 @@ M11의 라이브러리는 `axiomweave.lib.hol`에 둔다. 함수와 집합의 �
 
 | Theory | 내용 |
 | ------ | ---- |
-| `hol` | 공리 `funext`, `propext`. 파생 정리: η 등식, 여러 인자의 외연성, `Eq` ↔ `↔`(명제). |
-| `hol.function` | 축약 `id_(A)`, `comp(g, f)`, `injective(f)`, `surjective(f)`, `bijective(f)`. 정리: 합성의 결합 법칙과 항등원, 단사·전사·전단사의 합성 닫힘, 왼쪽·오른쪽 역함수와 단사·전사의 관계, 전단사의 역함수 존재 (직관주의적으로 증명되는 방향만). |
-| `hol.set` | `Set(A) = Fun(A, Prop)`. 축약 `mem`, `subset`, `union`, `inter`, `compl`, `empty`, `univ`, `image`, `preimage`. 정리: 포함의 반사·추이, 합집합·교집합의 교환·결합·분배, 드모르간의 직관주의 방향, 집합 외연성 (`hol.funext`, `hol.propext` 사용). |
-| `hol.nat` | 고차 귀납 원리 `hol.nat.induction`(logic-spec §18.8)과 그 사용 예 (강한 귀납의 고차 형태). |
+| `hol` | 공리 `funext`, `propext`. 정리 `congr_fun`(공리 없음), `eta`(funext), `iff_of_eq`(공리 없음), `eq_of_iff`(propext). |
+| `hol.function` | 축약 `id_(A)`, `comp(g, f)`, `injective(f)`, `surjective(f)`, `bijective(f)`. 정리: `comp_assoc`(반사, 공리 없음), `id_comp`·`comp_id`(funext), 단사·전사·전단사의 합성 닫힘, 왼쪽·오른쪽 역함수에서 단사·전사, 양쪽 역함수에서 전단사. 전단사에서 역함수의 존재는 선택 원리가 필요하므로 두지 않는다 (logic-spec §18.11). |
+| `hol.set` | `Set(A) = Fun(A, Prop)`. 축약 `mem`, `subset`, `union`, `inter`, `compl`, `empty`, `univ`, `image`, `preimage`. 정리: 포함의 반사·추이(공리 없음), `set_ext`, `subset_antisymm`, 합집합·교집합의 교환·결합, 분배, 드모르간의 직관주의 방향 `compl_union`, `union_empty`, `inter_univ`(funext, propext), `preimage_inter`(반사, 공리 없음), `image_mono`(공리 없음). |
+| `hol.nat` | 고차 귀납 원리 `induction`(logic-spec §18.8, 의존 공리 `arith.induction`)과 `arith.prime.strong_induction`에서 같은 방법으로 얻는 고차 강한 귀납 `strong_induction`. |
 
 - 외연성이 필요한 정리만 `hol.*` 공리에 의존한다. 나머지는 최소 정책에서 검증된다. 각 Theory는 검증에 필요한 정책을 문서에 밝힌다.
 
@@ -1682,4 +1683,4 @@ def _(ctx):
     ctx.exact(ctx.thm(arith_induction, {Prop.symbol("P", Nat): ([m], p(m))}))
 ```
 
-생성되는 증명은 kernel-spec §19.9의 `all_i`와 `ax` 두 노드이다.
+생성되는 증명은 kernel-spec §19.9의 `all_i`와 `ax` 두 노드이다. [examples/logic/higher_order.py](../examples/logic/higher_order.py)는 고차 귀납을 `ctx.apply`의 패턴 맞추기로 쓰고, `Prop`에 대한 양화, 집합 외연성, 람다를 증인으로 쓰는 예를 보인다 (`uv run axw check examples/logic/higher_order.py --policy extensional`).

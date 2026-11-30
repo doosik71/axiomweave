@@ -243,6 +243,10 @@ curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
 
 - 첫 교차 검증의 결과(기준 버전, 날짜, 대상별 성공·실패, 조치)는 §3.7의 검증 현황에 기록한다.
 
+### 3.10. 고차 논리 (L4)
+
+L4 인증서의 변환과 공리 의존성 확인은 [language-spec.md §18.8](language-spec.md#188-자동화와-외부-연계)에서 정한다. 타입 `Prop`과 함수 타입은 Lean의 `Prop`과 `→`로, 람다와 변수의 적용은 `fun`과 적용으로, `hol.funext`·`hol.propext`는 Lean 코어의 `funext`·`propext`로 증명한 정리로 옮긴다. 내보낸 파일의 끝에는 정리마다 `#print axioms`가 있으며, `--check`는 Lean의 성공에 더해 그 결과가 커널의 의존 공리와 맞아야 성공(종료 코드 0)으로 보고한다.
+
 ## 4. SMT 반례 탐색
 
 > **상태:** 확정 · 구현됨. 이 절은 Z3로 증명할 수 없는 목표를 설명하는 반례 탐색을 정의한다. 탐색 결과는 증명이 아니며, 검증 상태와 인증서에 영향을 주지 않는다 (§1 원칙 1–2).

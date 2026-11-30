@@ -1,4 +1,4 @@
-"""AxiomWeave: a Python-based formal proof language (v0.1, fragments L0, L1 and L2).
+"""AxiomWeave: a Python-based formal proof language (fragments L0–L2D and L4).
 
 See docs/language-spec.md for the DSL and docs/kernel-spec.md for the kernel.
 """
@@ -10,8 +10,10 @@ from axiomweave.core.expressions import (
     Exists,
     Falsehood,
     ForAll,
+    Fun,
     Iff,
     Implies,
+    Lam,
     Ne,
     Not,
     Or,
@@ -31,7 +33,7 @@ from axiomweave.errors import (
     ScopeError,
     TacticError,
 )
-from axiomweave.kernel import STANDARD_AXIOMS
+from axiomweave.kernel import EXTENSIONAL_AXIOMS, STANDARD_AXIOMS
 from axiomweave.language.proof import Fact, GoalView, ProofContext
 from axiomweave.language.theory import (
     Axiom,
@@ -45,6 +47,7 @@ from axiomweave.language.theory import (
 )
 
 __all__ = [
+    "EXTENSIONAL_AXIOMS",
     "STANDARD_AXIOMS",
     "And",
     "Axiom",
@@ -61,9 +64,11 @@ __all__ = [
     "Fact",
     "Falsehood",
     "ForAll",
+    "Fun",
     "GoalView",
     "Iff",
     "Implies",
+    "Lam",
     "Ne",
     "Not",
     "Or",

@@ -15,18 +15,21 @@ from axiomweave.kernel import REJECTED, KernelReport, check_bundle
 from axiomweave.kernel.certificate import (
     DEFAULT_LIMITS,
     PROP_RESULT,
+    PROP_TYPE,
     Declaration,
     Node,
     Prop,
     PropTable,
+    Type,
     check_bundle_header,
     decode_declaration,
     parse_json,
+    rename_type,
 )
 from axiomweave.kernel.errors import Diagnostic
 
-Delta = tuple[str, ...]  # sorts of the bound variables in scope, outermost first
-Signature = dict[str, tuple[str, ...]]  # schematic variable -> argument sorts
+Delta = tuple[Type, ...]  # types of the bound variables in scope, outermost first
+Signature = dict[str, tuple[Type, ...]]  # schematic variable -> argument types
 Context = dict[str, tuple[Prop, int]]  # hypothesis -> (proposition, depth)
 
 # --- standard axioms (interop-spec §3.6); changing this text bumps the exporter ---
@@ -50,6 +53,19 @@ _STANDARD_PROOFS: dict[str, str] = {
     "arith.mul_zero": "(fun _ => _root_.rfl)",
     "arith.mul_succ": "(fun _ _ => _root_.rfl)",
     "arith.induction": "(fun h0 hs x0 => @_root_.Nat.rec «P» h0 hs x0)",
+    "hol.funext": "(fun _ _ h => _root_.funext h)",
+    "hol.propext": "(fun _ _ hab hba => _root_.propext (_root_.Iff.intro hab hba))",
+}
+# Lean axioms that each standard axiom's Lean proof may depend on (language-spec §18.8).
+# The other declarations written as Lean `axiom`s (sorts, constants, user axioms) stand
+# for themselves.
+LEAN_AXIOMS: dict[str, frozenset[str]] = {
+    "classical.em": frozenset({"Classical.choice", "propext", "Quot.sound"}),
+    "hol.funext": frozenset({"Quot.sound"}),
+    "hol.propext": frozenset({"propext"}),
+    **{name: frozenset() for name in _STANDARD_PROOFS if name.startswith("arith.")},
+    # Lean 4.36 core proves Nat.succ_ne_zero with propext (checked with #print axioms).
+    "arith.succ_ne_zero": frozenset({"propext"}),
 }
 
 
@@ -103,8 +119,48 @@ def export_lean(data: bytes, allowed_axioms: Mapping[str, str]) -> LeanExport:
         "-- Lean 4 core only. This file is a cross-check, not a source of truth.",
         "set_option autoImplicit false",
     ]
-    text = "\n\n".join(["\n".join(header), *blocks]) + "\n"
+    theorems = [d.name for d in accepted if d.kind == "theorem"]
+    prints = "\n".join(f"#print axioms {_name(name)}" for name in theorems)
+    text = "\n\n".join(["\n".join(header), *blocks, *([prints] if prints else [])]) + "\n"
     return LeanExport(text, report, tuple(d.name for d in accepted), skipped)
+
+
+def check_axioms(export: LeanExport, lean_output: str) -> list[str]:
+    """Compare Lean's `#print axioms` with the kernel's axiom dependencies (language-spec
+    §18.8): every Lean axiom of a theorem must come from one of its dependencies or be a
+    declaration written as a Lean `axiom`. Returns the mismatches."""
+    printed: dict[str, set[str]] = {}
+    for line in lean_output.splitlines():
+        line = line.strip()
+        if line.startswith("'") and "' depends on axioms: [" in line:
+            name, rest = line[1:].split("' depends on axioms: [", 1)
+            printed[name] = {a.strip() for a in rest.rstrip("]").split(",") if a.strip()}
+        elif line.startswith("'") and line.endswith("' does not depend on any axioms"):
+            printed[line[1:].split("'", 1)[0]] = set()
+    standard = set(LEAN_AXIOMS)
+    own = {_plain(n) for n in export.exported} - {_plain(n) for n in standard}
+    problems = []
+    for result in export.report.results:
+        if result.kind != "theorem" or result.axioms is None:
+            continue
+        found = printed.get(_plain(result.name))
+        if found is None:
+            problems.append(f"{result.name}: no #print axioms output")
+            continue
+        allowed = set(own)
+        for dependency in result.axioms:
+            allowed |= LEAN_AXIOMS.get(dependency, {_plain(dependency)})
+        extra = sorted(found - allowed)
+        if extra:
+            problems.append(
+                f"{result.name}: Lean axioms {extra} are not explained by {list(result.axioms)}"
+            )
+    return problems
+
+
+def _plain(name: str) -> str:
+    """How Lean prints `«a».«b»`: a.b."""
+    return name.replace("«", "").replace("»", "")
 
 
 def _version() -> str:
@@ -129,6 +185,13 @@ def _var(depth: int) -> str:
 
 def _apply(head: str, args: list[str]) -> str:
     return f"({head} {' '.join(args)})" if args else head
+
+
+def _type(ty: Type) -> str:
+    """A type: a sort, a sort parameter, Prop or a function type (interop-spec §3.4)."""
+    if isinstance(ty, tuple):
+        return f"({_type(ty[1])} → {_type(ty[2])})"
+    return "Prop" if ty == PROP_TYPE else _name(ty)
 
 
 class _Writer:
@@ -160,7 +223,8 @@ class _Writer:
         assert d.statement is not None
         self.params = self.signature(d.statement)
         self.statements[d.name] = (d.statement, self.params, d.sort_params)
-        # Sort parameters (fragment L2S) come first as type arguments (interop-spec §3.5).
+        # Sort parameters (fragment L2S) come first as type arguments (interop-spec §3.5);
+        # in L4 they may be instantiated with Prop and function types, which are in Type.
         binders = "".join(f" ({_name(p)} : Type)" for p in d.sort_params)
         binders += "".join(f" ({_name(p)} : {self._param_type(s)})" for p, s in self.params.items())
         statement = self.prop(d.statement, ())
@@ -219,11 +283,11 @@ class _Writer:
         return f"{definition}\n\n{theorem}"
 
     @staticmethod
-    def _param_type(sorts: tuple[str, ...]) -> str:
-        return " → ".join([*(_name(s) for s in sorts), "Prop"])
+    def _param_type(sorts: tuple[Type, ...]) -> str:
+        return " → ".join([*(_type(s) for s in sorts), "Prop"])
 
     def signature(self, statement: Prop) -> Signature:
-        """Schematic variables in order of first occurrence, with argument sorts."""
+        """Schematic variables in order of first occurrence, with argument types."""
         result: Signature = {}
 
         def go(p: Prop, delta: Delta) -> None:
@@ -232,35 +296,62 @@ class _Writer:
             if tag == "atom":
                 result.setdefault(node[1], ())
             elif tag == "pvar":
+                for a in node[2]:
+                    go(a, delta)
                 result.setdefault(node[1], tuple(self.sort_of(a, delta) for a in node[2]))
-            elif tag in ("and", "or", "imp"):
+            elif tag in ("and", "or", "imp", "eq"):
                 go(node[1], delta)
                 go(node[2], delta)
-            elif tag in ("forall", "exists"):
+            elif tag in ("forall", "exists", "lam"):
                 go(node[2], (*delta, node[1]))
+            elif tag in ("app", "pred", "call"):
+                for a in node[2]:
+                    go(a, delta)
 
         go(statement, ())
         return result
 
     # --- propositions and terms (interop-spec §3.4) --------------------------------
 
-    def sort_of(self, term: Prop, delta: Delta) -> str:
+    def sort_of(self, term: Prop, delta: Delta) -> Type:
+        """The type of a term (a sort before fragment L4)."""
         node = self.table.nodes[term]
-        if node[0] == "var":
+        tag = node[0]
+        if tag == "var":
             return delta[-1 - node[1]]
-        return self.consts[node[1]][1]
+        if tag == "call":
+            result = delta[-1 - node[1]]
+            for _ in node[2]:
+                result = result[2]
+            return result
+        if tag == "lam":
+            return ("fun", node[1], self.sort_of(node[2], (*delta, node[1])))
+        if tag == "app":
+            return self.consts[node[1]][1]
+        return PROP_TYPE
 
     def term(self, term: Prop, delta: Delta, replace: dict[Prop, str] | None = None) -> str:
         if replace and term in replace:
             return replace[term]
         node = self.table.nodes[term]
-        if node[0] == "var":
+        tag = node[0]
+        if tag == "var":
             return _var(len(delta) - 1 - node[1])
-        return _apply(_name(node[1]), [self.term(a, delta, replace) for a in node[2]])
+        if tag == "call":
+            head = _var(len(delta) - 1 - node[1])
+            return _apply(head, [self.term(a, delta, replace) for a in node[2]])
+        if tag == "lam":
+            body = self.term(node[2], (*delta, node[1]), replace)
+            return f"(fun ({_var(len(delta))} : {_type(node[1])}) => {body})"
+        if tag == "app":
+            return _apply(_name(node[1]), [self.term(a, delta, replace) for a in node[2]])
+        return self.prop(term, delta)  # a proposition used as a term (fragment L4)
 
     def prop(self, prop: Prop, delta: Delta) -> str:
         node = self.table.nodes[prop]
         tag = node[0]
+        if tag in ("var", "call", "lam", "app"):  # a Prop-typed variable or application
+            return self.term(prop, delta)
         if tag == "false":
             return "False"
         if tag == "atom":
@@ -277,16 +368,16 @@ class _Writer:
         if tag in ("forall", "exists"):
             quantifier = "∀" if tag == "forall" else "∃"
             body = self.prop(node[2], (*delta, node[1]))
-            return f"({quantifier} ({_var(len(delta))} : {_name(node[1])}), {body})"
+            return f"({quantifier} ({_var(len(delta))} : {_type(node[1])}), {body})"
         if tag == "eq":
-            sort = _name(self.sort_of(node[1], delta))
+            sort = _type(self.sort_of(node[1], delta))
             return f"(@Eq {sort} {self.term(node[1], delta)} {self.term(node[2], delta)})"
         symbol = {"and": "∧", "or": "∨", "imp": "→"}[tag]
         return f"({self.prop(node[1], delta)} {symbol} {self.prop(node[2], delta)})"
 
-    def _lambda(self, sorts: tuple[str, ...], delta: Delta, body: str) -> str:
+    def _lambda(self, sorts: tuple[Type, ...], delta: Delta, body: str) -> str:
         binders = " ".join(
-            f"({_var(len(delta) + i)} : {_name(sort)})" for i, sort in enumerate(sorts)
+            f"({_var(len(delta) + i)} : {_type(sort)})" for i, sort in enumerate(sorts)
         )
         return f"(fun {binders} => {body})"
 
@@ -371,7 +462,7 @@ class _Writer:
             motive = self._lambda((sort,), delta, show(prop, (*delta, sort)))
             witness_text = self.term(witness, delta)
             return table.make(("exists", sort, prop)), (
-                f"(@Exists.intro {_name(sort)} {motive} {witness_text} {of})"
+                f"(@Exists.intro {_type(sort)} {motive} {witness_text} {of})"
             )
 
         if rule == "ex_e":
@@ -384,13 +475,13 @@ class _Writer:
             motive = self._lambda((sort,), delta, show(prop, inner))
             x = _var(len(delta))
             return conclusion, (
-                f"(@Exists.elim {_name(sort)} {motive} {show(conclusion)} {of} "
-                f"(fun ({x} : {_name(sort)}) ({_hyp(name)} : {show(prop, inner)}) => {body}))"
+                f"(@Exists.elim {_type(sort)} {motive} {show(conclusion)} {of} "
+                f"(fun ({x} : {_type(sort)}) ({_hyp(name)} : {show(prop, inner)}) => {body}))"
             )
 
         if rule == "eq_refl":
             term = node[2]
-            sort = _name(self.sort_of(term, delta))
+            sort = _type(self.sort_of(term, delta))
             return table.make(("eq", term, term)), f"(@rfl {sort} {self.term(term, delta)})"
 
         if rule == "eq_e":
@@ -401,17 +492,19 @@ class _Writer:
             _, of = self.proof(delta, gamma, of_node)
             motive_text = self._lambda((sort,), delta, show(motive, (*delta, sort)))
             return table.instantiate(motive, (right,)), (
-                f"(@Eq.subst {_name(sort)} {motive_text} {self.term(left, delta)} "
+                f"(@Eq.subst {_type(sort)} {motive_text} {self.term(left, delta)} "
                 f"{self.term(right, delta)} {eq} {of})"
             )
 
         if rule in ("thm", "ax"):
             _, _, name, _, subst, sort_args = node
             statement, signature, sort_params = self.statements[name]
-            args = [_name(sort_args[p]) for p in sort_params]
+            args = [_type(sort_args[p]) for p in sort_params]
             if sort_args:
                 statement = table.rename_sorts(statement, sort_args)
-                signature = {k: tuple(sort_args.get(s, s) for s in v) for k, v in signature.items()}
+                signature = {
+                    k: tuple(rename_type(s, sort_args) for s in v) for k, v in signature.items()
+                }
             for key, sorts in signature.items():
                 if key in subst:
                     params, body = subst[key]

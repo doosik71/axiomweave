@@ -39,8 +39,9 @@
 | ------ | --------- | ---- | --------- |
 | M11 — 고차 논리 (L4) | v0.7 | 함수와 술어를 값으로 다루고 양화하는 단순 타입 고차 논리 단편 | 귀납 원리를 하나의 고차 정리로 표현하고 사용 |
 
-- [ ] **M11 — 고차 논리 (L4)** ([specification.md](specification.md)의 단계 L4, 원래 장기 과제에서 앞당김)
-  - **명세 (초안, 검토 대기):** [logic-spec §18](logic-spec.md#18-단편-l4-고차-논리), [kernel-spec §19](kernel-spec.md#19-단편-l4-고차-논리), [language-spec §18](language-spec.md#18-단편-l4-dsl-고차-논리). 명세 승인 전에는 커널을 구현하지 않는다.
+- [x] **M11 — 고차 논리 (L4)** (구현됨, 미배포; [specification.md](specification.md)의 단계 L4, 원래 장기 과제에서 앞당김)
+  - **결과:** 커널은 새 추론 규칙 없이 타입, `lam`·`call`, 유전 대입을 더했다. 기존 Theory 23개의 선언 2107개는 해시가 그대로이고, 새 검사 25개는 모두 변이 시험으로 확인하였다 ([kernel-spec §19.11](kernel-spec.md#1911-하위-호환과-검증-계획)). 라이브러리 `hol`, `hol.function`, `hol.set`, `hol.nat`(정리 29개)은 Lean 4.36.0 교차 검증과 `#print axioms` 대조를 통과한다.
+  - **명세 (2026-11-30 승인):** [logic-spec §18](logic-spec.md#18-단편-l4-고차-논리), [kernel-spec §19](kernel-spec.md#19-단편-l4-고차-논리), [language-spec §18](language-spec.md#18-단편-l4-dsl-고차-논리).
   - **결정 (2026-11-30):**
     1. β 변환: 커널은 L1처럼 β-정규 항만 받고, 인스턴스화와 대입이 만드는 redex는 커널이 de Bruijn 유전 대입으로 줄인다. 외부 정규화 결과는 믿지 않는다. η는 정의적 동치로 두지 않는다.
     2. 외연성: `hol.funext`, `hol.propext`는 기존 규칙으로 도출되지 않으므로 이름 있는 공리로 둔다. 최소 정책(`STANDARD_AXIOMS`, 변경 없음)과 외연 정책(`EXTENSIONAL_AXIOMS`)을 나누고, 집합 라이브러리는 외연 정책으로 검증한다.

@@ -1,4 +1,4 @@
-"""Theories, declarations, checking and export (language-spec §5, §8, §12, §17).
+"""Theories, declarations, checking and export (language-spec §5, §8, §12, §17, §18).
 
 `Theory.check()` elaborates every proof in declaration order, packs the
 results into a certificate bundle and passes its bytes to the kernel. Only the
@@ -30,6 +30,7 @@ from axiomweave.core.expressions import (
 )
 from axiomweave.errors import AxwError, AxwTypeError, DeclarationError
 from axiomweave.kernel import (
+    EXTENSIONAL_AXIOMS,
     STANDARD_AXIOMS,
     VERIFIED,
     bundle_hash,
@@ -520,7 +521,9 @@ class Theory:
             hashes[d.name] = decl["hash"]
             claimed_axioms[d.name] = frozenset(decl["axioms"])
 
-        if any(isinstance(d, Definition) for d in declarations):
+        if _uses_higher_order(bundle_declarations):
+            self._fragment = "L4"
+        elif any(isinstance(d, Definition) for d in declarations):
             self._fragment = "L2D"
         elif _uses_sort_params(bundle_declarations):
             self._fragment = "L2S"
@@ -537,7 +540,10 @@ class Theory:
             assert report.bundle_error is not None
             error = report.bundle_error
             stage = "environment" if error.code == E_AXIOM_NOT_ALLOWED else "kernel"
-            diagnostic = Diagnostic(stage, f"{error.message} ({error.path})", code=error.code)
+            message = f"{error.message} ({error.path})"
+            if error.code == E_AXIOM_NOT_ALLOWED and "'hol." in error.message:
+                message += "; check with allowed_axioms=EXTENSIONAL_AXIOMS (language-spec §18.5)"
+            diagnostic = Diagnostic(stage, message, code=error.code)
             for decl in bundle_declarations:
                 if decl["kind"] == "theorem":
                     outcome[decl["name"]] = TheoremResult(
@@ -587,8 +593,8 @@ class Theory:
             raise AxwTypeError("allowed_axioms must be a collection of names, not a string")
         policy: dict[str, str] = {}
         for name in names:
-            if name in STANDARD_AXIOMS:
-                policy[name] = STANDARD_AXIOMS[name]
+            if name in EXTENSIONAL_AXIOMS:  # the standard and extensional policies (§18.5)
+                policy[name] = EXTENSIONAL_AXIOMS[name]
             elif name in axiom_json:
                 policy[name] = axiom_json[name]["hash"]
             else:
@@ -728,6 +734,51 @@ def _uses_sort_params(value: Any) -> bool:
         if "sort_params" in value or "sorts" in value:
             return True
         return any(_uses_sort_params(v) for v in value.values())
+    return False
+
+
+_L4_TAGS = frozenset({"lam", "call", "fun"})
+
+
+def _higher_type(value: Any) -> bool:
+    return value == "prop" or isinstance(value, list)
+
+
+def _not_first_order_term(value: Any) -> bool:
+    """A term position holding something other than a variable or constant application:
+    in fragment L4 a proposition used as a term."""
+    return isinstance(value, list) and bool(value) and value[0] not in ("var", "app")
+
+
+def _uses_higher_order(value: Any) -> bool:
+    """True if a declaration JSON uses an L4 construct (language-spec §18.7): a "lam" or
+    "call" term, a function type, the type Prop at a binder, parameter or sort argument,
+    or a proposition where earlier fragments allow only terms."""
+    if isinstance(value, list):
+        if value and isinstance(value[0], str) and value[0] in _L4_TAGS:
+            return True
+        if len(value) == 3 and value[0] in ("forall", "exists") and _higher_type(value[1]):
+            return True
+        if len(value) == 3 and value[0] == "eq" and any(map(_not_first_order_term, value[1:])):
+            return True
+        applied = len(value) == 3 and value[0] in ("pvar", "pred", "app")
+        if applied and isinstance(value[2], list) and any(map(_not_first_order_term, value[2])):
+            return True
+        return any(_uses_higher_order(v) for v in value)
+    if isinstance(value, dict):
+        if value.get("rule") == "all_i" and _higher_type(value.get("sort")):
+            return True
+        for key in ("term", "witness"):
+            if value.get("rule") in ("all_e", "ex_i", "eq_refl") and _not_first_order_term(
+                value.get(key)
+            ):
+                return True
+        if any(_higher_type(p) for p in value.get("params", ())):
+            return True
+        sorts = value.get("sorts")
+        if isinstance(sorts, dict) and any(_higher_type(s) for s in sorts.values()):
+            return True
+        return any(_uses_higher_order(v) for v in value.values())
     return False
 
 

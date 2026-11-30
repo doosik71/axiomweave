@@ -436,3 +436,30 @@ def test_bench_eval_suite_references_and_trace(tmp_path: Path) -> None:
     bad = axw("bench", "--suite", "eval", "--category", "propositional")
     assert bad.returncode == 2 and "unknown category" in bad.stderr
     assert axw("bench", "--timeout", "0").returncode == 2
+
+
+def test_extensional_policy_option(tmp_path: Path) -> None:
+    """`--policy extensional` allows hol.funext and hol.propext (kernel-spec §19.10)."""
+    source = ROOT / "src" / "axiomweave" / "lib" / "hol" / "set.py"
+    assert axw("check", str(source)).returncode == 1
+    result = axw("check", str(source), "--policy", "extensional")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  hol.set.set_ext  [axioms: hol.funext, hol.propext]" in result.stdout
+
+    from axiomweave import EXTENSIONAL_AXIOMS
+    from axiomweave.lib.hol.set import set_theory
+
+    assert set_theory.check(allowed_axioms=EXTENSIONAL_AXIOMS).ok
+    certificate = set_theory.export(tmp_path / "set.axwp")
+    rejected = axw("verify", str(certificate))
+    assert rejected.returncode == 1
+    assert "E_AXIOM_NOT_ALLOWED" in rejected.stdout
+    accepted = axw("verify", str(certificate), "--policy", "extensional")
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+
+
+def test_higher_order_example() -> None:
+    example = ROOT / "examples" / "logic" / "higher_order.py"
+    result = axw("check", str(example), "--policy", "extensional")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  examples.higher_order.zero_add" in result.stdout

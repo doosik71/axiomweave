@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from axiomweave.core.expressions import Prop, Sort, Term, Var, VarKey, _fresh_name
+from axiomweave.core.expressions import Prop, Sort, Term, VarKey, _fresh_name, term_var
 from axiomweave.errors import AxwTypeError, BackendUnavailableError
 
 Status = Literal["found", "none", "unknown"]
@@ -113,9 +113,11 @@ def counterexample(
         raise AxwTypeError(f"timeout_ms must be a positive int, got {timeout_ms!r}")
 
     assumptions = [*context, *extra]
-    target = _open_universals(target, assumptions)
     premises = "context" + (f" + {len(extra)} using" if extra else "")
     solver_name = f"Z3 {z3.get_version_string()}"
+    if any(p.is_higher_order() for p in (target, *assumptions)):  # language-spec §18.8
+        return Counterexample("unknown", None, "higher-order goal", False, premises, solver_name)
+    target = _open_universals(target, assumptions)
     encoder = _Encoder(z3)
     solver = z3.Solver()
     solver.set("timeout", timeout_ms)
@@ -157,7 +159,7 @@ def _open_universals(target: Prop, premises: Sequence[Prop]) -> Prop:
         var = target.var
         name = var.name if var.name not in taken else _fresh_name(var.name, taken)
         taken.add(name)
-        target = target.open(Var(name, var.sort))
+        target = target.open(term_var(name, var.sort))
     return target
 
 

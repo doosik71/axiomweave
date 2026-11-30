@@ -47,6 +47,13 @@ def main(argv: list[str] | None = None) -> int:
         "prove", help="check a Python file, proving theorems without a proof by ctx.prove()"
     )
     prove.add_argument("file", type=Path)
+    for sub in (check, axioms, prove):
+        sub.add_argument(
+            "--policy",
+            choices=("standard", "extensional"),
+            default="standard",
+            help="axiom policy of Theory.check (language-spec §18.5)",
+        )
     bench = commands.add_parser("bench", help="run the automation benchmark (ai-spec §5)")
     bench.add_argument("--solver", action="append", default=[], metavar="NAME")
     bench.add_argument("--category", action="append", default=[], metavar="NAME")
@@ -85,6 +92,13 @@ def main(argv: list[str] | None = None) -> int:
             metavar="NAME=HASH",
             help="additionally allow an axiom with this declaration hash",
         )
+        sub.add_argument(
+            "--policy",
+            choices=("standard", "extensional"),
+            default="standard",
+            help="axiom policy: standard, or extensional with hol.funext and hol.propext "
+            "(kernel-spec §19.10)",
+        )
     args = parser.parse_args(argv)
 
     path = getattr(args, "file", None)
@@ -96,17 +110,18 @@ def main(argv: list[str] | None = None) -> int:
         from axiomweave.interfaces.lsp import main as lsp_main
 
         return lsp_main()
+    allowed = _allowed(getattr(args, "policy", "standard"))
     if args.command == "check" and args.json:
-        return _check_json(args.file)
+        return _check_json(args.file, allowed)
     try:
         if args.command == "check":
-            return _check(args.file)
+            return _check(args.file, allowed)
         if args.command == "search":
             return _search(args.file, args.words)
         if args.command == "axioms":
-            return _axioms(args.file)
+            return _axioms(args.file, allowed)
         if args.command == "prove":
-            return _prove(args.file)
+            return _prove(args.file, allowed)
     except _LoadError as exc:
         print(f"axw: {exc}", file=sys.stderr)
         return 1
@@ -120,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
             args.timeout,
             args.trace,
         )
-    policy = _policy(args.allow)
+    policy = _policy(args.allow, args.policy)
     if policy is None:
         return 2
     if args.command == "verify":
@@ -164,7 +179,16 @@ def _import(path: Path) -> ModuleType:
     return module
 
 
-def _check(path: Path) -> int:
+def _allowed(policy: str) -> list[str] | None:
+    """The axiom names for Theory.check: None is the standard policy (language-spec §18.5)."""
+    if policy != "extensional":
+        return None
+    from axiomweave.kernel import EXTENSIONAL_AXIOMS
+
+    return list(EXTENSIONAL_AXIOMS)
+
+
+def _check(path: Path, allowed: list[str] | None = None) -> int:
     from axiomweave.language.theory import Theory
 
     module = _load_module(path)
@@ -176,13 +200,13 @@ def _check(path: Path) -> int:
         return 1
     ok = True
     for theory in roots:
-        report = theory.check()
+        report = theory.check(allowed)
         print(report)
         ok = ok and report.ok
     return 0 if ok else 1
 
 
-def _check_json(path: Path) -> int:
+def _check_json(path: Path, allowed: list[str] | None = None) -> int:
     """`axw check --json` (tooling-spec §4.3): the results of every root theory."""
     import json
 
@@ -207,7 +231,7 @@ def _check_json(path: Path) -> int:
         ok = bool(roots)
         entries = []
         for theory in roots:
-            report = theory.check()
+            report = theory.check(allowed)
             ok = ok and report.ok
             handles = {d.name: d for d in theory.environment() if isinstance(d, Theorem)}
             theorems = []
@@ -273,7 +297,7 @@ def _roots(path: Path) -> list[Any]:
     return [t for t in theories if id(t) not in imported]
 
 
-def _axioms(path: Path) -> int:
+def _axioms(path: Path, allowed: list[str] | None = None) -> int:
     """`axw axioms` (language-spec §8): axiom dependencies of every theorem."""
     roots = _roots(path)
     if not roots:
@@ -281,7 +305,7 @@ def _axioms(path: Path) -> int:
         return 1
     ok = True
     for theory in roots:
-        report = theory.check()
+        report = theory.check(allowed)
         ok = ok and report.ok
         print(f"theory {theory.name}")
         width = max((len(r.name) for r in report.results), default=0) + 2
@@ -297,7 +321,7 @@ def _axioms(path: Path) -> int:
     return 0 if ok else 1
 
 
-def _prove(path: Path) -> int:
+def _prove(path: Path, allowed: list[str] | None = None) -> int:
     """`axw prove` (language-spec §8): check with ctx.prove() as the missing proofs."""
     from axiomweave.errors import TacticError
     from axiomweave.language.theory import Theorem
@@ -328,7 +352,7 @@ def _prove(path: Path) -> int:
                 attempted.append(decl)
     ok = True
     for theory in roots:
-        report = theory.check()
+        report = theory.check(allowed)
         print(report)
         ok = ok and report.ok
     for decl in attempted:
@@ -443,11 +467,12 @@ def _imports_closure(theory: object) -> list[object]:
     return result
 
 
-def _policy(allow: list[str]) -> dict[str, str] | None:
-    """The standard allow list plus `--allow` entries (None on a usage error)."""
-    from axiomweave.kernel import STANDARD_AXIOMS
+def _policy(allow: list[str], base: str = "standard") -> dict[str, str] | None:
+    """The standard or extensional allow list plus `--allow` entries (None on a usage
+    error)."""
+    from axiomweave.kernel import EXTENSIONAL_AXIOMS, STANDARD_AXIOMS
 
-    policy = dict(STANDARD_AXIOMS)
+    policy = dict(EXTENSIONAL_AXIOMS if base == "extensional" else STANDARD_AXIOMS)
     for item in allow:
         name, sep, value = item.partition("=")
         if not sep:
@@ -518,7 +543,7 @@ def _graph(
 
 
 def _export_lean(path: Path, output: Path, policy: dict[str, str], check: bool) -> int:
-    from axiomweave.backends.lean import ExportError, export_lean
+    from axiomweave.backends.lean import ExportError, check_axioms, export_lean
 
     try:
         result = export_lean(path.read_bytes(), policy)
@@ -560,7 +585,13 @@ def _export_lean(path: Path, output: Path, policy: dict[str, str], check: bool) 
         print(checked.stdout + checked.stderr, end="")
         print("lean      FAILED")
         return 1
-    print("lean      ok")
+    problems = check_axioms(result, checked.stdout)  # language-spec §18.8
+    for problem in problems:
+        print(f"axioms    {problem}")
+    if problems:
+        print("lean      FAILED (axiom dependencies)")
+        return 1
+    print("lean      ok (axiom dependencies agree)")
     return 0
 
 

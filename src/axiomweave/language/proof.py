@@ -1,5 +1,5 @@
 """Proof context: goal tactics, forward rules and derivation building
-(language-spec §6–7, §12.5–12.6, §13.3–13.4, §14.4).
+(language-spec §6–7, §12.5–12.6, §13.3–13.4, §14.4, §18.6).
 
 Tactics build a kernel derivation tree (kernel-spec §5, §13.5) whose open
 positions are `_Goal` objects. Propositions and terms stay named while the
@@ -13,20 +13,29 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from axiomweave.core.expressions import (
+    PROP_TYPE,
     Eq,
     Falsehood,
+    Fun,
+    Lam,
     PredicateSymbol,
     Prop,
     SchemaValue,
     Sort,
     SortParam,
     Term,
-    Var,
     VarKey,
+    _binder_var,
     _fresh_name,
+    as_type,
+    is_higher_type,
     is_local_name,
+    term_var,
+    to_expr,
+    to_term,
+    type_json,
 )
-from axiomweave.errors import AxwTypeError, ScopeError, TacticError
+from axiomweave.errors import AxwTypeError, DeclarationError, ScopeError, TacticError
 
 Context = tuple[tuple[str, Prop], ...]
 Variables = tuple[Term, ...]
@@ -94,6 +103,8 @@ def unify_sorts(
     def sort(p: Sort, t: Sort) -> bool:
         if p.name in params:
             return mapping.setdefault(p.name, t) == t
+        if isinstance(p, Fun) and isinstance(t, Fun):
+            return sort(p.domain, t.domain) and sort(p.codomain, t.codomain)
         return p == t
 
     def term(p: Term, t: Term) -> bool:
@@ -102,7 +113,16 @@ def unify_sorts(
             return False
         if pn[0] == "var":
             return True
-        if pn[1] != tn[1] or len(pn[2]) != len(tn[2]):
+        if pn[0] == "prop":
+            return prop(pn[1], tn[1])
+        if pn[0] == "lam":
+            return sort(pn[1].sort, tn[1].sort) and term(pn[2], tn[2])
+        if pn[0] == "call":
+            if not term(pn[1], tn[1]):
+                return False
+        elif pn[1] != tn[1]:
+            return False
+        if len(pn[2]) != len(tn[2]):
             return False
         return all(term(a, b) for a, b in zip(pn[2], tn[2], strict=True))
 
@@ -120,6 +140,8 @@ def unify_sorts(
             return all(term(a, b) for a, b in zip(p.args, t.args, strict=True))
         if tag == "eq":
             return all(term(a, b) for a, b in zip(p.sides, t.sides, strict=True))
+        if tag == "term":
+            return term(p.term, t.term)
         if tag in ("forall", "exists"):
             return sort(p.var.sort, t.var.sort) and prop(p.body, t.body)
         return prop(p.left, t.left) and prop(p.right, t.right)
@@ -197,7 +219,7 @@ def _realize(node: Any, scope: Variables) -> Any:
             params, body = node.values[name]
             if params:
                 encoded[name] = {
-                    "params": [p.sort.name for p in params],
+                    "params": [type_json(p.sort) for p in params],
                     "body": body.to_json((*scope, *params)),
                 }
             else:
@@ -340,6 +362,13 @@ class ProofContext:
         return value
 
     @staticmethod
+    def _value(value: object) -> Term:
+        """A term of any type; a proposition is a term of type Prop (language-spec §18.6)."""
+        if not isinstance(value, Term | Prop):
+            raise AxwTypeError(f"expected a Term, got {type(value).__name__}")
+        return to_term(value)
+
+    @staticmethod
     def _expect(prop: Prop, tag: str, what: str) -> tuple[Prop, Prop]:
         if prop.tag != tag:
             symbol = {"and": "∧", "or": "∨", "imp": "→"}[tag]
@@ -396,12 +425,13 @@ class ProofContext:
         goal = self._current()
         if goal.target.tag == "forall":
             target = goal.target
-            var = Var(self._fresh_var(name, target.var, target, goal), target.var.sort)
+            var = term_var(self._fresh_var(name, target.var, target, goal), target.var.sort)
             sub = goal.with_var(var, target.open(var))
-            goal.solution = {"rule": "all_i", "sort": var.sort.name, "_var": var, "body": sub}
+            solution = {"rule": "all_i", "sort": type_json(var.sort), "_var": var, "body": sub}
+            goal.solution = solution
             self._var_scopes[var.name] = (var.sort.name, sub.names)
             self._replace([sub])
-            return var
+            return to_expr(var)
         a, b = self._expect(goal.target, "imp", "intro")
         h = self._fresh(name)
         sub = goal.extended(h, a, b)
@@ -470,6 +500,13 @@ class ProofContext:
             fact = settled
         fact = self._fact(fact)
         self._in_scope(fact, goal)
+        matched = self._pattern_instance(fact, goal.target)
+        if matched is not None:
+            fact = matched
+            if fact.prop == goal.target:
+                goal.solution = fact._derivation
+                self._replace([])
+                return
         premises: list[Prop] = []
         prop = fact.prop
         while prop.tag == "imp":
@@ -529,7 +566,7 @@ class ProofContext:
         goal = self._current()
         target = goal.target
         self._expect_quantifier(target, "exists", "exists")
-        t = self._term(term)
+        t = self._value(term)
         if t.sort != target.var.sort:
             raise TacticError(f"exists: witness {t} has sort {t.sort}, expected {target.var.sort}")
         self._check_free(t.free_vars(), goal, "exists")
@@ -544,7 +581,7 @@ class ProofContext:
 
     def obtain(
         self, fact: Fact, names: tuple[str | None, str | None] | None = None
-    ) -> tuple[Term, Fact]:
+    ) -> tuple[Any, Fact]:
         """Use `∃x:S. A`: add a variable y and hypothesis A[y/x] to the current goal."""
         goal = self._current()
         fact = self._fact(fact)
@@ -552,7 +589,7 @@ class ProofContext:
         prop = fact.prop
         self._expect_quantifier(prop, "exists", "obtain")
         var_name, hyp_name = names if names is not None else (None, None)
-        var = Var(self._fresh_var(var_name, prop.var, prop, goal), prop.var.sort)
+        var = term_var(self._fresh_var(var_name, prop.var, prop, goal), prop.var.sort)
         h = self._fresh(hyp_name)
         opened = prop.open(var)
         sub = goal.with_var(var, goal.target).extended(h, opened, goal.target)
@@ -565,7 +602,7 @@ class ProofContext:
         }
         self._var_scopes[var.name] = (var.sort.name, sub.names - {f"h:{h}"})
         self._replace([sub])
-        return var, Fact(opened, _hyp(h), sub.names)
+        return to_expr(var), Fact(opened, _hyp(h), sub.names)
 
     @contextmanager
     def focus(self) -> Iterator[None]:
@@ -634,7 +671,7 @@ class ProofContext:
             params = frozenset(f.ref.sort_params)
             body = f.statement
             for term in terms:
-                t = self._term(term)
+                t = self._value(term)
                 if body.tag != "forall" or not unify_sorts(body.var, t, params, mapping):
                     raise TacticError(f"spec: {t} does not fit {f}")
                 body = body.body
@@ -647,7 +684,7 @@ class ProofContext:
             raise TacticError("spec needs at least one term")
         prop, derivation, scope = f.prop, f._derivation, f._scope
         for term in terms:
-            t = self._term(term)
+            t = self._value(term)
             self._expect_quantifier(prop, "forall", "spec")
             if t.sort != prop.var.sort:
                 raise TacticError(f"spec: {t} has sort {t.sort}, expected {prop.var.sort}")
@@ -669,7 +706,7 @@ class ProofContext:
         taken = set(self._used_vars)
         for thing in things:
             taken |= thing.var_names() if isinstance(thing, Prop) else set(thing._names or ())
-        return Var(_fresh_name("z", taken), sort)
+        return term_var(_fresh_name("z", taken), sort)
 
     def _symm_derivation(self, derivation: Any, t: Term, u: Term) -> dict[str, Any]:
         """u = t from a derivation of t = u (logic-spec §13.5)."""
@@ -709,7 +746,7 @@ class ProofContext:
 
     def refl(self, term: Term) -> Fact:
         """t = t."""
-        t = self._term(term)
+        t = self._value(term)
         return Fact(Eq(t, t), {"rule": "eq_refl", "term": t}, self._scope_of(t.free_vars()))
 
     def symm(self, f: Fact) -> Fact:
@@ -805,6 +842,70 @@ class ProofContext:
             self._resolve("arith.induction"), {motive: ((target.var,), target.body)}
         )
         self.apply(schema)
+
+    # --- extensionality (language-spec §18.6) --------------------------------------------
+
+    def _hol(self, name: str) -> Any:
+        try:
+            return self._resolve(name)
+        except DeclarationError as exc:
+            raise TacticError(f"{exc}; it is in axiomweave.lib.hol") from None
+
+    def funext(self, name: str | None = None) -> Any:
+        """Turn a goal f = g between functions into ∀x. f(x) = g(x) with `hol.funext`, then
+        introduce x (named `name`) and return it."""
+        goal = self._current()
+        f, g = self._sides(goal.target, "funext")
+        if not isinstance(f.sort, Fun):
+            raise TacticError(f"funext needs an equality of functions, got {goal.target}")
+        sorts = {"A": f.sort.domain, "B": f.sort.codomain}
+        fact = self._instance(self._hol("hol.funext"), None, sorts)
+        self.apply(self.spec(fact, f, g))
+        return self.intro(name)
+
+    def propext(self) -> None:
+        """Split a goal A = B between propositions into A → B and B → A with
+        `hol.propext`."""
+        goal = self._current()
+        a, b = self._sides(goal.target, "propext")
+        if a.sort != PROP_TYPE:
+            raise TacticError(f"propext needs an equality of propositions, got {goal.target}")
+        fact = self._instance(self._hol("hol.propext"), None)
+        self.apply(self.spec(fact, a, b))
+
+    # --- higher-order pattern matching (language-spec §18.6) ---------------------------
+
+    def _pattern_instance(self, fact: Fact, target: Prop) -> Fact | None:
+        """Instantiate the leading ∀ binders of `fact` by matching one of its conclusions
+        against `target`, if a binder has a function type or type Prop. Returns None when
+        the fact has no such binder."""
+        body = fact.prop
+        metas: list[Term] = []
+        while body.tag == "forall":
+            metas.append(body.var)
+            body = body.body
+        if not any(is_higher_type(m.sort) for m in metas):
+            return None
+        keys = {m.key for m in metas}
+        conclusions = [body]
+        while conclusions[-1].tag == "imp":
+            conclusions.append(conclusions[-1].right)
+        for premises, conclusion in enumerate(conclusions):
+            solution: dict[VarKey, Term] = {}
+            if not _match_prop(conclusion, target, keys, {}, solution):
+                continue
+            if set(solution) != keys:
+                continue
+            instance = self.spec(fact, *(solution[m.key] for m in metas))
+            rest = instance.prop
+            for _ in range(premises):
+                rest = rest.right
+            if rest == target:
+                return instance
+        raise TacticError(
+            f"apply: no higher-order pattern instance of {fact.prop} concludes {target}; "
+            "instantiate it with ctx.spec"
+        )
 
     # --- propositional automation (ai-spec §3.2) -----------------------------------------
 
@@ -1041,9 +1142,9 @@ class ProofContext:
         given: dict[str, Sort] = {}
         for key, value in (sorts or {}).items():
             name = key.name if isinstance(key, SortParam) else key
-            if not isinstance(name, str) or not isinstance(value, Sort):
+            if not isinstance(name, str) or not (isinstance(value, Sort) or value is Prop):
                 raise TacticError("sorts maps sort parameters to sorts")
-            given[name] = value
+            given[name] = as_type(value)
         if set(given) != set(ref.sort_params):
             expected = ", ".join(ref.sort_params) or "none"
             raise TacticError(f"{ref.name} takes sort parameters: {expected}; got {sorted(given)}")
@@ -1088,7 +1189,7 @@ class ProofContext:
             "subst": _Subst(values),
         }
         if sort_args:
-            derivation["sorts"] = {key: value.name for key, value in sort_args.items()}
+            derivation["sorts"] = {key: type_json(value) for key, value in sort_args.items()}
         return Fact(statement.instantiate(values), derivation, scope)
 
     @staticmethod
@@ -1105,12 +1206,96 @@ class ProofContext:
         if not (isinstance(value, tuple) and len(value) == 2):
             raise TacticError(f"the value for {name} must be a (variables, Prop) pair")
         params_obj, body = value
-        params = tuple(params_obj) if isinstance(params_obj, Sequence) else (params_obj,)
+        given = tuple(params_obj) if isinstance(params_obj, Sequence) else (params_obj,)
+        try:
+            params = tuple(_binder_var(p, "substitution") for p in given)
+        except AxwTypeError:
+            params = ()
         if len(params) != len(sorts) or any(
-            not (isinstance(p, Term) and p.is_var) or p.sort != s
-            for p, s in zip(params, sorts, strict=False)
+            p.sort != s for p, s in zip(params, sorts, strict=False)
         ):
             raise TacticError(f"the variables for {name} must have sorts {list(map(str, sorts))}")
         if len({p.name for p in params}) != len(params):
             raise TacticError(f"the variables for {name} must have distinct names")
+        if isinstance(body, Term) and body.sort == PROP_TYPE:
+            body = to_expr(body)
         return params, self._prop(body)
+
+
+# --- higher-order pattern matching (language-spec §18.6) ---------------------------------
+
+Bound = dict[VarKey, Term]  # pattern binder -> target binder
+
+
+def _match_prop(
+    p: Prop, t: Prop, metas: set[VarKey], bound: Bound, solution: dict[VarKey, Term]
+) -> bool:
+    """Match pattern `p` against `t`; metavariables in pattern position are solved, others
+    are left for the final comparison."""
+    if p.tag == "term" and _meta_head(p.term, metas) is not None:
+        return _match_term(p.term, to_term(t), metas, bound, solution)
+    if p.tag != t.tag:
+        return False
+    tag = p.tag
+    if tag == "false":
+        return True
+    if tag == "atom":
+        return p.name == t.name
+    if tag in ("and", "or", "imp"):
+        return _match_prop(p.left, t.left, metas, bound, solution) and _match_prop(
+            p.right, t.right, metas, bound, solution
+        )
+    if tag in ("forall", "exists"):
+        if p.var.sort != t.var.sort:
+            return False
+        inner = {**bound, p.var.key: t.var}
+        return _match_prop(p.body, t.body, metas, inner, solution)
+    if tag in ("pvar", "pred") and p._node[1] != t._node[1]:
+        return False
+    pairs = list(zip(p.terms(), t.terms(), strict=False))
+    if len(p.terms()) != len(t.terms()):
+        return False
+    return all(_match_term(a, b, metas, bound, solution) for a, b in pairs)
+
+
+def _meta_head(term: Term, metas: set[VarKey]) -> Term | None:
+    head = term._node[1] if term.tag == "call" else term
+    return head if head.is_var and head.key in metas else None
+
+
+def _match_term(
+    p: Term, t: Term, metas: set[VarKey], bound: Bound, solution: dict[VarKey, Term]
+) -> bool:
+    head = _meta_head(p, metas)
+    if head is not None:
+        args = p._node[2] if p.tag == "call" else ()
+        keys = [a.key if a.is_var else None for a in args]
+        if any(k is None or k not in bound for k in keys) or len(set(keys)) != len(keys):
+            return True  # not a pattern: checked when the instance is compared
+        params = [bound[k] for k in keys if k is not None]
+        value = Lam(params, t) if params else t
+        targets = {v.key for v in bound.values()}
+        if value.free_vars() & targets or value.sort != head.sort:
+            return False
+        previous = solution.setdefault(head.key, value)
+        return previous == value
+    if p.tag != t.tag:
+        return False
+    tag = p.tag
+    if tag == "var":
+        if p.key in bound:
+            return t.is_var and t.key == bound[p.key].key
+        return t == p
+    if tag == "prop":
+        return _match_prop(p._node[1], t._node[1], metas, bound, solution)
+    if tag == "lam":
+        pv, tv = p._node[1], t._node[1]
+        if pv.sort != tv.sort:
+            return False
+        return _match_term(p._node[2], t._node[2], metas, {**bound, pv.key: tv}, solution)
+    if tag == "app" and p._node[1] != t._node[1]:
+        return False
+    pc, tc = p.children(), t.children()
+    if len(pc) != len(tc):
+        return False
+    return all(_match_term(a, b, metas, bound, solution) for a, b in zip(pc, tc, strict=True))

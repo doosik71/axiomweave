@@ -173,9 +173,9 @@ class _Matcher:
 
 
 def _target_var(key: VarKey, sort: Any) -> Term:
-    from axiomweave.core.expressions import Var
+    from axiomweave.core.expressions import term_var
 
-    return Var(key[0], sort)
+    return term_var(key[0], sort)
 
 
 # --- candidates and results (ai-spec §4.2, §4.4) -------------------------------------
