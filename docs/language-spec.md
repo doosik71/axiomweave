@@ -1255,6 +1255,29 @@ from axiomweave.lib.arithmetic.modular import mod_theory, sub, ite, mod, div, di
 
 - 증명의 다항식 등식은 `ring`의 정규화기([interop-spec.md §5.5](interop-spec.md))를 직접 써서 닫는다. 정규화기는 SymPy를 쓰지 않으므로 라이브러리는 선택 의존성 없이 검증된다.
 
+### 14.12. 함수로서의 최대공약수
+
+Theory `arith.gcd`(`arith.mod`, `arith.prime`을 가져옴)는 최대공약수를 함수로 정의한다. 유클리드 호제법은 재귀 호출에서 인자가 바뀌므로 커널의 원시 재귀로 쓸 수 없어, **유계 탐색**으로 정의하고 호제법은 정리로 증명한다.
+
+| 정의 | 정의 등식 |
+| ---- | --------- |
+| `gmax(a, b, n)` | $\mathrm{gmax}(a, b, 0) = 0$, $\mathrm{gmax}(a, b, S n) = \mathrm{ite}(\mathrm{dvdb}(S n, a) \cdot \mathrm{dvdb}(S n, b),\ S n,\ \mathrm{gmax}(a, b, n))$ — $a$, $b$를 함께 나누는 $n$ 이하의 가장 큰 수 (없으면 0) |
+| `gcd(a, b)` | $\mathrm{gmax}(a, b, a + b)$ |
+| `coprime(a, b)` (축약 표기) | $\gcd(a, b) = 1$ |
+
+| 분류 | 핸들 | 명제 |
+| ---- | ---- | ---- |
+| 탐색 | `gmax_zero`, `gmax_succ`, `gmax_succ_of_dvd`, `gmax_succ_of_not_dvd_left`, `gmax_succ_of_not_dvd_right` | 정의 등식과 두 경우의 값 |
+| | `gmax_dvd`, `le_gmax` | $1 \le n \to \mathrm{gmax} \mid a \land \mathrm{gmax} \mid b$, 공약수 $1 \le d \le n$은 $d \le \mathrm{gmax}$ |
+| 최대공약수 | `gcd_spec` | $\mathrm{is\_gcd}(\gcd(a, b), a, b)$ (§14.8의 관계와 일치) |
+| | `gcd_dvd_left`, `gcd_dvd_right`, `dvd_gcd` | $\gcd \mid a$, $\gcd \mid b$, $d \mid a \to d \mid b \to d \mid \gcd(a, b)$ |
+| | `gcd_comm`, `gcd_zero_right`, `gcd_zero_left`, `gcd_self`, `gcd_one_left`, `gcd_one_right` | 대칭과 특수값 |
+| | `gcd_mul_right`, `gcd_rec`, `gcd_eq_zero`, `gcd_le_left` | $\gcd(a k, b k) = \gcd(a, b) k$, $b \ne 0 \to \gcd(a, b) = \gcd(b, a \bmod b)$ (호제법), $\gcd = 0 \to a = b = 0$, $a \ne 0 \to \gcd(a, b) \le a$ |
+| 서로소 | `coprime_comm`, `coprime_one_left`, `coprime_of_prime` | $\mathrm{prime}(p) \to \lnot\, p \mid a \to \gcd(p, a) = 1$ |
+
+- `gcd_spec`의 증명: $a + b = 0$이면 둘 다 0이다. 그렇지 않으면 `exists_gcd`의 $g$와 탐색 결과 $G$가 $G \mid g$이고(최대성), $g \le a + b$라서 $g \le G$이므로(탐색) $G = g$이다.
+- 구체적인 값은 `gcd_rec`와 `mod_unique`로 계산한다 (예: $\gcd(12, 18) = \gcd(18, 12) = \gcd(12, 6) = \gcd(6, 0) = 6$).
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.

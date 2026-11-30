@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from axiomweave import Definition, Eq, ForAll, ProofContext, Prop, Status, Theory, Var
+from axiomweave import Definition, Eq, ForAll, Ne, ProofContext, Prop, Status, Theory, Var
 from axiomweave.backends.lean import export_lean
 from axiomweave.errors import AxwTypeError, DeclarationError, TacticError
 from axiomweave.kernel import STANDARD_AXIOMS, check_bundle
@@ -293,3 +293,48 @@ def lt_(a: object, b: object) -> Prop:
     from axiomweave.lib.arithmetic.order import lt
 
     return lt(a, b)  # type: ignore[arg-type]
+
+
+def test_gcd_library_is_verified_from_arith_alone() -> None:
+    from axiomweave.lib.arithmetic.gcd import gcd_theory
+
+    report = gcd_theory.check()
+    assert report.ok, str(report)
+    for result in report.results:
+        assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)
+
+
+def test_gcd_computes_by_euclid_steps() -> None:
+    from axiomweave.lib.arithmetic.gcd import gcd, gcd_rec, gcd_theory, gcd_zero_right
+    from axiomweave.lib.arithmetic.modular import mod_unique
+
+    thy = Theory("demo.gcdcalc", imports=[gcd_theory])
+
+    @thy.theorem
+    def gcd_12_18() -> Prop:
+        return Eq(gcd(numeral(12), numeral(18)), numeral(6))
+
+    @thy.proof(gcd_12_18)
+    def _(ctx: ProofContext) -> None:
+        def step(a: int, b: int, q: int, r: int) -> None:
+            """gcd(a, b) → gcd(b, r) with a = b·q + r, r < b."""
+            nonzero = ctx.have(Ne(numeral(b), zero))
+            with ctx.focus():
+                ctx.norm_num()
+            ctx.rewrite(ctx.mp(ctx.spec(ctx.thm(gcd_rec), numeral(a), numeral(b)), nonzero))
+            below = ctx.have(lt_(numeral(r), numeral(b)))
+            with ctx.focus():
+                ctx.decide()
+            total = ctx.have(Eq(add(mul(numeral(b), numeral(q)), numeral(r)), numeral(a)))
+            with ctx.focus():
+                ctx.norm_num()
+            unique = ctx.spec(ctx.thm(mod_unique), numeral(b), numeral(q), numeral(r), numeral(a))
+            ctx.rewrite(ctx.and_left(ctx.mp(ctx.mp(unique, below), total)))
+
+        step(12, 18, 0, 12)
+        step(18, 12, 1, 6)
+        step(12, 6, 2, 0)
+        ctx.exact(ctx.spec(ctx.thm(gcd_zero_right), numeral(6)))
+
+    result = thy.check().results[-1]
+    assert result.status is Status.VERIFIED, result.diagnostics
