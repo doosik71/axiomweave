@@ -103,7 +103,7 @@ flowchart TD
 
 ## 4. Language Examples
 
-> 4.1의 명제 논리 예제는 현재 구현(v0.1, L0)으로 실행할 수 있다. 일차 술어 논리(L1)와 등식(L2) 예제는 [examples/logic/first_order.py](examples/logic/first_order.py)와 [examples/logic/equality.py](examples/logic/equality.py)에 있다. 4.2와 4.3은 실수 이론 등 이후 단계의 **설계 예정 API** 예시이다. v0.1 API의 규범적 정의는 [docs/language-spec.md](docs/language-spec.md)를 따른다.
+> 4.1의 명제 논리 예제는 현재 구현으로 실행할 수 있다. 일차 술어 논리(L1)와 등식(L2) 예제는 [examples/logic/first_order.py](examples/logic/first_order.py)와 [examples/logic/equality.py](examples/logic/equality.py)에 있다. 4.2와 4.3은 실수 이론 등 이후 단계의 **설계 예정 API** 예시이다. 현재 API의 규범적 정의는 [docs/language-spec.md](docs/language-spec.md)를 따른다.
 
 ### 4.1. Propositional Logic
 
@@ -333,11 +333,11 @@ Candidate proof -> Kernel check -> Verified theorem OR rejection
 
 커널 내부에서 임의 Python 코드, 플러그인 또는 외부 솔버를 호출하지 않는 것을 원칙으로 한다. 신뢰되지 않는 증명 데이터는 검증된 형식으로 파싱하고, 생성 환경과 검증 환경은 프로세스 수준에서 분리하는 것을 목표로 한다.
 
-| 검증 상태(예정)     | 의미                                                      |
+| 검증 상태           | 의미                                                      |
 | ------------------- | --------------------------------------------------------- |
 | `UNPROVEN`          | 명제 선언 또는 미완성 증명                                |
 | `VERIFIED`          | 자체 커널이 허용된 공리 및 규칙 아래 검증                 |
-| `EXTERNAL_VERIFIED` | 명시한 외부 검증 환경에서 검증되었으나 자체 검증은 미완료 |
+| `EXTERNAL_VERIFIED` | (미구현) 명시한 외부 검증 환경에서 검증되었으나 자체 검증은 미완료 |
 | `REJECTED`          | 증명 객체 또는 추론 단계 검증 실패                        |
 
 `VERIFIED`는 무조건적인 진리 보증이 아니라 사용된 논리 체계, 공리, 구현의 정확성에 상대적인 검증 결과이다. 검증 실패나 탐색 시간 초과는 명제가 거짓이라는 뜻이 아니다.
@@ -436,7 +436,7 @@ PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
 - [x] **M2 — AxiomWeave v0.1:** Python DSL, 기본 전술, 명제 논리 정리 라이브러리(`classical`, `propositional`) 및 CLI
 - [x] **M3 — Arithmetic:** 타입이 지정된 항, 양화사, 등식, 자연수 및 귀납법 ([logic-spec §12–§14](docs/logic-spec.md#12-단편-l1-일차-술어-논리), 표준 Theory `arith`)
 - [x] **M4 — Interoperability:** SymPy, SMT, Lean 연계와 검증 가능한 인증서 변환 (Lean 4 내보내기와 Lean 4.34.1·4.36.0 교차 검증, Z3 반례 탐색, SymPy 다항식 등식 전술: [interop-spec](docs/interop-spec.md))
-- [x] **M5 — AxiomAI:** 정리 검색, 자동 증명 탐색 및 벤치마크 (`ctx.auto()`, `ctx.search()`/`axw search`, `ctx.prove()`, `axw bench` 60문제 중 provable 51문제 해결; 학습된 정책은 이후 과제: [ai-spec](docs/ai-spec.md))
+- [x] **M5 — AxiomAI:** 정리 검색, 자동 증명 탐색 및 벤치마크 (`ctx.auto()`, `ctx.search()`/`axw search`, `ctx.prove()`, `axw bench`; 완료 시점 60문제 중 provable 51문제, 현재 90문제 중 provable 75문제 가운데 74문제 해결; 학습된 정책은 이후 과제: [ai-spec](docs/ai-spec.md))
 - [x] **M6 — Tooling:** Jupyter, IDE 및 증명 지식 그래프 (인증서 의존 그래프 `axw graph`, Jupyter 표시와 예제 노트북, 표준 입출력 언어 서버 `axw lsp`: [tooling-spec](docs/tooling-spec.md))
 - [ ] **Long-term:** 고차 논리, 의존 타입 및 고급 수학 라이브러리 연구
 
