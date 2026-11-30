@@ -290,6 +290,7 @@ Lean 교차 검증(`axw export-lean --check`)에는 Python 의존성이 아닌 L
 ```text
 axiomweave/
 ├── README.md, CHANGELOG.md, LICENSE, AGENTS.md
+├── .github/workflows/ci.yml      # 린트, 타입 검사, 테스트, 벤치마크 일부
 ├── pyproject.toml, uv.lock, .python-version
 ├── axw, axw.bat                   # uv run 없이 axw를 실행하는 래퍼
 ├── src/axiomweave/
@@ -410,6 +411,8 @@ uv run ruff format --check .
 # 정적 타입 검사
 uv run mypy src/axiomweave
 ```
+
+GitHub Actions([.github/workflows/ci.yml](.github/workflows/ci.yml))는 `master` 푸시와 풀 리퀘스트마다 Ubuntu와 Windows에서 위 검사와 벤치마크의 빠른 부분(참조 증명 검증, 명제·일차 범주의 `auto`)을 실행한다. 전체 벤치마크는 수 분이 걸리므로 CI에 넣지 않는다.
 
 테스트 전략은 정상 증명뿐 아니라 잘못된 증명의 거부를 중점적으로 다룬다. 잘못된 전제, 자유 변수 유출, 양화 규칙 위반, 순환 참조, 허용되지 않은 공리와 인증서 변조 등을 포함한다. Hypothesis 기반 속성 테스트 및 외부 증명 시스템과의 제한적 교차 검증도 추진한다.
 

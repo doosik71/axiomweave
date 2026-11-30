@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Format
+        run: uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy src/axiomweave
+      - name: Tests
+        run: uv run pytest -q
+      # The full benchmark takes minutes; CI runs only the fast parts.
+      - name: Benchmark reference proofs
+        run: uv run axw bench --check-references
+      - name: Benchmark smoke run
+        run: uv run axw bench --category propositional --category first_order --solver auto
