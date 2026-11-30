@@ -1077,6 +1077,7 @@ $\mathrm{type}_\Delta(t)$는 항의 타입을 계산하거나 `E_TYPE`(인덱스
 - `over`는 `["fun", S1, … ρ]` 꼴(§19.2의 타입 인코딩)이며 $S_i$와 ρ(`"prop"` 허용)는 수락된 종이어야 한다. 그 밖의 꼴은 `E_DEFINITION`.
 - `pred`는 L4 항이며 $\cdot \vdash P : \tau \to \mathsf{Prop}$이어야 한다 (`E_TYPE`). 자유 인덱스, `atom`, `pvar`가 있으면 `E_DEFINITION`. 정의하는 종과 `rep`를 참조하면 아직 수락되지 않았으므로 `E_UNKNOWN_DECL`이다.
 - 환경에 `hol.funext`, `hol.propext`가 표준 해시(§19.10)로 수락되어 있어야 한다 (`E_DEFINITION`, logic-spec §19.3의 공리 의존성).
+- (D8, 검토 대기) `typedef`를 담은 번들에서는 `sort_params`를 가진 모든 공리 선언이 표준 공리(`hol.funext`)여야 한다. 아니면 번들 전체를 거부한다 (`E_DEFINITION`, logic-spec §19.6).
 - `spec`의 `exists`는 앞서 `VERIFIED`된 정리여야 하며(`E_UNKNOWN_DECL`, `E_HASH_MISMATCH`), 그 명제는 `["exists", τ, Q]` (τ는 `args`·`result`의 커리 타입)이고 `sort_params`가 없어야 한다 (`E_DEFINITION`). 상수는 `args`·`result`의 일차 서명으로 수락된다.
 - 선언 해시는 다른 선언과 같이 `hash`를 뺀 객체의 해시이다.
 
@@ -1097,7 +1098,7 @@ $\mathrm{type}_\Delta(t)$는 항의 타입을 계산하거나 `E_TYPE`(인덱스
 | 사례 | 오류 코드 |
 | ---- | --------- |
 | L4T가 아닌 번들의 `typedef`, `spec`, 위 참조 노드 | `E_FRAGMENT` |
-| `over`가 허용된 꼴이 아님, `pred`에 스키마 변수·자유 인덱스, 외연 공리가 없거나 해시가 다름 | `E_DEFINITION` |
+| `over`가 허용된 꼴이 아님, `pred`에 스키마 변수·자유 인덱스, 외연 공리가 없거나 해시가 다름, 종 매개변수를 가진 비표준 공리 (D8) | `E_DEFINITION` |
 | `pred`의 타입이 `over → prop`이 아님 | `E_TYPE` |
 | `pred`가 정의하는 종이나 그 `rep`를 참조(순환), 수락되지 않은 종 | `E_UNKNOWN_DECL` |
 | 종이나 `rep`의 이름이 이미 있음 | `E_DUPLICATE_DECL` |

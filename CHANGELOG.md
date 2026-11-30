@@ -6,6 +6,7 @@
 
 ### 문서
 
+- M12a 확인 과제: L4와 Lambek–Scott 체계를 대조하여(토포스에서는 유일 선택이 성립) `typedef`의 보존성 근거를 상대화 번역으로 바꾸고, 조건 D8을 제안하였다. Lean 실험에 `Quotient`·`Subtype` 정수 표현의 덧셈 보존 전단사(선택 없음)를 더하였다. L2D 원시 재귀 정의의 근거 범위 문제를 알려진 과제로 기록하였다.
 - M12a 명세 초안: [logic-spec §19](docs/logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)(단편 L4T, 타입 정의와 상수 명세, 보존성 근거, 결정 D1–D7), [kernel-spec §20](docs/kernel-spec.md#20-단편-l4t-타입-정의와-상수-명세-초안), [language-spec §19](docs/language-spec.md#19-단편-l4t-dsl-초안). 실험 `experiments/m12a`: 정수 동치류의 합(선택·외연성 없음)과 Lean의 `Subtype`·`Quotient` 대응의 공리 확인.
 - 로드맵의 M12(수 체계와 해석학)를 선행 과제 M12a와 단계 M12b–M12f로 구체화하고, 함수 도입 원리·`typedef`의 `abs`·곱 타입·Lean 검증 한계에 관한 검토 의견을 더하였다.
 

@@ -40,6 +40,14 @@ def test_lean_translation_adds_no_choice() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     lines = {line.split("'")[1]: line for line in result.stdout.splitlines() if "axioms" in line}
     assert "Classical.choice" in lines["M12a.IntT.addByChoice"]
-    for name in ("M12a.IntT.add", "M12a.IntT.rep_inj", "M12a.zero_add_rep", "M12a.IntQ.add"):
+    assert "Classical.choice" in lines["M12a.ofT"]  # the inverse function needs choice
+    correspondence = ("M12a.toT", "M12a.toT_inj", "M12a.toT_surj", "M12a.toT_add")
+    for name in (
+        "M12a.IntT.add",
+        "M12a.IntT.rep_inj",
+        "M12a.zero_add_rep",
+        "M12a.IntQ.add",
+        *correspondence,
+    ):
         assert "Classical.choice" not in lines[name], lines[name]
     assert "does not depend on any axioms" in lines["M12a.IntT.rep_inj"]

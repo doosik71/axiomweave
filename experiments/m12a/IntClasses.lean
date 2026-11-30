@@ -85,6 +85,59 @@ def IntQ.add : IntQ → IntQ → IntQ :=
     have e2 : q1.1 + q2.2 = q2.1 + q1.2 := h2
     omega)
 
+/-! ### (e) correspondence of the two representations
+
+`toT` sends a quotient class to its class predicate. It is a bijection that preserves
+addition, all without choice. The inverse *function* `ofT` needs `Classical.choice`:
+taking a representative out of `∃ x y, Rep C x y` is the step that L4 cannot take
+either (logic-spec §19.2). -/
+
+def classOf (p : Nat × Nat) : Nat → Nat → Prop := fun u v => p.1 + v = u + p.2
+
+theorem classOf_isInt (p : Nat × Nat) : IsInt (classOf p) := ⟨p.1, p.2, fun _ _ => Iff.rfl⟩
+
+def toT : IntQ → IntT :=
+  Quotient.lift (fun p => (⟨classOf p, classOf_isInt p⟩ : IntT)) (by
+    intro p q h
+    have e : p.1 + q.2 = q.1 + p.2 := h
+    apply Subtype.ext
+    funext u v
+    apply propext
+    show p.1 + v = u + p.2 ↔ q.1 + v = u + q.2
+    constructor <;> intro k <;> omega)
+
+theorem toT_inj (a b : IntQ) (h : toT a = toT b) : a = b := by
+  revert h
+  refine Quotient.inductionOn₂ a b ?_
+  intro p q h
+  apply Quotient.sound
+  have hv : classOf p = classOf q := congrArg Subtype.val h
+  show classOf p q.1 q.2
+  rw [hv]
+  show q.1 + q.2 = q.1 + q.2
+  rfl
+
+theorem toT_surj (a : IntT) : ∃ q : IntQ, toT q = a := by
+  obtain ⟨C, hC⟩ := a
+  obtain ⟨x, y, h⟩ := hC
+  refine ⟨Quotient.mk intSetoid (x, y), ?_⟩
+  apply Subtype.ext
+  funext u v
+  apply propext
+  exact (h u v).symm
+
+theorem toT_add (a b : IntQ) : toT (IntQ.add a b) = IntT.add (toT a) (toT b) := by
+  refine Quotient.inductionOn₂ a b ?_
+  intro p q
+  apply Subtype.ext
+  funext u v
+  apply propext
+  exact (sum_rep (classOf p) (classOf q) p.1 p.2 q.1 q.2
+    (fun _ _ => Iff.rfl) (fun _ _ => Iff.rfl) u v).symm
+
+noncomputable def ofT (a : IntT) : IntQ :=
+  Quotient.mk intSetoid (Classical.choose a.2, Classical.choose (Classical.choose_spec a.2))
+
 end M12a
 
 #print axioms M12a.sum_rep
@@ -94,3 +147,8 @@ end M12a
 #print axioms M12a.IntT.addByChoice
 #print axioms M12a.zero_add_rep
 #print axioms M12a.IntQ.add
+#print axioms M12a.toT
+#print axioms M12a.toT_inj
+#print axioms M12a.toT_surj
+#print axioms M12a.toT_add
+#print axioms M12a.ofT
