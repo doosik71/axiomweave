@@ -1077,7 +1077,9 @@ $\mathrm{type}_\Delta(t)$는 항의 타입을 계산하거나 `E_TYPE`(인덱스
 - `over`는 `["fun", S1, … ρ]` 꼴(§19.2의 타입 인코딩)이며 $S_i$와 ρ(`"prop"` 허용)는 수락된 종이어야 한다. 그 밖의 꼴은 `E_DEFINITION`.
 - `pred`는 L4 항이며 $\cdot \vdash P : \tau \to \mathsf{Prop}$이어야 한다 (`E_TYPE`). 자유 인덱스, `atom`, `pvar`가 있으면 `E_DEFINITION`. 정의하는 종과 `rep`를 참조하면 아직 수락되지 않았으므로 `E_UNKNOWN_DECL`이다.
 - 환경에 `hol.funext`, `hol.propext`가 표준 해시(§19.10)로 수락되어 있어야 한다 (`E_DEFINITION`, logic-spec §19.3의 공리 의존성).
-- (D8, 검토 대기) `typedef`를 담은 번들에서는 `sort_params`를 가진 모든 공리 선언이 표준 공리(`hol.funext`)여야 한다. 아니면 번들 전체를 거부한다 (`E_DEFINITION`, logic-spec §19.6).
+- (D8, 검토 대기) `typedef`를 담은 번들에서는 `sort_params`를 가진 모든 공리 선언(가져온 선언 포함)의 선언 해시가 `EXTENSIONAL_AXIOMS`의 `hol.funext` 해시와 같아야 한다. 아니면 번들 전체를 거부한다 (`E_DEFINITION`, logic-spec §19.6). 이 검사는 5단계의 허용 정책과 독립된 구조 검사이므로 `allowed_axioms`로 우회할 수 없으며, `fragment`가 `"L4T"`인 번들에만 적용한다.
+- (D9, 검토 대기) L4T 번들에서 `const` 선언의 `args`·`result`에 `typedef` 종이 있으면 `E_DEFINITION`.
+- (D10, 검토 대기) L4T 번들에서 원시 재귀 `definition`의 `args`·`result`에 `typedef` 종이 있으면 `E_DEFINITION`. 명시 정의는 허용한다.
 - `spec`의 `exists`는 앞서 `VERIFIED`된 정리여야 하며(`E_UNKNOWN_DECL`, `E_HASH_MISMATCH`), 그 명제는 `["exists", τ, Q]` (τ는 `args`·`result`의 커리 타입)이고 `sort_params`가 없어야 한다 (`E_DEFINITION`). 상수는 `args`·`result`의 일차 서명으로 수락된다.
 - 선언 해시는 다른 선언과 같이 `hash`를 뺀 객체의 해시이다.
 
@@ -1087,7 +1089,7 @@ $\mathrm{type}_\Delta(t)$는 항의 타입을 계산하거나 `E_TYPE`(인덱스
 | ------ | -- | ---- | --------- |
 | `typedef_pred` | `name`, `hash` | T1 | `hol.funext`, `hol.propext` |
 | `typedef_inj` | `name`, `hash` | T2 | 같음 |
-| `typedef_lift` | `name`, `hash`, `args` (타입의 배열, 길이 $k \ge 0$) | 그 $\sigma_1, \ldots, \sigma_k$에 대한 T4 | 같음 |
+| `typedef_lift` | `name`, `hash`, `args` (타입의 배열, 길이 $k \ge 0$) | 그 $\sigma_1, \ldots, \sigma_k$에 대한 T4. (D11, 검토 대기) `args`의 종은 선언 순서상 그 `typedef` 이전에 수락된 종이거나 그 종 자신이어야 한다 (`E_DEFINITION`) | 같음 |
 | `spec` | `name`, `hash` | 법칙 $Q(\lambda \bar x.\, c(\bar x))$의 β-정규형 | `exists` 정리의 의존 공리 |
 
 - 결론은 커널이 선언에서 계산한다 (logic-spec §19.3의 표). β-정규화는 §19.5의 유전 대입이며 자원 제한(§19.7)을 따른다.
@@ -1098,7 +1100,7 @@ $\mathrm{type}_\Delta(t)$는 항의 타입을 계산하거나 `E_TYPE`(인덱스
 | 사례 | 오류 코드 |
 | ---- | --------- |
 | L4T가 아닌 번들의 `typedef`, `spec`, 위 참조 노드 | `E_FRAGMENT` |
-| `over`가 허용된 꼴이 아님, `pred`에 스키마 변수·자유 인덱스, 외연 공리가 없거나 해시가 다름, 종 매개변수를 가진 비표준 공리 (D8) | `E_DEFINITION` |
+| `over`가 허용된 꼴이 아님, `pred`에 스키마 변수·자유 인덱스, 외연 공리가 없거나 해시가 다름, 종 매개변수를 가진 비표준 공리 (D8), `typedef` 종을 담은 `const`(D9)·원시 재귀 정의(D10), 뒤에 정의된 종으로 인스턴스화한 T4 (D11) | `E_DEFINITION` |
 | `pred`의 타입이 `over → prop`이 아님 | `E_TYPE` |
 | `pred`가 정의하는 종이나 그 `rep`를 참조(순환), 수락되지 않은 종 | `E_UNKNOWN_DECL` |
 | 종이나 `rep`의 이름이 이미 있음 | `E_DUPLICATE_DECL` |
