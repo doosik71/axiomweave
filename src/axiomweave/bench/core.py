@@ -30,6 +30,7 @@ class Problem:
     imports: tuple[Theory, ...] = ()
     reference: Proof | None = None
     note: str = ""
+    hidden: frozenset[str] = frozenset()  # declarations kept from the lemma candidates (§8.2)
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,15 @@ def solve_prove(ctx: ProofContext) -> None:
     ctx.prove()
 
 
+def _prove_with(timeout: float | None, trace: list[dict[str, Any]] | None) -> Proof:
+    """The `prove` solver with a time limit and a trace (ai-spec §8.3, §8.5)."""
+
+    def solve(ctx: ProofContext) -> None:
+        ctx.prove(timeout=timeout, trace=trace)
+
+    return solve
+
+
 SOLVERS: dict[str, Proof] = {
     "auto": solve_auto,
     "search": solve_search,
@@ -140,7 +150,17 @@ def problem_theory(problem: Problem, proof: Proof) -> Theory:
         return statement
 
     function.__name__ = short
-    thy.proof(thy.theorem(function))(proof)
+    hidden = problem.hidden
+
+    def hiding(ctx: ProofContext) -> object:
+        if hidden and ctx._candidates is not None:
+            original = ctx._candidates
+            ctx._candidates = lambda: [
+                c for c in original() if getattr(c[0], "name", "") not in hidden
+            ]
+        return proof(ctx)
+
+    thy.proof(thy.theorem(function))(hiding if hidden else proof)
     return thy
 
 
@@ -158,14 +178,26 @@ def attempt(problem: Problem, proof: Proof) -> _Attempt:
     return _Attempt(result.status.value, seconds, nodes, tuple(sorted(result.axioms or ())), error)
 
 
-def run(problem: Problem, solver: str) -> Record:
-    """Measure one problem with one solver."""
+def run(
+    problem: Problem,
+    solver: str,
+    timeout: float | None = None,
+    trace: list[dict[str, Any]] | None = None,
+) -> Record:
+    """Measure one problem with one solver. `timeout` limits `prove` (ai-spec §8.3);
+    `trace` receives its tried plans, tagged with the problem (§8.5)."""
     names = PORTFOLIO if solver == "portfolio" else (solver,)
     total = 0.0
     last: _Attempt | None = None
     via = ""
     for name in names:
-        last = attempt(problem, SOLVERS[name])
+        proof = SOLVERS[name]
+        entries: list[dict[str, Any]] | None = [] if trace is not None else None
+        if name == "prove" and (timeout is not None or entries is not None):
+            proof = _prove_with(timeout, entries)
+        last = attempt(problem, proof)
+        if trace is not None and entries:
+            trace.extend({"problem": problem.name, "solver": solver, **e} for e in entries)
         total += last.seconds
         if last.status == Status.VERIFIED.value:
             via = name if solver == "portfolio" else ""
@@ -185,8 +217,10 @@ def run(problem: Problem, solver: str) -> Record:
     )
 
 
-def run_all(problems: Iterable[Problem], solvers: Sequence[str]) -> list[Record]:
-    return [run(problem, solver) for problem in problems for solver in solvers]
+def run_all(
+    problems: Iterable[Problem], solvers: Sequence[str], timeout: float | None = None
+) -> list[Record]:
+    return [run(problem, solver, timeout) for problem in problems for solver in solvers]
 
 
 def check_references(problems: Iterable[Problem]) -> list[Record]:

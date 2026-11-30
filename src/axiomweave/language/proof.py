@@ -845,9 +845,13 @@ class ProofContext:
         lemmas: Sequence[object] | None = None,
         induction_depth: int | None = None,
         max_plans: int | None = None,
+        timeout: float | None = None,
+        trace: list[dict[str, Any]] | None = None,
+        refute: bool = True,
     ) -> Any:
         """Find a plan of intro, induction, auto and ring that closes the current goal,
-        trying each plan in a trial context first; return the plan used."""
+        trying each plan in a trial context first; return the plan used. `timeout` (seconds),
+        `trace` and `refute` are described in ai-spec §8.3–8.5."""
         from axiomweave.ai.prove import DEFAULT_INDUCTION_DEPTH, DEFAULT_MAX_PLANS, prove
 
         depth = DEFAULT_INDUCTION_DEPTH if induction_depth is None else induction_depth
@@ -856,8 +860,16 @@ class ProofContext:
             raise AxwTypeError(f"prove: induction_depth must be a non-negative int, got {depth!r}")
         if type(plans) is not int or plans <= 0:
             raise AxwTypeError(f"prove: max_plans must be a positive int, got {plans!r}")
+        if timeout is not None and (
+            isinstance(timeout, bool) or not isinstance(timeout, int | float) or timeout <= 0
+        ):
+            raise AxwTypeError(f"prove: timeout must be a positive number, got {timeout!r}")
+        if trace is not None and not isinstance(trace, list):
+            raise AxwTypeError(f"prove: trace must be a list, got {type(trace).__name__}")
+        if type(refute) is not bool:
+            raise AxwTypeError(f"prove: refute must be a bool, got {refute!r}")
         self._current()
-        return prove(self, lemmas, depth, plans)
+        return prove(self, lemmas, depth, plans, timeout, trace, refute)
 
     # --- theorem search (ai-spec §4.4) -------------------------------------------------
 

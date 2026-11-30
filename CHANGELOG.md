@@ -2,6 +2,15 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## 미배포 (Unreleased)
+
+### 자동화 (M10)
+
+- `ctx.prove()`: 계획을 찾기 전에 Z3 반례 탐색으로 거짓 목표를 바로 버린다. 환경의 공리가 모두 표준이고 목표에 정의된 기호가 없을 때만 한다 ([ai-spec.md §8.4](docs/ai-spec.md#84-거짓-목표의-조기-반박)). `refute=False`로 끌 수 있다.
+- `ctx.prove(timeout=…)`: 계획마다 확인하는 시간 한도. `ctx.prove(trace=list)`: 시험한 계획의 기록 ([§8.3](docs/ai-spec.md#83-시간-한도), [§8.5](docs/ai-spec.md#85-탐색-기록)).
+- `axw bench --suite eval`: M9 라이브러리 정리 160개로 만든 평가 모음. 같은 Theory의 그 정리와 뒤의 정리는 보조 정리 후보에서 뺀다 ([§8.2](docs/ai-spec.md#82-두-모음)). `--timeout`(기본 60초), `--trace PATH`(JSON Lines).
+- 결과: `dev` 모음 전체 실행 약 500초 → 200.6초 (provable 75문제 모두 해결, 경보 없음). `eval` 모음에서 `prove`는 17/160(10.6%).
+
 ## 0.5.0 - 2026-11-30
 
 ### 언어

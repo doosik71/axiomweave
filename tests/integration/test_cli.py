@@ -412,3 +412,27 @@ def test_check_functions_example() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERIFIED  examples.functions.fact_three" in result.stdout
     assert "VERIFIED  examples.functions.two_cubed" in result.stdout
+
+
+def test_bench_eval_suite_references_and_trace(tmp_path: Path) -> None:
+    result = axw("bench", "--suite", "eval", "--category", "arith.sum", "--check-references")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "references: 16/16 verified" in result.stdout
+    trace = tmp_path / "trace.jsonl"
+    result = axw(
+        "bench",
+        "--category",
+        "propositional",
+        "--solver",
+        "prove",
+        "--timeout",
+        "5",
+        "--trace",
+        str(trace),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    entries = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+    assert entries and {"problem", "solver", "goal", "plan", "ok", "seconds"} <= set(entries[0])
+    bad = axw("bench", "--suite", "eval", "--category", "propositional")
+    assert bad.returncode == 2 and "unknown category" in bad.stderr
+    assert axw("bench", "--timeout", "0").returncode == 2

@@ -54,6 +54,15 @@ def main(argv: list[str] | None = None) -> int:
     bench.add_argument(
         "--check-references", action="store_true", help="verify the problem set's reference proofs"
     )
+    bench.add_argument(
+        "--suite", choices=("dev", "eval"), default="dev", help="problem suite (ai-spec §8.2)"
+    )
+    bench.add_argument(
+        "--timeout", type=float, default=60.0, metavar="SECONDS", help="time limit of prove"
+    )
+    bench.add_argument(
+        "--trace", type=Path, metavar="PATH", help="write prove's plans as JSON Lines"
+    )
     export = commands.add_parser(
         "export-lean", help="translate a kernel-accepted certificate to a Lean 4 file"
     )
@@ -102,7 +111,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"axw: {exc}", file=sys.stderr)
         return 1
     if args.command == "bench":
-        return _bench(args.solver, args.category, args.json, args.check_references)
+        return _bench(
+            args.solver,
+            args.category,
+            args.json,
+            args.check_references,
+            args.suite,
+            args.timeout,
+            args.trace,
+        )
     policy = _policy(args.allow)
     if policy is None:
         return 2
@@ -323,14 +340,32 @@ _STATUS = {"VERIFIED": "ok", "REJECTED": "fail", "UNPROVEN": "open"}
 
 
 def _bench(
-    solvers: list[str], categories: list[str], json_path: Path | None, references: bool
+    solvers: list[str],
+    categories: list[str],
+    json_path: Path | None,
+    references: bool,
+    suite: str = "dev",
+    timeout: float | None = None,
+    trace_path: Path | None = None,
 ) -> int:
-    """Run the benchmark (ai-spec §5.5)."""
+    """Run the benchmark (ai-spec §5.5, §8.6)."""
     import json
 
-    from axiomweave.bench import CATEGORIES, SOLVER_NAMES, alarms, check_references, run
-    from axiomweave.bench.problems import PROBLEMS
+    from axiomweave.bench import SOLVER_NAMES, alarms, check_references, run
 
+    if suite == "eval":
+        from axiomweave.bench.eval import eval_problems
+
+        suite_problems = eval_problems()
+    else:
+        from axiomweave.bench.problems import PROBLEMS
+
+        suite_problems = PROBLEMS
+    known = tuple(dict.fromkeys(p.category for p in suite_problems))
+    if timeout is not None and timeout <= 0:
+        print("--timeout must be positive", file=sys.stderr)
+        return 2
+    trace: list[dict[str, object]] | None = [] if trace_path is not None else None
     for name in solvers:
         if name not in SOLVER_NAMES:
             print(
@@ -338,12 +373,10 @@ def _bench(
             )
             return 2
     for name in categories:
-        if name not in CATEGORIES:
-            print(
-                f"unknown category {name!r}; choose from {', '.join(CATEGORIES)}", file=sys.stderr
-            )
+        if name not in known:
+            print(f"unknown category {name!r}; choose from {', '.join(known)}", file=sys.stderr)
             return 2
-    problems = [p for p in PROBLEMS if not categories or p.category in categories]
+    problems = [p for p in suite_problems if not categories or p.category in categories]
 
     if references:
         records = check_references(problems)
@@ -361,7 +394,7 @@ def _bench(
             mark = " *" if problem.expected == "unprovable" else ""
             line = (problem.name + mark).ljust(width)
             for name in chosen:
-                r = run(problem, name)
+                r = run(problem, name, timeout, trace)
                 records.append(r)
                 cell = f"{_STATUS.get(r.status, r.status)} {r.seconds:.2f}s"
                 if r.via:
@@ -370,7 +403,7 @@ def _bench(
             print(line.rstrip())
         print("(* expected unprovable)")
         print("summary (solved / provable)")
-        for category in CATEGORIES:
+        for category in known:
             provable = [p for p in problems if p.category == category and p.expected == "provable"]
             if not provable:
                 continue
@@ -383,6 +416,9 @@ def _bench(
         total = sum(r.seconds for r in records)
         print(f"  total time     {total:.1f}s")
 
+    if trace_path is not None and trace is not None:
+        lines = [json.dumps(entry, ensure_ascii=False) for entry in trace]
+        trace_path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
     if json_path is not None:
         json_path.write_text(
             json.dumps([r.to_json() for r in records], indent=2, ensure_ascii=False) + "\n",

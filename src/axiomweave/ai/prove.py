@@ -7,6 +7,7 @@ that closes the trial is replayed on the real context.
 """
 
 import importlib.util
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -26,6 +27,7 @@ DEEP_DEPTH = 6  # the deeper auto plans (ai-spec §7.4)
 FORWARD_ROUNDS = 3  # forward chaining rounds (ai-spec §7.4)
 FORWARD_WIDTH = 8  # new facts kept per round
 FORWARD_MATCHES = 64  # substitutions considered per rule
+REFUTE_TIMEOUT_MS = 2000  # the counterexample search before planning (ai-spec §8.4)
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,10 @@ class Plan:
 
 
 class _OutOfPlans(Exception):
+    pass
+
+
+class _OutOfTime(Exception):
     pass
 
 
@@ -707,11 +713,18 @@ def _related(
 
 class Planner:
     def __init__(
-        self, ctx: "ProofContext", lemmas: Sequence[object] | None, max_plans: int
+        self,
+        ctx: "ProofContext",
+        lemmas: Sequence[object] | None,
+        max_plans: int,
+        deadline: float | None = None,
+        trace: list[dict[str, Any]] | None = None,
     ) -> None:
         self.ctx = ctx
         self.lemmas = None if lemmas is None else tuple(lemmas)
         self.max_plans = max_plans
+        self.deadline = deadline  # time.perf_counter() value (ai-spec §8.3)
+        self.trace = trace  # one entry per tried plan (ai-spec §8.5)
         self.tried = 0
         self.has_sympy = importlib.util.find_spec("sympy") is not None
 
@@ -719,12 +732,25 @@ class Planner:
         self.tried += 1
         if self.tried > self.max_plans:
             raise _OutOfPlans
+        if self.deadline is not None and time.perf_counter() > self.deadline:
+            raise _OutOfTime
+        start = time.perf_counter()
         try:
             trial = _trial(self.ctx, view)
             execute(trial, plan)
+            ok = not trial.goals
         except AxwError:
-            return False
-        return not trial.goals
+            ok = False
+        if self.trace is not None:
+            self.trace.append(
+                {
+                    "goal": str(_closed(view)),
+                    "plan": str(plan),
+                    "ok": ok,
+                    "seconds": round(time.perf_counter() - start, 4),
+                }
+            )
+        return ok
 
     def solve(self, view: "GoalView", depth: int) -> Plan | None:
         if view.target.tag == "and":  # ∧R is invertible: nothing is lost by splitting first
@@ -894,18 +920,69 @@ class Planner:
         return plan if self._try(view, plan) else None
 
 
+def _refutable(ctx: "ProofContext", view: "GoalView") -> bool:
+    """A Z3 model of the goal's negation is a real counterexample (ai-spec §8.4): every
+    axiom of the environment is standard and the goal mentions no defined symbol."""
+    from axiomweave.kernel import STANDARD_AXIOMS
+    from axiomweave.language.theory import Definition
+
+    candidates = ctx._candidates() if ctx._candidates is not None else ()
+    for handle, _ in candidates:
+        ref = ctx._resolve(handle)
+        if ref.kind == "axiom" and STANDARD_AXIOMS.get(ref.name) != ref.hash:
+            return False
+    for prop in (view.target, *(p for _, p in view.context)):
+        if any(isinstance(c, Definition) for c in prop.symbols()[1]):
+            return False
+    return True
+
+
+def _refuted(ctx: "ProofContext", view: "GoalView") -> bool:
+    """The counterexample search before planning; False when it does not apply."""
+    if importlib.util.find_spec("z3") is None or not _refutable(ctx, view):
+        return False
+    from axiomweave.backends.smt import counterexample
+
+    try:
+        return counterexample(view, timeout_ms=REFUTE_TIMEOUT_MS).found
+    except AxwError:  # e.g. a construct the encoder does not support
+        return False
+
+
 def prove(
     ctx: "ProofContext",
     lemmas: Sequence[object] | None,
     induction_depth: int,
     max_plans: int,
+    timeout: float | None = None,
+    trace: list[dict[str, Any]] | None = None,
+    refute: bool = True,
 ) -> Plan:
     """Find a plan for the current goal, replay it on `ctx`, and return it."""
-    planner = Planner(ctx, lemmas, max_plans)
+    start = time.perf_counter()
+    view = ctx.goals[0]
+    if refute and _refuted(ctx, view):
+        if trace is not None:
+            seconds = round(time.perf_counter() - start, 4)
+            trace.append(
+                {
+                    "goal": str(_closed(view)),
+                    "plan": "counterexample",
+                    "ok": False,
+                    "seconds": seconds,
+                }
+            )
+        raise TacticError("prove: the goal has a counterexample")
+    deadline = None if timeout is None else start + timeout
+    planner = Planner(ctx, lemmas, max_plans, deadline, trace)
     try:
-        plan = planner.solve(ctx.goals[0], induction_depth)
+        plan = planner.solve(view, induction_depth)
     except _OutOfPlans:
         plan = None
+    except _OutOfTime:
+        raise TacticError(
+            f"prove: time limit of {timeout} s reached ({planner.tried - 1} plans tried)"
+        ) from None
     if plan is None:
         raise TacticError(f"prove: no plan found ({min(planner.tried, max_plans)} plans tried)")
     try:

@@ -361,6 +361,7 @@ uv run axw prove proofs.py                       # 증명이 없는 정리를 ct
 uv run axw export-lean proof.axwp -o proof.lean --check   # Lean 4 교차 검증 (docs/interop-spec.md)
 uv run axw search examples/logic/implication.py imp trans  # 이름·명제로 정리 찾기 (docs/ai-spec.md)
 uv run axw bench --json results.json                     # 자동화 벤치마크 (docs/ai-spec.md)
+uv run axw bench --suite eval --solver prove --trace t.jsonl  # 평가 모음과 탐색 기록 (ai-spec §8)
 uv run axw graph proof.axwp --why THEOREM classical.em    # 의존 그래프와 의존 경로 (docs/tooling-spec.md)
 uv run axw check proofs.py --json                         # 검사 결과 JSON (편집기 연동용)
 uv run axw lsp                                            # 표준 입출력 언어 서버 (docs/tooling-spec.md)
@@ -466,7 +467,8 @@ PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
 | M10 — 자동화의 일반화   | v0.6      | 벤치마크에 맞춘 휴리스틱이 아닌, 처음 보는 문제에서 측정한 자동화 | 평가 집합 성공률 보고                   |
 | M11 — AI 증명 탐색 모델 | v0.7      | 학습되거나 LLM에 기반한 탐색 정책 1종                             | 평가 집합에서 규칙 기반보다 높은 성공률 |
 
-- [ ] **M10 — 자동화의 일반화**
+- [x] **M10 — 자동화의 일반화** (구현됨, 미배포; [ai-spec §8](docs/ai-spec.md#8-자동화의-일반화-m10))
+  - 결과: `dev` 모음은 provable 75문제를 모두 풀며 전체 약 500초 → 200.6초. 처음 보는 `eval` 모음(M9 라이브러리 정리 160개)에서 `prove`는 17/160(10.6%)을 풀었다. 정의를 펼치지 않는 것이 가장 큰 원인이다.
   - 벤치마크를 개발용과 평가용으로 나누고, 평가용 문제는 휴리스틱을 고칠 때 보지 않는다 (제안서 §14의 비공개 평가 집합).
   - Z3 반례 탐색(`ctx.counterexample()`)을 `prove` 앞에서 실행하여 거짓 목표를 빠르게 버리고, 문제마다 시간 예산을 둔다.
   - `prove`가 찾은 계획과 실패를 (목표, 계획, 결과) 기록으로 남긴다. M11의 학습 데이터가 된다.

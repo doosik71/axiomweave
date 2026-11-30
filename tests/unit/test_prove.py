@@ -73,7 +73,7 @@ def test_failure_leaves_the_state_unchanged() -> None:
         ctx.intro()
         before = str(ctx)
         with pytest.raises(Exception, match=r"prove: no plan found \(\d+ plans tried\)"):
-            ctx.prove(max_plans=2)
+            ctx.prove(max_plans=2, refute=False)  # the counterexample check is tested below
         states.extend([before, str(ctx)])
 
     result = proved(ForAll(m, Eq(add(m, succ(zero)), m)), body)  # false, so unprovable
@@ -331,3 +331,109 @@ def test_prove_solves_prime_two() -> None:
     record = run(BY_NAME["arith.prime_two"], "prove")
     assert record.solved, record.error
     assert "classical.em" not in record.axioms
+
+
+# --- M10: counterexamples, time limit, traces (ai-spec §8) -------------------------------
+
+
+def test_false_goal_fails_fast_with_a_counterexample() -> None:
+    states: list[str] = []
+
+    def body(ctx: ProofContext) -> None:
+        ctx.intro()
+        before = str(ctx)
+        with pytest.raises(Exception, match="prove: the goal has a counterexample"):
+            ctx.prove()
+        states.extend([before, str(ctx)])
+
+    result = proved(ForAll(m, Eq(add(m, succ(zero)), m)), body)
+    assert result.status is Status.UNPROVEN  # type: ignore[attr-defined]
+    assert states[0] == states[1]
+
+
+def test_no_refutation_with_definitions() -> None:
+    thy = Theory("demo.refdef", imports=[arith])
+    double = thy.define("double", [Nat], Nat, lambda x: add(x, x))
+    messages: list[str] = []
+
+    @thy.theorem
+    def t() -> Prop:
+        return Eq(double(succ(zero)), add(succ(zero), succ(zero)))
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        try:
+            ctx.prove(max_plans=3)
+        except Exception as exc:
+            messages.append(str(exc))
+            raise
+
+    thy.check()
+    # Z3 would treat double as arbitrary and "refute" this true goal; prove must not.
+    assert messages and "counterexample" not in messages[0]
+
+
+def test_no_refutation_with_nonstandard_axioms() -> None:
+    thy = Theory("demo.refax", imports=[arith])
+    c = thy.const("c", [], Nat)
+
+    @thy.axiom
+    def c_is_one() -> Prop:
+        return Eq(c, succ(zero))
+
+    @thy.theorem
+    def t() -> Prop:
+        return Eq(c, succ(zero))
+
+    @thy.proof(t)
+    def _(ctx: ProofContext) -> None:
+        ctx.prove()  # true from the axiom; a free model of c would falsify it
+
+    report = thy.check(allowed_axioms=["demo.refax.c_is_one", *_standard()])
+    assert report.results[-1].status is Status.VERIFIED  # type: ignore[attr-defined]
+
+
+def _standard() -> list[str]:
+    from axiomweave.kernel import STANDARD_AXIOMS
+
+    return list(STANDARD_AXIOMS)
+
+
+def test_time_limit_and_trace() -> None:
+    trace: list[dict[str, object]] = []
+
+    def slow(ctx: ProofContext) -> None:
+        with pytest.raises(Exception, match=r"prove: time limit of 1e-09 s reached"):
+            ctx.prove(timeout=1e-9, refute=False)
+        ctx.prove(trace=trace)
+
+    result = proved(ForAll(n, Ne(n, succ(n))), slow)
+    assert result.status is Status.VERIFIED  # type: ignore[attr-defined]
+    assert trace and set(trace[0]) == {"goal", "plan", "ok", "seconds"}
+    assert trace[-1]["ok"] is True
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"timeout": 0}, {"timeout": True}, {"trace": "x"}, {"refute": 1}]
+)
+def test_new_arguments_are_checked(kwargs: dict[str, object]) -> None:
+    def body(ctx: ProofContext) -> None:
+        with pytest.raises(TypeError):
+            ctx.prove(**kwargs)  # type: ignore[arg-type]
+        ctx.intro()
+        ctx.auto()
+
+    proved(ForAll(n, Eq(n, n)), body)
+
+
+def test_eval_problems_hide_the_theorem_itself() -> None:
+    from axiomweave.bench.eval import eval_problems
+
+    problems = {p.name: p for p in eval_problems()}
+    assert len(problems) == 160
+    zero_sub = problems["mod.zero_sub"]
+    assert "arith.mod.zero_sub" in zero_sub.hidden
+    assert "arith.mod.sub_self" in zero_sub.hidden  # declared later
+    assert "arith.mod.pred_zero" not in zero_sub.hidden
+    # search would find the theorem itself if it were not hidden
+    assert not run(zero_sub, "search").solved
