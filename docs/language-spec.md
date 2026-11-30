@@ -1321,6 +1321,26 @@ Theory `arith.sum`(`arith.function`을 가져옴)은 §17.1의 `define_sum`으�
 
 - 증명은 모두 $n$에 대한 귀납이며, 단계에서 귀납 가설을 `congr`로 넣고 나머지 다항식 등식을 `ring`의 정규화기로 닫는다. `cube_sum_eq`의 단계는 `gauss`를 함께 쓴다.
 
+### 14.15. 베주 항등식, 가우스 보조정리, 최소공배수
+
+Theory `arith.number`(`arith.gcd`, `arith.congruence`를 가져옴)는 베주 항등식과 그 결과를 다룬다. 자연수에는 뺄셈이 없으므로 베주 항등식은 두 부호를 선언으로 쓴다.
+
+| 정의 | 정의 등식 |
+| ---- | --------- |
+| `lcm(a, b)` | $(a \cdot b) \operatorname{div} \gcd(a, b)$ |
+
+| 분류 | 핸들 | 명제 |
+| ---- | ---- | ---- |
+| 나눗셈 | `div_zero_left`, `mul_div_of_dvd`, `dvd_of_mul_dvd_mul_left` | $0 \operatorname{div} b = 0$, $g \mid a \to g \cdot (a \operatorname{div} g) = a$, $g \ne 0 \to g a \mid g b \to a \mid b$ |
+| 베주 | `bezout` | $\exists x\, y.\, a x = b y + \gcd(a, b) \lor b y = a x + \gcd(a, b)$ |
+| 가우스 | `gauss_lemma` | $\gcd(a, b) = 1 \to a \mid b c \to a \mid c$ |
+| | `coprime_div_gcd`, `coprime_mul_dvd` | $\gcd(a / g, b / g) = 1$ ($g = \gcd(a, b) \ne 0$), 서로소인 $a$, $b$가 $n$을 나누면 $a b \mid n$ |
+| 최소공배수 | `gcd_mul_lcm`, `lcm_eq`, `lcm_comm`, `lcm_self` | $\gcd(a, b) \cdot \mathrm{lcm}(a, b) = a b$, $\mathrm{lcm}(a, b) = a \cdot (b / \gcd(a, b))$ 등 |
+| | `dvd_lcm_left`, `dvd_lcm_right`, `lcm_dvd` | $a \mid \mathrm{lcm}$, $b \mid \mathrm{lcm}$, $a \mid m \to b \mid m \to \mathrm{lcm}(a, b) \mid m$ |
+
+- `bezout`는 $b$에 대한 강한 귀납(`strong_induction`, §14.8)으로 `gcd_rec`를 따라 증명한다. $(b, a \bmod b)$의 항등식에 $a = b q + r$을 넣으면 부호가 바뀐 $(a, b)$의 항등식이 된다.
+- `lcm_dvd`는 `coprime_div_gcd`와 `gauss_lemma`로 증명한다.
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.

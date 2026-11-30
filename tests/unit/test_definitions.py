@@ -375,3 +375,12 @@ def test_sum_library_is_verified_from_arith_alone() -> None:
     assert report.ok, str(report)
     for result in report.results:
         assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)
+
+
+def test_number_library_is_verified_from_arith_alone() -> None:
+    from axiomweave.lib.arithmetic.number import number
+
+    report = number.check()
+    assert report.ok, str(report)
+    for result in report.results:
+        assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)
