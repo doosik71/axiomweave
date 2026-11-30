@@ -1218,6 +1218,43 @@ from axiomweave.lib.arithmetic.functions import function, fact, power, dvd_fact,
 
 - 예제 [examples/arithmetic/functions.py](../examples/arithmetic/functions.py)는 정의 등식으로 $3! = 6$과 $2^3 = 8$을 계산한다.
 
+### 14.11. 뺄셈, 경우 함수, 나머지
+
+Theory `arith.mod`(`arith.divisibility`를 가져옴)는 조건에 따라 값을 고르는 함수를 산술만으로 정의한다. 커널의 원시 재귀는 매개변수를 바꾸지 못하므로(logic-spec §17.1), 유클리드 호제법처럼 인자가 바뀌는 계산은 이 함수들로 경우를 나누고 유계 탐색으로 쓴다 (§14.12). 모든 정리의 의존 공리는 표준 `arith.*` 공리뿐이다.
+
+```python
+from axiomweave.lib.arithmetic.modular import mod_theory, sub, ite, mod, div, div_mod_spec
+```
+
+| 정의 | 정의 등식 | 뜻 |
+| ---- | --------- | -- |
+| `pred(n)` | $\mathrm{pred}(0) = 0$, $\mathrm{pred}(S n) = n$ | 앞수 |
+| `sub(m, n)` | $m \mathbin{\dot-} 0 = m$, $m \mathbin{\dot-} S n = \mathrm{pred}(m \mathbin{\dot-} n)$ | 절단 뺄셈 ($m < n$이면 0) |
+| `sg(n)` | $\mathrm{sg}(0) = 0$, $\mathrm{sg}(S n) = 1$ | 부호 |
+| `ite(c, x, y)` | $\mathrm{sg}(c) \cdot x + (1 \mathbin{\dot-} \mathrm{sg}(c)) \cdot y$ | $c \ne 0$이면 $x$, 아니면 $y$ |
+| `dist(x, y)` | $(x \mathbin{\dot-} y) + (y \mathbin{\dot-} x)$ | 거리 |
+| `eqb(x, y)` | $1 \mathbin{\dot-} \mathrm{sg}(\mathrm{dist}(x, y))$ | 같으면 1, 다르면 0 |
+| `modr(b, n)`, `divr(b, n)` | $n$에 대한 재귀: 나머지를 하나씩 늘리다 $b$에 닿으면 0으로 돌리고 몫을 하나 늘린다 | 보조 정의 |
+| `mod(n, b)`, `div(n, b)` | `modr(b, n)`, `divr(b, n)` (인자 순서를 바꾼 명시 정의) | 나머지, 몫 ($b = 0$이면 $n$과 0) |
+| `dvdb(d, a)` | $\mathrm{eqb}(a \bmod d, 0)$ | $d \mid a$이면 1, 아니면 0 |
+
+| 분류 | 핸들 | 명제 |
+| ---- | ---- | ---- |
+| 정의 등식 | `pred_zero`, `pred_succ`, `sub_zero`, `sub_succ`, `sg_zero`, `sg_succ`, `modr_zero`, `modr_succ`, `divr_zero`, `divr_succ` | 원시 재귀 정의의 등식 |
+| 뺄셈 | `zero_sub`, `succ_sub_succ`, `sub_self`, `add_sub_cancel`, `add_sub_cancel_left`, `sub_self_add` | $0 \mathbin{\dot-} n = 0$, $S m \mathbin{\dot-} S n = m \mathbin{\dot-} n$, $n \mathbin{\dot-} n = 0$, $(m + n) \mathbin{\dot-} n = m$ 등 |
+| | `sub_add_cancel`, `sub_eq_zero_of_le`, `le_of_sub_eq_zero`, `sub_le` | $n \le m \to (m \mathbin{\dot-} n) + n = m$, $m \le n \leftrightarrow m \mathbin{\dot-} n = 0$, $m \mathbin{\dot-} n \le m$ |
+| 경우와 판정 | `ite_zero`, `ite_succ`, `ite_of_ne_zero` | $\mathrm{ite}(0, x, y) = y$, $c \ne 0 \to \mathrm{ite}(c, x, y) = x$ |
+| | `dist_self`, `eq_of_dist_eq_zero`, `eqb_self`, `eqb_of_eq`, `eqb_of_ne` | $x = y \to \mathrm{eqb}(x, y) = 1$, $x \ne y \to \mathrm{eqb}(x, y) = 0$ |
+| 나머지와 몫 | `div_step`, `divr_modr_spec` | 나눗셈의 귀납 단계와 보조 정의의 성질 |
+| | `div_mod_spec`, `div_add_mod`, `mod_lt` | $b \ne 0 \to b \cdot (n \operatorname{div} b) + n \bmod b = n \land n \bmod b < b$ |
+| | `mod_unique` | $r < b \to b q + r = n \to n \bmod b = r \land n \operatorname{div} b = q$ |
+| | `mod_zero_right`, `div_zero_right`, `mod_zero_left`, `mod_of_lt`, `mod_self`, `mod_add_mul` | $n \bmod 0 = n$, $n < b \to n \bmod b = n$, $(a + b k) \bmod b = a \bmod b$ 등 |
+| | `eq_zero_or_pos` | $n = 0 \lor 0 < n$ |
+| 나누어떨어짐 | `dvd_of_mod_eq_zero`, `mod_eq_zero_of_dvd` | $d \mid a \leftrightarrow a \bmod d = 0$ ($d = 0$ 포함) |
+| | `dvdb_of_dvd`, `dvdb_of_not_dvd` | $d \mid a \to \mathrm{dvdb}(d, a) = 1$, $\lnot\, d \mid a \to \mathrm{dvdb}(d, a) = 0$ |
+
+- 증명의 다항식 등식은 `ring`의 정규화기([interop-spec.md §5.5](interop-spec.md))를 직접 써서 닫는다. 정규화기는 SymPy를 쓰지 않으므로 라이브러리는 선택 의존성 없이 검증된다.
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.

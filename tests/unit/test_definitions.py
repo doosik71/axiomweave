@@ -253,3 +253,43 @@ def test_euclid_with_the_factorial_states_the_same_theorem() -> None:
     from axiomweave.lib.arithmetic.prime import exists_prime_gt
 
     assert exists_prime_gt_fact.statement == exists_prime_gt.statement
+
+
+def test_mod_library_is_verified_from_arith_alone() -> None:
+    from axiomweave.lib.arithmetic.modular import mod_theory
+
+    report = mod_theory.check()
+    assert report.ok, str(report)
+    for result in report.results:
+        assert result.axioms is not None and result.axioms <= frozenset(ARITH_STATEMENTS)
+
+
+def test_mod_and_div_compute_with_the_defining_equations() -> None:
+    from axiomweave.lib.arithmetic.modular import div, mod, mod_theory, mod_unique
+
+    thy = Theory("demo.modcalc", imports=[mod_theory])
+
+    @thy.theorem
+    def seven_mod_three() -> Prop:
+        return Eq(mod(numeral(7), numeral(3)), numeral(1)) & Eq(
+            div(numeral(7), numeral(3)), numeral(2)
+        )
+
+    @thy.proof(seven_mod_three)
+    def _(ctx: ProofContext) -> None:
+        below = ctx.have(lt_(numeral(1), numeral(3)))
+        with ctx.focus():
+            ctx.decide()
+        total = ctx.have(Eq(add(mul(numeral(3), numeral(2)), numeral(1)), numeral(7)))
+        with ctx.focus():
+            ctx.norm_num()
+        unique = ctx.spec(ctx.thm(mod_unique), numeral(3), numeral(2), numeral(1), numeral(7))
+        ctx.exact(ctx.mp(ctx.mp(unique, below), total))
+
+    assert thy.check().results[-1].status is Status.VERIFIED
+
+
+def lt_(a: object, b: object) -> Prop:
+    from axiomweave.lib.arithmetic.order import lt
+
+    return lt(a, b)  # type: ignore[arg-type]
