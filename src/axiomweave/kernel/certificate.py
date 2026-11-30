@@ -18,6 +18,7 @@ from axiomweave.kernel.errors import (
     E_FRAGMENT,
     E_LIMIT,
     E_NAME,
+    E_TYPE,
     E_VAR_ESCAPE,
     E_VERSION,
     KernelError,
@@ -25,17 +26,19 @@ from axiomweave.kernel.errors import (
 
 FORMAT = "axwp"
 FORMAT_VERSION = 1
-L0, L1, L2, L2S, L2D = "L0", "L1", "L2", "L2S", "L2D"
-FRAGMENTS = frozenset({L0, L1, L2, L2S, L2D})
-FIRST_ORDER = frozenset({L1, L2, L2S, L2D})  # fragments with terms, sorts and quantifiers
-EQUALITY = frozenset({L2, L2S, L2D})  # fragments with equality
-SORT_PARAMS = frozenset({L2S, L2D})  # fragments with sort parameters (kernel-spec §16)
+L0, L1, L2, L2S, L2D, L4 = "L0", "L1", "L2", "L2S", "L2D", "L4"
+FRAGMENTS = frozenset({L0, L1, L2, L2S, L2D, L4})
+FIRST_ORDER = frozenset({L1, L2, L2S, L2D, L4})  # fragments with terms, sorts and quantifiers
+EQUALITY = frozenset({L2, L2S, L2D, L4})  # fragments with equality
+SORT_PARAMS = frozenset({L2S, L2D, L4})  # fragments with sort parameters (kernel-spec §16)
+DEFINITIONS = frozenset({L2D, L4})  # fragments with definitions (kernel-spec §18)
 
 RESERVED_WORDS = frozenset({"and", "or", "imp", "false"})
 PROP_RESULT = "prop"  # `result` of a const declaration whose type ends in Prop
+PROP_TYPE = "prop"  # the type Prop in fragment L4 (kernel-spec §19.2)
 
 # Tags outside each fragment that are reported as E_FRAGMENT (kernel-spec §4, §13.3, §14.2).
-_OUTSIDE_L2_TAGS = frozenset({"lam"})
+_OUTSIDE_L2_TAGS = frozenset({"lam", "call"})
 _OUTSIDE_L1_TAGS = _OUTSIDE_L2_TAGS | {"eq"}
 _OUTSIDE_L0_TAGS = _OUTSIDE_L1_TAGS | {"pvar", "pred", "forall", "exists", "var", "app"}
 _OUTSIDE_TAGS = {
@@ -44,6 +47,7 @@ _OUTSIDE_TAGS = {
     L2: _OUTSIDE_L2_TAGS,
     L2S: _OUTSIDE_L2_TAGS,
     L2D: _OUTSIDE_L2_TAGS,
+    L4: frozenset(),
 }
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -60,6 +64,8 @@ class Limits:
     max_depth: int = 512
     max_nodes: int = 10_000_000
     max_declarations: int = 100_000
+    max_beta: int = 1_000_000  # β-reductions per declaration (L4, kernel-spec §19.7)
+    max_nesting: int = 4_096  # nested β-reductions (L4)
 
 
 DEFAULT_LIMITS = Limits()
@@ -241,9 +247,33 @@ def check_str(value: object, path: str) -> str:
 
 Prop = int  # index into a PropTable (propositions and L1 terms share the table)
 
-# A schematic substitution value: (argument sorts, body). An atom has no
-# argument sorts; the body of a `pvar` value lives under one binder per sort.
-SubstValue = tuple[tuple[str, ...], Prop]
+# A type (kernel-spec §19.2): a sort or sort-parameter name, PROP_TYPE, or
+# ("fun", domain, codomain). Before fragment L4 every type is a sort name.
+Type = Any
+
+# A schematic substitution value: (argument types, body). An atom has no
+# argument types; the body of a `pvar` value lives under one binder per type.
+SubstValue = tuple[tuple[Type, ...], Prop]
+
+_BINDERS = ("forall", "exists", "lam")
+_PAIRS = ("and", "or", "imp", "eq")
+_APPLICATIONS = ("app", "pred", "pvar", "call")
+
+
+def show_type(ty: Type) -> str:
+    if isinstance(ty, tuple):
+        domain = show_type(ty[1])
+        if isinstance(ty[1], tuple):
+            domain = f"({domain})"
+        return f"{domain} → {show_type(ty[2])}"
+    return "Prop" if ty == PROP_TYPE else str(ty)
+
+
+def rename_type(ty: Type, mapping: Mapping[str, Type]) -> Type:
+    """Replace sort-parameter names in a type (kernel-spec §16.4, §19.5)."""
+    if isinstance(ty, tuple):
+        return ("fun", rename_type(ty[1], mapping), rename_type(ty[2], mapping))
+    return mapping.get(ty, ty)
 
 
 class PropTable:
@@ -253,30 +283,58 @@ class PropTable:
     {"and", "or", "imp"}, and in fragment L1 additionally ("pvar", name, args),
     ("pred", const, args), ("forall", sort, body), ("exists", sort, body),
     ("var", index) and ("app", const, args), where args is a tuple of term ids;
-    in fragment L2 also ("eq", left_term, right_term).
+    in fragment L2 also ("eq", left_term, right_term); in fragment L4 also
+    ("lam", type, body) and ("call", index, args), and binders carry types.
     Bound variables are de Bruijn indices (0 = innermost binder).
     """
 
     def __init__(self) -> None:
         self.nodes: list[tuple[Any, ...]] = []
+        self._depth: list[int] = []
         self._index: dict[tuple[Any, ...], int] = {}
         self._budget: int | None = None
         self._atoms: dict[int, frozenset[str]] = {}
         self._loose: dict[int, int] = {}
+        # Normalization limits of fragment L4 (kernel-spec §19.7); None = unlimited.
+        self._max_depth: int | None = None
+        self._beta: int | None = None
+        self._max_nesting: int | None = None
+        self._nesting = 0
 
     def set_budget(self, budget: int | None) -> None:
         """Limit the number of new nodes until the next call (None = unlimited)."""
         self._budget = budget
 
+    def set_normalization(
+        self, max_depth: int | None, max_beta: int | None, max_nesting: int | None
+    ) -> None:
+        """Limit the depth of new nodes, the number of β-reductions and their nesting."""
+        self._max_depth, self._beta, self._max_nesting = max_depth, max_beta, max_nesting
+        self._nesting = 0
+
+    def _children(self, node: tuple[Any, ...]) -> tuple[int, ...]:
+        tag = node[0]
+        if tag in _PAIRS:
+            return (node[1], node[2])
+        if tag in _BINDERS:
+            return (node[2],)
+        if tag in _APPLICATIONS:
+            return tuple(node[2])
+        return ()
+
     def make(self, node: tuple[Any, ...]) -> Prop:
         found = self._index.get(node)
         if found is not None:
             return found
+        depth = 1 + max((self._depth[c] for c in self._children(node)), default=0)
+        if self._max_depth is not None and depth > self._max_depth:
+            _fail(E_LIMIT, "$", f"a computed term is deeper than {self._max_depth}")
         if self._budget is not None:
             if self._budget <= 0:
                 _fail(E_LIMIT, "$", "too many proposition nodes")
             self._budget -= 1
         self.nodes.append(node)
+        self._depth.append(depth)
         self._index[node] = len(self.nodes) - 1
         return len(self.nodes) - 1
 
@@ -287,14 +345,13 @@ class PropTable:
             return cached
         node = self.nodes[prop]
         tag = node[0]
-        if tag in ("atom", "pvar"):
+        result: frozenset[str] = frozenset()
+        if tag == "atom":
             result = frozenset({node[1]})
-        elif tag in ("and", "or", "imp"):
-            result = self.atoms(node[1]) | self.atoms(node[2])
-        elif tag in ("forall", "exists"):
-            result = self.atoms(node[2])
-        else:  # false, pred and terms contain no schematic variables
-            result = frozenset()
+        for child in self._children(node):
+            result = result | self.atoms(child)
+        if tag == "pvar":
+            result = result | {node[1]}
         self._atoms[prop] = result
         return result
 
@@ -307,19 +364,18 @@ class PropTable:
         tag = node[0]
         if tag == "var":
             result = node[1] + 1
-        elif tag in ("app", "pred", "pvar"):
-            result = max((self.loose(a) for a in node[2]), default=0)
-        elif tag in ("and", "or", "imp", "eq"):
-            result = max(self.loose(node[1]), self.loose(node[2]))
-        elif tag in ("forall", "exists"):
+        elif tag in _BINDERS:
             result = max(self.loose(node[2]) - 1, 0)
         else:
-            result = 0
+            result = max((self.loose(c) for c in self._children(node)), default=0)
+            if tag == "call":
+                result = max(result, node[1] + 1)
         self._loose[prop] = result
         return result
 
     def _map_vars(self, prop: Prop, leaf: Any, threshold: int) -> Prop:
-        """Rebuild `prop`, replacing each ("var", i) at binder depth j by leaf(i, j).
+        """Rebuild `prop`, replacing each ("var", i) at binder depth j by leaf(i, j) when
+        i >= threshold + j; a ("call", i, args) there becomes apply(leaf(i, j), args).
 
         Subterms whose free indices are all below `threshold + j` are kept as is.
         """
@@ -336,9 +392,15 @@ class PropTable:
             tag = node[0]
             if tag == "var":
                 result: Prop = leaf(node[1], depth)
+            elif tag == "call":
+                args = tuple(go(a, depth) for a in node[2])
+                if node[1] < threshold + depth:
+                    result = self.make(("call", node[1], args))
+                else:
+                    result = self.apply(leaf(node[1], depth), args)
             elif tag in ("app", "pred", "pvar"):
                 result = self.make((tag, node[1], tuple(go(a, depth) for a in node[2])))
-            elif tag in ("forall", "exists"):
+            elif tag in _BINDERS:
                 result = self.make((tag, node[1], go(node[2], depth + 1)))
             else:  # and, or, imp, eq
                 result = self.make((tag, go(node[1], depth), go(node[2], depth)))
@@ -347,6 +409,32 @@ class PropTable:
 
         return go(prop, 0)
 
+    def apply(self, head: Prop, args: tuple[Prop, ...]) -> Prop:
+        """Apply a β-normal term to β-normal arguments, reducing the redexes this creates
+        (hereditary substitution, kernel-spec §19.5)."""
+        while args:
+            node = self.nodes[head]
+            tag = node[0]
+            if tag == "var":
+                return self.make(("call", node[1], args))
+            if tag == "call":
+                return self.make(("call", node[1], (*node[2], *args)))
+            if tag != "lam":
+                _fail(E_TYPE, "$", f"{self.show(head)} is applied but is not a function")
+            if self._beta is not None:
+                if self._beta <= 0:
+                    _fail(E_LIMIT, "$", "too many β-reductions")
+                self._beta -= 1
+            self._nesting += 1
+            try:
+                if self._max_nesting is not None and self._nesting > self._max_nesting:
+                    _fail(E_LIMIT, "$", f"β-reductions nested deeper than {self._max_nesting}")
+                head = self.instantiate(node[2], (args[0],))
+            finally:
+                self._nesting -= 1
+            args = args[1:]
+        return head
+
     def shift(self, prop: Prop, amount: int, cutoff: int = 0) -> Prop:
         """Add `amount` to free indices >= cutoff (kernel-spec §13.6 shift, shift')."""
         if amount == 0:
@@ -354,7 +442,8 @@ class PropTable:
         return self._map_vars(prop, lambda i, j: self.make(("var", i + amount)), cutoff)
 
     def instantiate(self, prop: Prop, terms: tuple[Prop, ...]) -> Prop:
-        """Replace the n innermost free indices by `terms` (kernel-spec §13.6 inst).
+        """Replace the n innermost free indices by `terms` (kernel-spec §13.6 inst; in L4
+        the hereditary substitution of §19.5).
 
         `prop` lives under n extra binders; the last term replaces index 0.
         """
@@ -393,22 +482,26 @@ class PropTable:
             if tag == "atom":
                 result = self.shift(subst[node[1]][1], depth)
             elif tag == "pvar":
-                params, body = subst[node[1]]
-                result = self.instantiate(self.shift(body, depth, len(params)), node[2])
-            elif tag in ("forall", "exists"):
+                args = tuple(go(a, depth) for a in node[2])
+                if node[1] in subst:
+                    params, body = subst[node[1]]
+                    result = self.instantiate(self.shift(body, depth, len(params)), args)
+                else:
+                    result = self.make(("pvar", node[1], args))
+            elif tag in ("app", "pred", "call"):
+                result = self.make((tag, node[1], tuple(go(a, depth) for a in node[2])))
+            elif tag in _BINDERS:
                 result = self.make((tag, node[1], go(node[2], depth + 1)))
-            else:  # and, or, imp; other nodes contain no schematic variables
+            else:  # and, or, imp, eq; other nodes contain no schematic variables
                 result = self.make((tag, go(node[1], depth), go(node[2], depth)))
             memo[key] = result
             return result
 
         return go(prop, 0)
 
-    def rename_sorts(self, prop: Prop, mapping: Mapping[str, str]) -> Prop:
-        """Replace sort names in quantifiers (sort-parameter instantiation, kernel-spec §16.4).
-
-        Terms carry no sorts (variables are typed by their binders), so only the
-        quantifier nodes change."""
+    def rename_sorts(self, prop: Prop, mapping: Mapping[str, Type]) -> Prop:
+        """Replace sort-parameter names in the types of binders (sort-parameter
+        instantiation, kernel-spec §16.4, §19.5). Terms carry types only at binders."""
         memo: dict[Prop, Prop] = {}
 
         def go(p: Prop) -> Prop:
@@ -417,11 +510,13 @@ class PropTable:
                 return found
             node = self.nodes[p]
             tag = node[0]
-            if tag in ("forall", "exists"):
-                result = self.make((tag, mapping.get(node[1], node[1]), go(node[2])))
-            elif tag in ("and", "or", "imp"):
+            if tag in _BINDERS:
+                result = self.make((tag, rename_type(node[1], mapping), go(node[2])))
+            elif tag in _PAIRS:
                 result = self.make((tag, go(node[1]), go(node[2])))
-            else:  # atoms, false, pvar, pred, eq and terms have no sorts
+            elif tag in _APPLICATIONS:
+                result = self.make((tag, node[1], tuple(go(a) for a in node[2])))
+            else:  # atoms, false and variables have no types
                 result = p
             memo[p] = result
             return result
@@ -439,11 +534,13 @@ class PropTable:
             return f"#{node[1]}"
         if tag in ("app", "pred", "pvar"):
             return f"{node[1]}({', '.join(self.show(a) for a in node[2])})"
+        if tag == "call":
+            return f"#{node[1]}({', '.join(self.show(a) for a in node[2])})"
         if tag == "eq":
             return f"({self.show(node[1])} = {self.show(node[2])})"
-        if tag in ("forall", "exists"):
-            quantifier = "∀" if tag == "forall" else "∃"
-            return f"({quantifier}:{node[1]}. {self.show(node[2])})"
+        if tag in _BINDERS:
+            binder = {"forall": "∀", "exists": "∃", "lam": "λ"}[tag]
+            return f"({binder}:{show_type(node[1])}. {self.show(node[2])})"
         symbol = {"and": "∧", "or": "∨", "imp": "→"}[tag]
         return f"({self.show(node[1])} {symbol} {self.show(node[2])})"
 
@@ -458,6 +555,8 @@ def decode_term(value: object, table: PropTable, path: str) -> Prop:
     if tag == "app" and len(value) == 3:
         name = check_decl_name(value[1], f"{path}[1]")
         return table.make(("app", name, _decode_args(value[2], table, f"{path}[2]")))
+    if tag in _OUTSIDE_L2_TAGS:  # lambda and variable application are L4 terms
+        _fail(E_FRAGMENT, path, f"'{tag}' is outside fragments L1-L2D")
     _fail(E_FORMAT, path, f"malformed term with tag {tag!r} and {len(value)} elements")
 
 
@@ -467,7 +566,62 @@ def _decode_args(value: object, table: PropTable, path: str) -> tuple[Prop, ...]
     return tuple(decode_term(v, table, f"{path}[{i}]") for i, v in enumerate(value))
 
 
+def decode_type(value: object, path: str) -> Type:
+    """A type of fragment L4 (kernel-spec §19.2)."""
+    if value == PROP_TYPE:
+        return PROP_TYPE
+    if isinstance(value, str):
+        return check_sort_name(value, path, L4)
+    if isinstance(value, list) and len(value) == 3 and value[0] == "fun":
+        return ("fun", decode_type(value[1], f"{path}[1]"), decode_type(value[2], f"{path}[2]"))
+    _fail(E_FORMAT, path, f"malformed type {value!r}")
+
+
+def decode_hol(value: object, table: PropTable, path: str) -> Prop:
+    """A term of fragment L4 (kernel-spec §19.3). Propositions are terms of type Prop,
+    so no position restricts the tags; the type checker decides."""
+    if not isinstance(value, list) or not value or not isinstance(value[0], str):
+        _fail(E_FORMAT, path, "a term must be an array starting with a tag")
+    tag, n = value[0], len(value)
+
+    def sub(i: int) -> Prop:
+        return decode_hol(value[i], table, f"{path}[{i}]")
+
+    def args(i: int) -> tuple[Prop, ...]:
+        items = value[i]
+        if not isinstance(items, list):
+            _fail(E_FORMAT, f"{path}[{i}]", "arguments must be an array")
+        return tuple(decode_hol(v, table, f"{path}[{i}][{k}]") for k, v in enumerate(items))
+
+    if tag == "var" and n == 2 and type(value[1]) is int:
+        return table.make(("var", value[1]))
+    if tag == "call" and n == 3 and type(value[1]) is int:
+        arguments = args(2)
+        if not arguments:
+            _fail(E_FORMAT, path, "a 'call' without arguments must be written as 'var'")
+        return table.make(("call", value[1], arguments))
+    if tag in ("lam", "forall", "exists") and n == 3:
+        return table.make((tag, decode_type(value[1], f"{path}[1]"), sub(2)))
+    if tag in ("app", "pred") and n == 3:
+        return table.make((tag, check_decl_name(value[1], f"{path}[1]"), args(2)))
+    if tag == "atom" and n == 2:
+        return table.make(("atom", check_local_name(value[1], f"{path}[1]")))
+    if tag == "pvar" and n == 3:
+        name = check_local_name(value[1], f"{path}[1]")
+        arguments = args(2)
+        if not arguments:
+            _fail(E_FORMAT, path, "a 'pvar' without arguments must be written as 'atom'")
+        return table.make(("pvar", name, arguments))
+    if tag == "false" and n == 1:
+        return table.make(("false",))
+    if tag in ("and", "or", "imp", "eq") and n == 3:
+        return table.make((tag, sub(1), sub(2)))
+    _fail(E_FORMAT, path, f"malformed term with tag {tag!r} and {n} elements")
+
+
 def decode_prop(value: object, table: PropTable, path: str, fragment: str = L0) -> Prop:
+    if fragment == L4:
+        return decode_hol(value, table, path)
     if not isinstance(value, list) or not value or not isinstance(value[0], str):
         _fail(E_FORMAT, path, "a proposition must be an array starting with a tag")
     tag = value[0]
@@ -551,7 +705,7 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
             _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
         fields_spec = _L2_RULE_FIELDS[rule]
     if fields_spec is None and rule in _L2D_RULE_FIELDS:
-        if fragment != L2D:
+        if fragment not in DEFINITIONS:
             _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
         fields_spec = _L2D_RULE_FIELDS[rule]
     if fields_spec is None:
@@ -575,41 +729,55 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
         elif kind == "N":
             fields.append(check_decl_name(item, sub))
         elif kind == "Y":
-            fields.append(check_sort_name(item, sub, fragment))
+            fields.append(
+                decode_type(item, sub) if fragment == L4 else check_sort_name(item, sub, fragment)
+            )
         elif kind == "X":
             fields.append(check_hash(item, sub))
         elif kind == "T":
-            fields.append(decode_term(item, table, sub))
+            fields.append(
+                decode_hol(item, table, sub) if fragment == L4 else decode_term(item, table, sub)
+            )
         else:  # "S"
             fields.append(decode_subst(item, table, sub, fragment))
     if rule in ("thm", "ax"):
-        fields.append(_decode_sort_args(value["sorts"], f"{path}.sorts") if has_sorts else {})
+        sorts = _decode_sort_args(value["sorts"], f"{path}.sorts", fragment) if has_sorts else {}
+        fields.append(sorts)
     return (rule, path, *fields)
 
 
 def check_sort_name(name: object, path: str, fragment: str) -> str:
-    """A sort position: a declared sort, or in L2S and L2D also a sort parameter
+    """A sort position: a declared sort, or in L2S, L2D and L4 also a sort parameter
     (kernel-spec §16)."""
+    if isinstance(name, list) and name[:1] == ["fun"]:
+        _fail(E_FRAGMENT, path, f"function types are outside fragment {fragment}")
     if fragment in SORT_PARAMS and _is_identifier(name):
         return check_local_name(name, path)
     return check_decl_name(name, path)
 
 
-def _decode_sort_args(value: object, path: str) -> dict[str, str]:
-    """The `sorts` of a thm/ax node: sort parameter -> sort (kernel-spec §16.3)."""
+def _decode_sort_args(value: object, path: str, fragment: str) -> dict[str, Type]:
+    """The `sorts` of a thm/ax node: sort parameter -> sort (kernel-spec §16.3), or in
+    L4 any type (§19.4)."""
     if not isinstance(value, dict) or not value:
         _fail(E_FORMAT, path, "sorts must be a non-empty object")
     return {
-        check_local_name(key, f"{path}.{key}"): check_sort_name(value[key], f"{path}.{key}", L2S)
+        check_local_name(key, f"{path}.{key}"): (
+            decode_type(value[key], f"{path}.{key}")
+            if fragment == L4
+            else check_sort_name(value[key], f"{path}.{key}", L2S)
+        )
         for key in sorted(value)
     }
 
 
-def _decode_sort_params(value: object, path: str) -> tuple[str, ...]:
-    """The `sort_params` of an axiom or theorem (kernel-spec §16.2)."""
+def _decode_sort_params(value: object, path: str, fragment: str) -> tuple[str, ...]:
+    """The `sort_params` of an axiom or theorem (kernel-spec §16.2, §19.2)."""
     if not isinstance(value, list) or not value:
         _fail(E_FORMAT, path, "sort_params must be a non-empty array")
     names = tuple(check_local_name(v, f"{path}[{i}]") for i, v in enumerate(value))
+    if fragment == L4 and PROP_TYPE in names:
+        _fail(E_NAME, path, f"{PROP_TYPE!r} is the type Prop in fragment L4, not a parameter")
     if len(set(names)) != len(names):
         _fail(E_FORMAT, path, "sort_params must not repeat a name")
     return names
@@ -635,7 +803,10 @@ def decode_subst(
             if not isinstance(params, list) or not params:
                 _fail(E_FORMAT, f"{sub}.params", "params must be a non-empty array of sorts")
             sorts = tuple(
-                check_sort_name(s, f"{sub}.params[{i}]", fragment) for i, s in enumerate(params)
+                decode_type(s, f"{sub}.params[{i}]")
+                if fragment == L4
+                else check_sort_name(s, f"{sub}.params[{i}]", fragment)
+                for i, s in enumerate(params)
             )
             result[name] = (sorts, decode_prop(item["body"], table, f"{sub}.body", fragment))
         else:
@@ -680,7 +851,7 @@ class Declaration:
     path: str
     args: tuple[str, ...] = ()  # const and definition argument sorts
     result: str = ""  # const and definition result sort, or PROP_RESULT
-    sort_params: tuple[str, ...] = ()  # axioms and theorems of fragment L2S
+    sort_params: tuple[str, ...] = ()  # axioms and theorems of fragments L2S, L2D and L4
 
 
 def check_bundle_header(bundle: object, limits: Limits) -> dict[str, Any]:
@@ -717,7 +888,7 @@ def decode_declaration(
         _fail(E_FORMAT, f"{path}.kind", f"unknown declaration kind {kind!r}")
     if kind in _L1_KINDS and fragment not in FIRST_ORDER:
         _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
-    if kind == "definition" and fragment != L2D:
+    if kind == "definition" and fragment not in DEFINITIONS:
         _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
     has_params = kind in ("axiom", "theorem") and "sort_params" in value
     if has_params and fragment not in SORT_PARAMS:
@@ -726,7 +897,9 @@ def decode_declaration(
 
     name = check_decl_name(value["name"], f"{path}.name")
     sort_params = (
-        _decode_sort_params(value["sort_params"], f"{path}.sort_params") if has_params else ()
+        _decode_sort_params(value["sort_params"], f"{path}.sort_params", fragment)
+        if has_params
+        else ()
     )
     statement = None
     proof = None

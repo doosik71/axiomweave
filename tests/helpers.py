@@ -147,15 +147,15 @@ def pvar(name: str, *args: JSON) -> JSON:
     return ["pvar", name, list(args)]
 
 
-def forall(sort: str, body: JSON) -> JSON:
+def forall(sort: JSON, body: JSON) -> JSON:
     return ["forall", sort, body]
 
 
-def exists(sort: str, body: JSON) -> JSON:
+def exists(sort: JSON, body: JSON) -> JSON:
     return ["exists", sort, body]
 
 
-def all_i(sort: str, body: JSON) -> JSON:
+def all_i(sort: JSON, body: JSON) -> JSON:
     return {"rule": "all_i", "sort": sort, "body": body}
 
 

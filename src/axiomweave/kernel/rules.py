@@ -1,5 +1,5 @@
-"""Type checking and conclusion recomputation (kernel-spec §8.4, §13.7–13.8, §14, §18;
-logic-spec §8, §12–13, §17).
+"""Type checking and conclusion recomputation (kernel-spec §8.4, §13.7–13.8, §14, §18,
+§19; logic-spec §8, §12–13, §17–18).
 
 Individual variables are de Bruijn indices. `delta` is the tuple of sorts of
 the variables in scope; index i refers to delta[-1 - i]. A hypothesis records
@@ -10,7 +10,16 @@ from dataclasses import dataclass, field
 from typing import NoReturn
 
 from axiomweave.kernel.axioms import STANDARD_AXIOMS
-from axiomweave.kernel.certificate import PROP_RESULT, Node, Prop, PropTable
+from axiomweave.kernel.certificate import (
+    PROP_RESULT,
+    PROP_TYPE,
+    Node,
+    Prop,
+    PropTable,
+    Type,
+    rename_type,
+    show_type,
+)
 from axiomweave.kernel.errors import (
     E_DEFINITION,
     E_HASH_MISMATCH,
@@ -32,15 +41,15 @@ class Accepted:
     hash: str
     statement: Prop | None = None
     axioms: frozenset[str] = frozenset()
-    # Argument sorts of each schematic variable of the statement (() for atoms).
-    signature: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Argument sorts (types in L4) of each schematic variable of the statement.
+    signature: dict[str, tuple[Type, ...]] = field(default_factory=dict)
     args: tuple[str, ...] = ()  # const and definition argument sorts
     result: str = ""  # const and definition result sort, or PROP_RESULT
     sort_params: tuple[str, ...] = ()  # sort parameters of an L2S axiom or theorem
 
 
 Environment = dict[str, Accepted]
-Delta = tuple[str, ...]
+Delta = tuple[Type, ...]  # sorts of the variables in scope (types in L4)
 Context = dict[str, tuple[Prop, int]]  # hypothesis name -> (proposition, depth)
 Result = tuple[Prop, frozenset[str]]  # conclusion, axiom dependencies
 
@@ -159,12 +168,169 @@ def check_statement(
     prop: Prop,
     path: str,
     params: frozenset[str] = frozenset(),
-) -> dict[str, tuple[str, ...]]:
+    higher_order: bool = False,
+) -> dict[str, tuple[Type, ...]]:
     """A declared statement must be closed with unique schematic variable names; it may
     use the declaration's sort parameters as sorts (kernel-spec §16)."""
-    signature: dict[str, tuple[str, ...]] = {}
-    check_prop(env, table, prop, (), path, signature, params)
+    signature: dict[str, tuple[Type, ...]] = {}
+    if higher_order:
+        expect_prop(env, table, prop, (), path, params, signature)
+    else:
+        check_prop(env, table, prop, (), path, signature, params)
     return signature
+
+
+# --- higher-order type checking (kernel-spec §19.6) -------------------------------
+
+
+def check_type(env: Environment, ty: Type, path: str, params: frozenset[str]) -> None:
+    """A type is Prop, a declared sort, a sort parameter or a function type of types."""
+    if isinstance(ty, tuple):
+        check_type(env, ty[1], path, params)
+        check_type(env, ty[2], path, params)
+    elif ty != PROP_TYPE and ty not in params:
+        _sort_decl(env, ty, path)
+
+
+def type_of(
+    env: Environment,
+    table: PropTable,
+    term: Prop,
+    delta: Delta,
+    path: str,
+    params: frozenset[str] = frozenset(),
+    signature: dict[str, tuple[Type, ...]] | None = None,
+) -> Type:
+    """The type of an L4 term in variable context delta. With `signature`, also record
+    the argument types of each schematic variable and require them to be unique."""
+
+    def record(name: str, types: tuple[Type, ...]) -> None:
+        if signature is None:
+            return
+        previous = signature.setdefault(name, types)
+        if previous != types:
+            shown = ", ".join(show_type(t) for t in previous)
+            _fail(
+                E_TYPE,
+                path,
+                f"schematic variable {name!r} is used with argument types [{shown}] "
+                f"and [{', '.join(show_type(t) for t in types)}]",
+            )
+
+    def prop(p: Prop, d: Delta) -> None:
+        actual = go(p, d)
+        if actual != PROP_TYPE:
+            _fail(E_TYPE, path, f"{table.show(p)} has type {show_type(actual)}, expected Prop")
+
+    def go(t: Prop, d: Delta) -> Type:
+        node = table.nodes[t]
+        tag = node[0]
+        if tag in ("var", "call"):
+            index = node[1]
+            if index >= len(d):
+                _fail(E_TYPE, path, f"variable index {index} is not bound ({len(d)} in scope)")
+            ty = d[-1 - index]
+            if tag == "call":
+                for i, arg in enumerate(node[2]):
+                    if not isinstance(ty, tuple):
+                        _fail(E_TYPE, path, f"{table.show(t)} applies a non-function")
+                    actual = go(arg, d)
+                    if actual != ty[1]:
+                        _fail(
+                            E_TYPE,
+                            path,
+                            f"argument {i} of {table.show(t)} has type {show_type(actual)}, "
+                            f"expected {show_type(ty[1])}",
+                        )
+                    ty = ty[2]
+            return ty
+        if tag == "lam":
+            check_type(env, node[1], path, params)
+            return ("fun", node[1], go(node[2], (*d, node[1])))
+        if tag in ("app", "pred"):
+            decl = _const(env, node[1], path)
+            if (decl.result == PROP_RESULT) != (tag == "pred"):
+                kind = "predicate" if tag == "app" else "function"
+                _fail(
+                    E_TYPE,
+                    path,
+                    f"{kind} {node[1]!r} is used as a {'term' if tag == 'app' else 'predicate'}",
+                )
+            if len(node[2]) != len(decl.args):
+                _fail(
+                    E_TYPE,
+                    path,
+                    f"{node[1]!r} takes {len(decl.args)} arguments, got {len(node[2])}",
+                )
+            for i, (arg, sort) in enumerate(zip(node[2], decl.args, strict=True)):
+                actual = go(arg, d)
+                if actual != sort:
+                    _fail(
+                        E_TYPE,
+                        path,
+                        f"argument {i} of {node[1]!r} has type {show_type(actual)}, expected {sort!r}",
+                    )
+            return PROP_TYPE if tag == "pred" else decl.result
+        if tag == "atom":
+            record(node[1], ())
+        elif tag == "pvar":
+            record(node[1], tuple(go(a, d) for a in node[2]))
+        elif tag in ("and", "or", "imp"):
+            prop(node[1], d)
+            prop(node[2], d)
+        elif tag in ("forall", "exists"):
+            check_type(env, node[1], path, params)
+            prop(node[2], (*d, node[1]))
+        elif tag == "eq":
+            left, right = go(node[1], d), go(node[2], d)
+            if left != right:
+                _fail(
+                    E_TYPE,
+                    path,
+                    f"equality between types {show_type(left)} and {show_type(right)}",
+                )
+        # "false" and the cases above are propositions
+        return PROP_TYPE
+
+    return go(term, delta)
+
+
+def expect_prop(
+    env: Environment,
+    table: PropTable,
+    prop: Prop,
+    delta: Delta,
+    path: str,
+    params: frozenset[str] = frozenset(),
+    signature: dict[str, tuple[Type, ...]] | None = None,
+) -> None:
+    """An L4 term in a proposition position must have type Prop."""
+    actual = type_of(env, table, prop, delta, path, params, signature)
+    if actual != PROP_TYPE:
+        _fail(E_TYPE, path, f"{table.show(prop)} has type {show_type(actual)}, expected Prop")
+
+
+def first_order_definition(table: PropTable, prop: Prop, path: str) -> None:
+    """A definition stays first order in L4 bundles (kernel-spec §19.4)."""
+    seen: set[Prop] = set()
+    stack = [prop]
+    while stack:
+        p = stack.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        node = table.nodes[p]
+        tag = node[0]
+        if tag in ("lam", "call") or (
+            tag in ("forall", "exists") and (isinstance(node[1], tuple) or node[1] == PROP_TYPE)
+        ):
+            _fail(E_DEFINITION, path, f"a definition must be first order: {table.show(p)}")
+        if tag in ("and", "or", "imp", "eq"):
+            stack += [node[1], node[2]]
+        elif tag in ("forall", "exists"):
+            stack.append(node[2])
+        elif tag in ("app", "pred", "pvar"):
+            stack += list(node[2])
 
 
 # --- definitions (kernel-spec §18.3) ---------------------------------------------
@@ -264,9 +430,8 @@ def _expect(table: PropTable, prop: Prop, tag: str, path: str, rule: str) -> tup
 
 def _expect_quantifier(
     table: PropTable, prop: Prop, tag: str, path: str, rule: str
-) -> tuple[str, Prop]:
-    sort, body = _expect(table, prop, tag, path, rule)
-    return str(sort), body
+) -> tuple[Type, Prop]:
+    return _expect(table, prop, tag, path, rule)
 
 
 def _fresh(gamma: Context, name: str, path: str) -> None:
@@ -276,7 +441,8 @@ def _fresh(gamma: Context, name: str, path: str) -> None:
 
 class Checker:
     """Recomputes conclusions. `typed` enables the L1 well-formedness checks of the
-    propositions and terms written in derivation nodes (always true for L1 bundles)."""
+    propositions and terms written in derivation nodes (always true for L1 bundles);
+    `higher_order` replaces them by the L4 type checks (kernel-spec §19.6)."""
 
     def __init__(
         self,
@@ -284,20 +450,31 @@ class Checker:
         table: PropTable,
         typed: bool,
         params: frozenset[str] = frozenset(),
+        higher_order: bool = False,
     ) -> None:
         self.env = env
         self.table = table
         self.typed = typed
         self.params = params  # sort parameters of the declaration being checked
+        self.higher_order = higher_order
 
     def _wf(self, prop: Prop, delta: Delta, path: str) -> Prop:
-        if self.typed:
+        if self.higher_order:
+            expect_prop(self.env, self.table, prop, delta, path, self.params)
+        elif self.typed:
             check_prop(self.env, self.table, prop, delta, path, params=self.params)
         return prop
 
-    def _sort(self, name: str, path: str) -> None:
-        if name not in self.params:
+    def _sort(self, name: Type, path: str) -> None:
+        if self.higher_order:
+            check_type(self.env, name, path, self.params)
+        elif name not in self.params:
             _sort_decl(self.env, name, path)
+
+    def _type_of(self, term: Prop, delta: Delta, path: str) -> Type:
+        if self.higher_order:
+            return type_of(self.env, self.table, term, delta, path, self.params)
+        return sort_of(self.env, self.table, term, delta, path)
 
     def infer(self, delta: Delta, gamma: Context, node: Node) -> Result:
         table = self.table
@@ -381,14 +558,18 @@ class Checker:
         if rule == "all_e":
             premise, axioms = self.infer(delta, gamma, node[2])
             sort, body = _expect_quantifier(table, premise, "forall", path, rule)
-            actual = sort_of(self.env, table, node[3], delta, f"{path}.term")
+            actual = self._type_of(node[3], delta, f"{path}.term")
             if actual != sort:
-                _fail(E_TYPE, f"{path}.term", f"term has sort {actual!r}, expected {sort!r}")
+                _fail(
+                    E_TYPE,
+                    f"{path}.term",
+                    f"term has sort {show_type(actual)!r}, expected {show_type(sort)!r}",
+                )
             return table.instantiate(body, (node[3],)), axioms
 
         if rule == "ex_i":
             _, _, prop, witness, of = node
-            sort = sort_of(self.env, table, witness, delta, f"{path}.witness")
+            sort = self._type_of(witness, delta, f"{path}.witness")
             self._wf(prop, (*delta, sort), f"{path}.prop")
             premise, axioms = self.infer(delta, gamma, of)
             expected = table.instantiate(prop, (witness,))
@@ -411,14 +592,14 @@ class Checker:
 
         if rule == "eq_refl":
             term = node[2]
-            sort_of(self.env, table, term, delta, f"{path}.term")
+            self._type_of(term, delta, f"{path}.term")
             return table.make(("eq", term, term)), frozenset()
 
         if rule == "eq_e":
             _, _, eq, motive, of = node
             premise, ax1 = self.infer(delta, gamma, eq)
             left, right = _expect(table, premise, "eq", path, rule)
-            sort = sort_of(self.env, table, left, delta, f"{path}.eq")
+            sort = self._type_of(left, delta, f"{path}.eq")
             self._wf(motive, (*delta, sort), f"{path}.motive")
             instance, ax2 = self.infer(delta, gamma, of)
             expected = table.instantiate(motive, (left,))
@@ -467,7 +648,7 @@ class Checker:
                 self._sort(value, f"{path}.sorts.{key}")
             statement = table.rename_sorts(statement, sorts)
             signature = {
-                k: tuple(sorts.get(s, s) for s in params) for k, params in signature.items()
+                k: tuple(rename_type(s, sorts) for s in params) for k, params in signature.items()
             }
         extra = sorted(set(subst) - table.atoms(statement))
         if extra:
@@ -479,7 +660,8 @@ class Checker:
                 _fail(
                     E_TYPE,
                     sub,
-                    f"{key!r} takes argument sorts {list(expected)}, value has {list(params)}",
+                    f"{key!r} takes argument sorts {[show_type(t) for t in expected]}, "
+                    f"value has {[show_type(t) for t in params]}",
                 )
             self._wf(body, (*delta, *params), sub)
         conclusion = table.substitute(statement, subst)

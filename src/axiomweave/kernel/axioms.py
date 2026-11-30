@@ -70,3 +70,48 @@ STANDARD_AXIOMS: Mapping[str, str] = MappingProxyType(
         },
     }
 )
+
+# Extensionality (kernel-spec §19.10), allowed only by the extensional policy.
+HOL_STATEMENTS: dict[str, dict[str, Any]] = {
+    "hol.funext": {
+        "sort_params": ["A", "B"],
+        "statement": [
+            "forall",
+            ["fun", "A", "B"],
+            [
+                "forall",
+                ["fun", "A", "B"],
+                [
+                    "imp",
+                    ["forall", "A", ["eq", ["call", 2, [_V0]], ["call", 1, [_V0]]]],
+                    ["eq", _V1, _V0],
+                ],
+            ],
+        ],
+    },
+    "hol.propext": {
+        "statement": [
+            "forall",
+            "prop",
+            [
+                "forall",
+                "prop",
+                [
+                    "imp",
+                    ["imp", _V1, _V0],
+                    ["imp", ["imp", _V0, _V1], ["eq", _V1, _V0]],
+                ],
+            ],
+        ],
+    },
+}
+
+EXTENSIONAL_AXIOMS: Mapping[str, str] = MappingProxyType(
+    {
+        **STANDARD_AXIOMS,
+        **{
+            name: declaration_hash({"kind": "axiom", "name": name, **fields})
+            for name, fields in HOL_STATEMENTS.items()
+        },
+    }
+)

@@ -1,4 +1,5 @@
-"""Kernel entry point: bundle checking stages and the report (kernel-spec §8, §10, §18)."""
+"""Kernel entry point: bundle checking stages and the report (kernel-spec §8, §10, §18,
+§19)."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -6,6 +7,7 @@ from dataclasses import dataclass, replace
 from axiomweave.kernel.certificate import (
     DEFAULT_LIMITS,
     FIRST_ORDER,
+    L4,
     PROP_RESULT,
     Declaration,
     Limits,
@@ -23,6 +25,7 @@ from axiomweave.kernel.errors import (
     E_DUPLICATE_DECL,
     E_HASH_MISMATCH,
     E_INTERNAL,
+    E_LIMIT,
     E_UNKNOWN_DECL,
     Diagnostic,
     KernelError,
@@ -33,6 +36,7 @@ from axiomweave.kernel.rules import (
     Environment,
     check_definition,
     check_statement,
+    first_order_definition,
 )
 
 VERIFIED = "VERIFIED"
@@ -126,14 +130,20 @@ def _check_declaration(
             env[d.name] = Accepted("const", d.computed_hash, args=d.args, result=d.result)
             return DeclarationResult(d.name, d.kind, ACCEPTED, None, None)
         if d.kind == "definition":
+            if fragment == L4:
+                assert d.statement is not None
+                first_order_definition(table, d.statement, f"{d.path}.statement")
             _check_definition(env, table, d)
             return DeclarationResult(d.name, d.kind, ACCEPTED, None, None)
 
         assert d.statement is not None
         typed = fragment in FIRST_ORDER
+        higher_order = fragment == L4
         params = frozenset(d.sort_params)
         signature = (
-            check_statement(env, table, d.statement, f"{d.path}.statement", params) if typed else {}
+            check_statement(env, table, d.statement, f"{d.path}.statement", params, higher_order)
+            if typed
+            else {}
         )
         if d.kind == "axiom":
             env[d.name] = Accepted(
@@ -147,10 +157,18 @@ def _check_declaration(
 
         assert d.proof is not None
         table.set_budget(limits.max_nodes)
+        if higher_order:  # normalization limits (kernel-spec §19.7)
+            table.set_normalization(limits.max_depth, limits.max_beta, limits.max_nesting)
         try:
-            conclusion, axioms = Checker(env, table, typed, params).infer((), {}, d.proof)
+            checker = Checker(env, table, typed, params, higher_order)
+            conclusion, axioms = checker.infer((), {}, d.proof)
+        except RecursionError:
+            raise KernelError(
+                E_LIMIT, f"{d.path}.proof", "normalization exceeds the recursion limit"
+            ) from None
         finally:
             table.set_budget(None)
+            table.set_normalization(None, None, None)
         if conclusion != d.statement:
             raise KernelError(
                 E_CONCLUSION_MISMATCH,
