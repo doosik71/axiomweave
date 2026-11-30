@@ -9,6 +9,11 @@
 - 계산 전술 ([language-spec.md §14.9](docs/language-spec.md#149-계산-전술)): `ctx.eval_num(t)`(닫힌 항의 값 등식), `ctx.norm_num()`(닫힌 항의 $=$, $
 e$), `ctx.decide()`(닫힌 항의 등식, `le`·`lt`·`dvd`와 명제 연결사로 된 명제를 값으로 판정하여 증명하거나, 거짓인 가정을 반박), `ctx.interval_cases(h)`(`le(x, t)`·`lt(x, t)`에서 $x$의 값마다 목표를 나눔). 새 커널 규칙이나 공리 없이 표준 `arith` 공리로 도출을 만든다. 값은 32, 경우는 16까지이다.
 
+### 자동화
+
+- `ctx.prove()`: 맨 앞의 `decide` 계획, 전방 연쇄에서 닫힌 등식·부등식 전제를 `decide`로 풀기, 연쇄가 닫지 못하면 `le`/`lt` 사실로 `interval_cases`한 뒤 경우마다 `decide`(또는 `auto`) ([ai-spec.md §7.4](docs/ai-spec.md#74-계획-열거)).
+- 벤치마크: `prime_two`를 풀어 `portfolio`가 provable 75문제를 모두 푼다. 전체 실행 743초 → 497초.
+
 ## 0.3.0 - 2026-11-30
 
 ### 커널

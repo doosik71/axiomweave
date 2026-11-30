@@ -36,6 +36,8 @@ class Plan:
     "split" (intro, split, `subs` for the two sides) or "forward" (apply each rule
     of `steps` at its terms to the hypotheses, keeping every result as a hypothesis,
     then `subs[0]`; a rule is a lemma handle or a hypothesis formula).
+    "decide" (intro, then decide), "interval" (case split by interval_cases on the
+    hypothesis `on`, then `subs[0]` for every case) or "close" (decide, else auto).
     `depth` is the auto depth (None: the default)."""
 
     kind: str
@@ -45,6 +47,7 @@ class Plan:
     depth: int | None = None
     witness: Term | None = None
     steps: tuple[tuple[object, tuple[Term, ...]], ...] = ()
+    on: Prop | None = None
 
     def __str__(self) -> str:
         deep = f"depth={self.depth}" if self.depth is not None else ""
@@ -60,6 +63,8 @@ class Plan:
         if self.kind == "forward":
             rules = ", ".join(_rule_name(rule) for rule, _ in self.steps)
             return f"forward({rules}; {self.subs[0]})"
+        if self.kind == "interval":
+            return f"interval_cases({self.on}; {self.subs[0]})"
         return f"{self.kind}({deep})"
 
 
@@ -160,6 +165,25 @@ def execute(ctx: "ProofContext", plan: Plan) -> None:
         for rule, terms in plan.steps:
             known.extend(_with_conjuncts(ctx, [_keep(ctx, _apply(ctx, rule, terms, known))]))
         execute(ctx, plan.subs[0])
+    elif plan.kind == "decide":
+        _intro_prefix(ctx)
+        ctx.decide()
+    elif plan.kind == "close":
+        try:
+            ctx.decide()  # decide leaves the goal unchanged when it fails
+        except AxwError:
+            ctx.auto(limit=PLAN_AUTO_LIMIT)
+    elif plan.kind == "interval":
+        from axiomweave.language.proof import Fact, _hyp
+
+        _intro_prefix(ctx)
+        goal = ctx._current()
+        assert plan.on is not None
+        name = next(n for n, prop in goal.context if prop == plan.on)
+        count = ctx.interval_cases(Fact(plan.on, _hyp(name), goal.names))
+        for _ in range(count):
+            with ctx.focus():
+                execute(ctx, plan.subs[0])
     else:  # pragma: no cover - plans are built only here
         raise AssertionError(plan.kind)
 
@@ -201,7 +225,9 @@ def _prefix(statement: Prop) -> tuple[list[Term], Prop]:
 def _match_every(
     premises: list[Prop], props: list[Prop], keys: frozenset[Any], subst: dict[Any, Term]
 ) -> list[dict[Any, Term]]:
-    """Substitutions matching every premise to some hypothesis (at most FORWARD_MATCHES)."""
+    """Substitutions matching every premise to some hypothesis (at most FORWARD_MATCHES).
+    An (in)equation premise may also be left unmatched; the caller then requires its
+    instance to be closed and decidably true (ai-spec §7.4)."""
     if not premises:
         return [subst]
     found: list[dict[Any, Term]] = []
@@ -211,7 +237,26 @@ def _match_every(
             found.extend(_match_every(premises[1:], props, keys, trial))
             if len(found) >= FORWARD_MATCHES:
                 return found[:FORWARD_MATCHES]
-    return found
+    if _decidable_shape(premises[0]):
+        found.extend(_match_every(premises[1:], props, keys, dict(subst)))
+    return found[:FORWARD_MATCHES]
+
+
+def _decidable_shape(prop: Prop) -> bool:
+    """t = u or t ≠ u: premises that decide() may discharge once they are closed."""
+    if prop.tag == "imp" and prop.right.tag == "false":
+        prop = prop.left
+    return prop.tag == "eq"
+
+
+def _decided(ctx: "ProofContext", prop: Prop) -> bool:
+    """True if prop is closed and decidably true (language-spec §14.9)."""
+    from axiomweave.language.numeric import Numeric
+
+    try:
+        return Numeric(ctx, "decide").decidable(prop) is True
+    except AxwError:  # a value above the limit
+        return False
 
 
 def _rules(ctx: "ProofContext", facts: list["Fact"]) -> list[tuple[object, Prop, int]]:
@@ -259,6 +304,9 @@ def _applicable(
                 instance = instance.subst_var(v, t)
             if instance in seen:
                 continue
+            instances = _instances(premises, variables, terms)
+            if not all(p in props or _decided(ctx, p) for p in instances):
+                continue
             seen.add(instance)
             closes = instance.tag == "false" or instance == target
             score = (1000 if closes else 0) + bonus + size
@@ -270,7 +318,8 @@ def _applicable(
 def _apply(
     ctx: "ProofContext", rule: object, terms: tuple[Term, ...], facts: list["Fact"]
 ) -> "Fact":
-    """The rule at `terms`, with each premise discharged by an equal hypothesis."""
+    """The rule at `terms`, with each premise discharged by an equal hypothesis or,
+    failing that, by decide() (a closed true (in)equation)."""
     if isinstance(rule, Prop):
         fact = next(f for f in facts if f.prop == rule)
         fact = ctx.spec(fact, *terms) if terms else fact
@@ -278,8 +327,22 @@ def _apply(
         fact = ctx.spec(ctx.thm(rule), *terms) if terms else ctx.thm(rule)
     while fact.prop.tag == "imp":
         premise = fact.prop.left
-        fact = ctx.mp(fact, next(f for f in facts if f.prop == premise))
+        known = next((f for f in facts if f.prop == premise), None)
+        if known is None:
+            known = ctx.have(premise)
+            with ctx.focus():
+                ctx.decide()
+        fact = ctx.mp(fact, known)
     return fact
+
+
+def _instances(premises: list[Prop], variables: list[Term], terms: tuple[Term, ...]) -> list[Prop]:
+    result = []
+    for premise in premises:
+        for v, t in zip(variables, terms, strict=True):
+            premise = premise.subst_var(v, t)
+        result.append(premise)
+    return result
 
 
 def _keep(ctx: "ProofContext", derived: "Fact") -> "Fact":
@@ -288,6 +351,41 @@ def _keep(ctx: "ProofContext", derived: "Fact") -> "Fact":
     with ctx.focus():
         ctx.exact(derived)
     return kept
+
+
+def _decide_applies(ctx: "ProofContext", view: "GoalView") -> bool:
+    """decide() can close the goal: after the ∀/→ prefix, a closed target that is true or
+    a closed hypothesis that is false."""
+    from axiomweave.language.numeric import Numeric
+
+    hypotheses, core = _sequent(view)
+    numeric = Numeric(ctx, "decide")
+    try:
+        if numeric.decidable(core) is True:
+            return True
+        return any(numeric.decidable(h) is False for h in hypotheses)
+    except AxwError:
+        return False
+
+
+def _bounds(ctx: "ProofContext", facts: list["Fact"]) -> list[Prop]:
+    """Hypotheses le(x, t) or lt(x, t) with t closed and at most MAX_CASES cases."""
+    from axiomweave.language.numeric import MAX_CASES, Numeric
+
+    numeric = Numeric(ctx, "interval_cases")
+    found: list[Prop] = []
+    for fact in facts:
+        shape = numeric._interval_shape(fact.prop)
+        if shape is None or fact.prop in found:
+            continue
+        strict, _, bound = shape
+        try:
+            value = numeric.value(bound)
+        except AxwError:
+            continue
+        if value is not None and value + 1 - strict <= MAX_CASES:
+            found.append(fact.prop)
+    return found
 
 
 # --- trial contexts (ai-spec §7.1) ----------------------------------------------------
@@ -631,9 +729,11 @@ class Planner:
     def solve(self, view: "GoalView", depth: int) -> Plan | None:
         if view.target.tag == "and":  # ∧R is invertible: nothing is lost by splitting first
             return self._split(view, depth)
-        # A witness checked by SymPy is cheap and nearly certain, so it goes first.
+        # Computation and a witness checked by SymPy are cheap and nearly certain.
+        candidates: list[Plan] = [Plan("decide")] if _decide_applies(self.ctx, view) else []
         witness = self._witness_plan(view) if self.has_sympy else None
-        candidates: list[Plan] = [witness] if witness is not None else []
+        if witness is not None:
+            candidates.append(witness)
         candidates.append(Plan("auto"))
         body = view.target
         prefix: list[str] = []
@@ -702,6 +802,13 @@ class Planner:
                     break
         except AxwError:
             return None
+        # No chain reaches ⊥ or the target: split by a small bound on a variable,
+        # e.g. m ≤ 2 from m ∣ 2 (le_of_dvd with 2 ≠ 0 decided), and close each case.
+        for bound in _bounds(trial, facts):
+            case = Plan("interval", subs=(Plan("close"),), on=bound)
+            plan = Plan("forward", subs=(case,), steps=tuple(steps)) if steps else case
+            if self._try(view, plan):
+                return plan
         return None
 
     def _witness_plan(self, view: "GoalView") -> Plan | None:

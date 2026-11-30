@@ -15,7 +15,6 @@ from axiomweave.lib.arithmetic.peano import (
     mul,
     succ,
     succ_inj,
-    succ_ne_zero,
     zero,
 )
 from axiomweave.lib.logic.classical import classical
@@ -64,7 +63,7 @@ def test_prove_returns_the_plan() -> None:
     assert result.status is Status.VERIFIED, str(result)  # type: ignore[attr-defined]
     plan = plans[0]
     assert plan.kind == "induction"
-    assert str(plan).startswith("induction@0(auto(using=[arith.succ_ne_zero")
+    assert str(plan).startswith("induction@0(decide(); ")  # the base 0 ≠ S(0) is closed
 
 
 def test_failure_leaves_the_state_unchanged() -> None:
@@ -86,11 +85,11 @@ def test_explicit_lemmas() -> None:
     plans: list[Plan] = []
 
     def body(ctx: ProofContext) -> None:
-        plans.append(ctx.prove(lemmas=[succ_inj, succ_ne_zero]))
+        plans.append(ctx.prove(lemmas=[succ_inj]))
 
-    result = proved(Ne(succ(zero), succ(succ(zero))), body)
+    result = proved(ForAll(m, Eq(succ(m), succ(zero)) >> Eq(m, zero)), body)
     assert result.status is Status.VERIFIED  # type: ignore[attr-defined]
-    assert plans[0].lemmas == (succ_inj, succ_ne_zero)
+    assert plans[0].lemmas == (succ_inj,)
 
 
 def test_lemma_selection() -> None:
@@ -253,7 +252,8 @@ def test_split_plan_gives_each_conjunct_its_own_witness() -> None:
     result = proved(dvd(two, four) & dvd(two, six), body)
     assert result.status is Status.VERIFIED, str(result)  # type: ignore[attr-defined]
     assert plans[0].kind == "split"
-    assert [sub.kind for sub in plans[0].subs] == ["witness_ring", "witness_ring"]
+    # each closed conjunct gets its own plan; computation comes before a witness
+    assert [sub.kind for sub in plans[0].subs] == ["decide", "decide"]
 
 
 def test_premises_matching_hypotheses_focus_the_selection() -> None:
@@ -303,3 +303,31 @@ def test_forward_chaining_uses_hypotheses_as_rules() -> None:
     assert plan is not None and plan.kind == "forward"
     rules = [getattr(rule, "name", "hyp") for rule, _ in plan.steps]
     assert rules.count("hyp") >= 2 and rules[-1] == "arith.divisibility.dvd_antisymm"
+
+
+def test_decide_plan_closes_closed_goals_first() -> None:
+    from axiomweave.lib.arithmetic.divisibility import divisibility, dvd
+    from axiomweave.lib.arithmetic.peano import numeral
+
+    plans: list[Plan] = []
+    statement = dvd(numeral(3), numeral(12)) & ~dvd(numeral(3), numeral(10))
+    result = proved(statement, lambda ctx: plans.append(ctx.prove()), imports=(divisibility,))
+    assert result.status is Status.VERIFIED, result.diagnostics  # type: ignore[attr-defined]
+    assert str(plans[0]) == "split(decide(); decide())"
+
+
+def test_forward_discharges_closed_premises_and_splits_by_a_bound() -> None:
+    from axiomweave.lib.arithmetic.divisibility import divisibility, dvd
+    from axiomweave.lib.arithmetic.peano import numeral
+
+    plans: list[Plan] = []
+    statement = ForAll(m, dvd(m, numeral(2)) >> (Eq(m, numeral(1)) | Eq(m, numeral(2))))
+    result = proved(statement, lambda ctx: plans.append(ctx.prove()), imports=(divisibility,))
+    assert result.status is Status.VERIFIED, result.diagnostics  # type: ignore[attr-defined]
+    assert "le_of_dvd" in str(plans[0]) and "interval_cases" in str(plans[0])
+
+
+def test_prove_solves_prime_two() -> None:
+    record = run(BY_NAME["arith.prime_two"], "prove")
+    assert record.solved, record.error
+    assert "classical.em" not in record.axioms
