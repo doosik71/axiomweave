@@ -2,6 +2,22 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## 미배포 (Unreleased)
+
+### 언어
+
+- `thy.define_sum(name, args, body)`: 유한합 $s(\bar{x}, n) = \sum_{i<n} \mathrm{body}(\bar{x}, i)$을 `define_rec`으로 정의한다 ([language-spec.md §17.1](docs/language-spec.md#171-선언)).
+
+### 라이브러리 (M9)
+
+정리 140개에서 257개로 늘었다. 새 Theory는 모두 표준 `arith` 공리만 쓰며, 다항식 등식은 SymPy 없이 `ring`의 정규화기로 닫는다.
+
+- `arith.mod`: `pred`, 절단 뺄셈 `sub`, `sg`, 경우 함수 `ite`, `eqb`, `mod`, `div`, `dvdb`와 정리 45개 ($d \mid a \leftrightarrow a \bmod d = 0$, `div_mod_spec`, `mod_unique` 등) ([§14.11](docs/language-spec.md#1411-뺄셈-경우-함수-나머지)).
+- `arith.gcd`: 유계 탐색으로 정의한 `gcd`가 `is_gcd`를 만족함(`gcd_spec`), 호제법 `gcd_rec`, `coprime`, 정리 24개 ([§14.12](docs/language-spec.md#1412-함수로서의-최대공약수)).
+- `arith.congruence`: 합동 `cong(a, b, n)`과 덧셈·곱셈·거듭제곱과의 호환, 정리 18개 ([§14.13](docs/language-spec.md#1413-합동식)).
+- `arith.sum`: `tri`, `odd_sum`, `square_sum`, `cube_sum`, `geom_sum`과 가우스·니코마코스 등 닫힌 꼴, 정리 16개 ([§14.14](docs/language-spec.md#1414-유한합)).
+- `arith.number`: 자연수 꼴의 베주 항등식, 가우스 보조정리, `lcm`과 `lcm_dvd`, 정리 14개 ([§14.15](docs/language-spec.md#1415-베주-항등식-가우스-보조정리-최소공배수)).
+
 ## 0.4.0 - 2026-11-30
 
 ### 커널
