@@ -8,10 +8,10 @@
 ![Status](https://img.shields.io/badge/status-alpha-yellow)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![Package manager](https://img.shields.io/badge/package%20manager-uv-purple)
-![Version](https://img.shields.io/badge/version-v0.4.0-blue)
+![Version](https://img.shields.io/badge/version-v0.5.0-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0-green)
 
-> **개발 상태:** Alpha · v0.4.0 (2026-11-30). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
+> **개발 상태:** Alpha · v0.5.0 (2026-11-30). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
 >
 > - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`, 소인수의 중복도 `arith.factor`, 산술의 기본 정리 `arith.fta`), CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
 > - **목표 명세(미구현):** 4.2–4.3의 실수 이론 예시, 고차 논리 등 로드맵의 Long-term 항목.
@@ -275,7 +275,7 @@ uv lock --upgrade
 
 | 항목                   | 값                                                                     |
 | ---------------------- | ---------------------------------------------------------------------- |
-| 이름, 버전             | `axiomweave` 0.4.0                                                     |
+| 이름, 버전             | `axiomweave` 0.5.0                                                     |
 | Python                 | 3.12 이상                                                              |
 | 라이선스               | Apache-2.0 (`LICENSE`)                                                 |
 | 필수 의존성            | 없음 (커널과 DSL은 표준 라이브러리만 쓴다)                             |
@@ -424,17 +424,17 @@ GitHub Actions([.github/workflows/ci.yml](.github/workflows/ci.yml))는 `master`
 uv build
 ```
 
-빌드 결과는 `dist/`에 생성된다 (sdist와 wheel). v0.4.0의 wheel은 프로젝트와 분리된 환경에 설치하여 `axw check`, `axw verify`, `axw bench`가 동작함을 확인하였다:
+빌드 결과는 `dist/`에 생성된다 (sdist와 wheel). v0.5.0의 wheel은 프로젝트와 분리된 환경에 설치하여 `axw check`, `axw verify`, `axw bench`가 동작함을 확인하였다:
 
 ```bash
-uv run --isolated --no-project --with dist/axiomweave-0.4.0-py3-none-any.whl axw --help
+uv run --isolated --no-project --with dist/axiomweave-0.5.0-py3-none-any.whl axw --help
 ```
 
 PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
 
 ## 11. Roadmap
 
-로드맵은 완료한 이정표, 다음 단계(M9–M11), 장기 과제의 세 부분으로 나눈다. 다음 단계의 버전은 예상이며, 각 단계는 AGENTS.md의 원칙대로 명세를 먼저 쓰고 거부 사례 테스트와 함께 구현한다.
+로드맵은 완료한 이정표, 다음 단계(M10–M11), 장기 과제의 세 부분으로 나눈다. 다음 단계의 버전은 예상이며, 각 단계는 AGENTS.md의 원칙대로 명세를 먼저 쓰고 거부 사례 테스트와 함께 구현한다.
 
 ### 11.1. 완료
 
@@ -451,27 +451,26 @@ PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
   - 계산 전술 `eval_num`, `norm_num`, `decide`, `interval_cases` ([language-spec §14.9](docs/language-spec.md#149-계산-전술))와 `ctx.prove()`의 `decide`·경우 분할 계획.
   - 완료 기준 충족: `portfolio`가 provable 75문제를 모두 푼다 (`prime_two` 포함, 전체 743초 → 497초). `arith.function`의 `fact`, `pow`와 팩토리얼을 쓰는 소수의 무한성 `exists_prime_gt_fact`. v0.3.0으로 만든 예제 인증서 7개가 새 커널에서 그대로 검증되고, 수동 증명의 인증서는 바이트 단위로 같다.
   - 남은 것: `gcd`는 매개변수가 바뀌는 재귀(유클리드 호제법)라 고정 매개변수의 원시 재귀로 바로 쓸 수 없어 M9로 넘긴다. 정의의 Lean 내보내기는 Lean 4.36.0으로 교차 검증하였다.
-
-### 11.2. 다음 단계
-
-| 이정표                  | 예상 버전 | 목표                                                              | 완료 기준                               |
-| ----------------------- | --------- | ----------------------------------------------------------------- | --------------------------------------- |
-| M9 — 라이브러리 확장    | v0.5      | 정수론·리스트·정수를 갖춘 AxiomLib                                | 검증된 정리 300개                       |
-| M10 — 자동화의 일반화   | v0.6      | 벤치마크에 맞춘 휴리스틱이 아닌, 처음 보는 문제에서 측정한 자동화 | 평가 집합 성공률 보고                   |
-| M11 — AI 증명 탐색 모델 | v0.7      | 학습되거나 LLM에 기반한 탐색 정책 1종                             | 평가 집합에서 규칙 기반보다 높은 성공률 |
-
-- [x] **M9 — 라이브러리 확장** (구현됨, 미배포)
+- [x] **M9 — 라이브러리 확장 (v0.5.0):**
   - [x] 정수론의 도구: 절단 뺄셈·경우 함수·`mod`/`div`(`arith.mod`), 유계 탐색으로 정의한 `gcd`와 호제법 `gcd_rec`(`arith.gcd`), 합동식(`arith.congruence`), 자연수 꼴의 베주 항등식·가우스 보조정리·`lcm`(`arith.number`) ([language-spec §14.11–14.15](docs/language-spec.md#1411-뺄셈-경우-함수-나머지)).
   - [x] 유한합: 합마다 정의하는 `thy.define_sum`과 가우스·제곱합·세제곱합·등비합의 닫힌 꼴(`arith.sum`). 리스트는 귀납적 자료형이 필요하여 L5로 미룬다.
   - [x] 산술의 기본 정리의 유일성: 소인수의 중복도 `val(p, n)`과 그 특성 `val_unique`, 가법성 `val_mul`(`arith.factor`, [language-spec §14.16](docs/language-spec.md#1416-소인수의-중복도)).
   - [x] 산술의 기본 정리의 존재: 소수 판정 `primeb`와 유계 곱 `fprod`로 $\prod_{i \le n} \mathrm{fac}(n, i) = n$(`factorization`), 수의 유일성 `eq_of_val_eq`(`arith.fta`, [language-spec §14.17](docs/language-spec.md#1417-산술의-기본-정리)).
   - 정수 `Int`는 M9에서 제외하고 L4 이후의 수 체계(장기 과제)로 옮겼다.
   - 완료 기준 충족: 검증된 정리 300개, 이후 제안서 목표인 500개.
+
+### 11.2. 다음 단계
+
+| 이정표                  | 예상 버전 | 목표                                                              | 완료 기준                               |
+| ----------------------- | --------- | ----------------------------------------------------------------- | --------------------------------------- |
+| M10 — 자동화의 일반화   | v0.6      | 벤치마크에 맞춘 휴리스틱이 아닌, 처음 보는 문제에서 측정한 자동화 | 평가 집합 성공률 보고                   |
+| M11 — AI 증명 탐색 모델 | v0.7      | 학습되거나 LLM에 기반한 탐색 정책 1종                             | 평가 집합에서 규칙 기반보다 높은 성공률 |
+
 - [ ] **M10 — 자동화의 일반화**
   - 벤치마크를 개발용과 평가용으로 나누고, 평가용 문제는 휴리스틱을 고칠 때 보지 않는다 (제안서 §14의 비공개 평가 집합).
   - Z3 반례 탐색(`ctx.counterexample()`)을 `prove` 앞에서 실행하여 거짓 목표를 빠르게 버리고, 문제마다 시간 예산을 둔다.
   - `prove`가 찾은 계획과 실패를 (목표, 계획, 결과) 기록으로 남긴다. M11의 학습 데이터가 된다.
-  - 완료 기준: 평가 집합 성공률 보고, 전체 벤치마크 시간 절반(현재 약 740초).
+  - 완료 기준: 평가 집합 성공률 보고, 전체 벤치마크 시간 절반(v0.4.0 기준 약 500초).
 - [ ] **M11 — AI 증명 탐색 모델**
   - M10의 기록으로 보조 정리 순위와 계획 순서를 학습한다.
   - LLM이 전술을 제안하고 커널이 검증하는 루프를 선택적 extra로 둔다. AI의 출력은 커널 검증 전까지 `VERIFIED`가 되지 않는다. **결정 필요:** 외부 API를 쓸지와 그 extra의 범위.
