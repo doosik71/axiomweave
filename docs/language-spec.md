@@ -1341,6 +1341,26 @@ Theory `arith.number`(`arith.gcd`, `arith.congruence`를 가져옴)는 베주 �
 - `bezout`는 $b$에 대한 강한 귀납(`strong_induction`, §14.8)으로 `gcd_rec`를 따라 증명한다. $(b, a \bmod b)$의 항등식에 $a = b q + r$을 넣으면 부호가 바뀐 $(a, b)$의 항등식이 된다.
 - `lcm_dvd`는 `coprime_div_gcd`와 `gauss_lemma`로 증명한다.
 
+### 14.16. 소인수의 중복도
+
+Theory `arith.factor`(`arith.number`를 가져옴)는 소인수 $p$의 중복도 $v_p(n)$(= $p^j \mid n$인 가장 큰 $j$)를 정의한다. 산술의 기본 정리의 **유일성**은 $v_p$가 곱에서 더해진다는 것(`val_mul`)과 $v_p$가 지수를 결정한다는 것(`val_unique`)이다. **존재**(소인수의 곱으로 나타냄)는 소수 판정 함수와 유계 곱이 필요하여 아직 포함하지 않았다.
+
+| 정의 | 정의 등식 |
+| ---- | --------- |
+| `vmax(p, n, k)` | $\mathrm{vmax}(p, n, 0) = 0$, $\mathrm{vmax}(p, n, S k) = \mathrm{ite}(\mathrm{dvdb}(p^{S k}, n),\ S k,\ \mathrm{vmax}(p, n, k))$ — $p^j \mid n$인 $k$ 이하의 가장 큰 $j$ |
+| `val(p, n)` | $\mathrm{vmax}(p, n, n)$ ($2 \le p$, $n \ne 0$이면 $j < p^j \le n$이므로 탐색 범위가 충분하다) |
+
+| 분류 | 핸들 | 명제 |
+| ---- | ---- | ---- |
+| 거듭제곱 | `pow_dvd_pow`, `pow_ne_zero`, `lt_pow_self` | $a \le b \to m^a \mid m^b$, $m \ne 0 \to m^k \ne 0$, $2 \le p \to j < p^j$ |
+| 탐색 | `vmax_zero`, `vmax_succ`, `vmax_succ_of_dvd`, `vmax_succ_of_not_dvd`, `pow_vmax_dvd`, `le_vmax` | 정의 등식, $p^{\mathrm{vmax}} \mid n$, $j \le k \to p^j \mid n \to j \le \mathrm{vmax}(p, n, k)$ |
+| 중복도 | `pow_val_dvd`, `le_val`, `not_pow_succ_val_dvd` | $p^{v_p(n)} \mid n$, $p^j \mid n \to j \le v_p(n)$, $\lnot\, p^{v_p(n)+1} \mid n$ ($n \ne 0$, $2 \le p$) |
+| | `val_unique` | $p^j \mid n \land \lnot\, p^{j+1} \mid n \to v_p(n) = j$ |
+| | `dvd_of_val_pos`, `val_eq_zero_of_not_dvd`, `val_one` | $0 < v_p(n) \to p \mid n$, $p \nmid n \to v_p(n) = 0$, $v_p(1) = 0$ |
+| 가법성 | `val_mul` | $\mathrm{prime}(p) \to a \ne 0 \to b \ne 0 \to v_p(a b) = v_p(a) + v_p(b)$ |
+
+- `val_mul`의 증명: $a = p^i A$, $b = p^j B$($p \nmid A$, $p \nmid B$)로 쓰면 $a b = p^{i+j} A B$이다. $p^{i+j+1} \mid a b$이면 $p^{i+j}$를 소거하여 $p \mid A B$이고, 유클리드 보조정리 `prime_dvd_mul`로 모순이다. 따라서 `val_unique`로 $v_p(a b) = i + j$이다.
+
 ## 15. 단편 L2S DSL: 종 매개변수
 
 > **상태:** 확정 · 구현됨. 이 절은 [logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)의 종 매개변수를 DSL로 쓰는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §13을 따른다.

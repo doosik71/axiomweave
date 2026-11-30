@@ -13,7 +13,7 @@
 
 > **개발 상태:** Alpha · v0.4.0 (2026-11-30). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
 >
-> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`), CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
+> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`, 소인수의 중복도 `arith.factor`), CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
 > - **목표 명세(미구현):** 4.2–4.3의 실수 이론 예시, 고차 논리 등 로드맵의 Long-term 항목.
 
 ## Quick Start
@@ -463,9 +463,10 @@ PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
 - [ ] **M9 — 라이브러리 확장** (진행 중)
   - [x] 정수론의 도구: 절단 뺄셈·경우 함수·`mod`/`div`(`arith.mod`), 유계 탐색으로 정의한 `gcd`와 호제법 `gcd_rec`(`arith.gcd`), 합동식(`arith.congruence`), 자연수 꼴의 베주 항등식·가우스 보조정리·`lcm`(`arith.number`) ([language-spec §14.11–14.15](docs/language-spec.md#1411-뺄셈-경우-함수-나머지)).
   - [x] 유한합: 합마다 정의하는 `thy.define_sum`과 가우스·제곱합·세제곱합·등비합의 닫힌 꼴(`arith.sum`). 리스트는 귀납적 자료형이 필요하여 L5로 미룬다.
-  - [ ] 산술의 기본 정리(소인수분해의 존재와 유일성): 리스트 없이 진술할 방법(소인수의 중복도 함수와 유계 곱 등)을 명세에서 정한다.
+  - [x] 산술의 기본 정리의 유일성: 소인수의 중복도 `val(p, n)`과 그 특성 `val_unique`, 가법성 `val_mul`(`arith.factor`, [language-spec §14.16](docs/language-spec.md#1416-소인수의-중복도)).
+  - [ ] 산술의 기본 정리의 존재: 소수 판정 함수와 소수에 대한 유계 곱 $\prod_{p \le n} p^{v_p(n)} = n$.
   - 정수 `Int`는 M9에서 제외하고 L4 이후의 수 체계(장기 과제)로 옮겼다.
-  - 완료 기준: 검증된 정리 300개(현재 257개), 이후 제안서 목표인 500개.
+  - 완료 기준: 검증된 정리 300개(현재 274개), 이후 제안서 목표인 500개.
 - [ ] **M10 — 자동화의 일반화**
   - 벤치마크를 개발용과 평가용으로 나누고, 평가용 문제는 휴리스틱을 고칠 때 보지 않는다 (제안서 §14의 비공개 평가 집합).
   - Z3 반례 탐색(`ctx.counterexample()`)을 `prove` 앞에서 실행하여 거짓 목표를 빠르게 버리고, 문제마다 시간 예산을 둔다.
