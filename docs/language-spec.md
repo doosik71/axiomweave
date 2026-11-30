@@ -1,6 +1,6 @@
 # AxiomWeave 언어 명세 (Language Specification)
 
-> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수), L2S: [§15](#15-단편-l2s-dsl-종-매개변수), L2D: [§17](#17-단편-l2d-dsl-정의), L4: [§18](#18-단편-l4-dsl-고차-논리))  
+> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수), L2S: [§15](#15-단편-l2s-dsl-종-매개변수), L2D: [§17](#17-단편-l2d-dsl-정의), L4: [§18](#18-단편-l4-dsl-고차-논리), L4T 초안: [§19](#19-단편-l4t-dsl-초안))  
 > 상위 문서: [specification.md](specification.md), 논리 규칙: [logic-spec.md](logic-spec.md). 이 문서는 v0.1 Python 임베디드 DSL의 표면 문법, 선언과 증명 작성 방식, 커널 입력으로의 변환(Elaboration)을 정의한다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위
@@ -1684,3 +1684,50 @@ def _(ctx):
 ```
 
 생성되는 증명은 kernel-spec §19.9의 `all_i`와 `ax` 두 노드이다. [examples/logic/higher_order.py](../examples/logic/higher_order.py)는 고차 귀납을 `ctx.apply`의 패턴 맞추기로 쓰고, `Prop`에 대한 양화, 집합 외연성, 람다를 증인으로 쓰는 예를 보인다 (`uv run axw check examples/logic/higher_order.py --policy extensional`).
+
+## 19. 단편 L4T DSL (초안)
+
+> **상태:** 초안 · 검토 대기 (M12a). [logic-spec.md §19](logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)가 승인되면 확정하고 구현한다.
+
+### 19.1. 타입 정의
+
+```python
+from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Theory, Var
+from axiomweave.lib.hol.hol import hol
+from axiomweave.lib.arithmetic.peano import Nat, add
+
+num = Theory("num", imports=[hol, ...])
+C = Var("C", Fun(Nat, Nat, Prop))
+x, y, u, v = (Var(n, Nat) for n in "xyuv")
+
+Int = num.typedef("Int", Fun(Nat, Nat, Prop),
+                  Lam(C, Exists([x, y], ForAll([u, v], Iff(C(u, v), Eq(add(x, v), add(u, y)))))))
+i = Var("i", Int)              # Int은 종(Sort)이다
+Int.rep(i)                     # 타입 Nat → Nat → Prop의 항 (λu v. rep(i, u, v))
+Int.rep(i)(u, v)               # 명제 rep(i, u, v)
+```
+
+| API | 의미 |
+| --- | ---- |
+| `thy.typedef(name, over, pred)` | 종 `TypeDef`(=`Sort`의 하위 클래스)를 돌려준다. `over`는 `Fun(S1, …, ρ)` 또는 종, `pred`는 닫힌 `Lam`이다. DSL은 커널과 같은 조건(logic-spec §19.3)을 검사하여 어긋나면 `DeclarationError`이다. |
+| `T.rep(t)` | $\hat t$ (`over`가 함수 타입이면 λ로 감싼 항) |
+| `ctx.thm(T.pred_law)`, `ctx.thm(T.inj_law)` | T1, T2 |
+| `ctx.lift(T, F)` | T4: `F`는 결과 타입이 `over`인 함수 항 (`Lam`), 항수와 $\sigma_i$는 `F`의 타입에서 정한다. 결과는 $(\forall \bar s.\, P(F\,\bar s)) \to \exists g.\, \ldots$의 `Fact` |
+
+### 19.2. 상수 명세
+
+```python
+add_exists = num.theorem(...)         # ∃g:Int → Int → Int. ∀i j. rep(g i j) = sum(rep i, rep j)
+int_add = num.specify("add", add_exists)
+int_add(i, j)                          # 일차 상수처럼 쓴다
+ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep i, rep j)
+```
+
+- `thy.specify(name, theorem)`은 정리의 명제가 닫힌 $\exists y.\, Q\,y$이고 종 매개변수가 없을 때만 허용한다 (logic-spec §19.4). 핸들은 L2D의 `Definition`과 같이 호출하여 항을 만들고, `ctx.thm(handle)`이 법칙을 준다.
+- 정리가 아직 `VERIFIED`가 아니면 상수 명세도 검증되지 않는다 (커널이 선언 순서대로 검사한다).
+
+### 19.3. 단편 선택과 정책
+
+- 번들에 `typedef` 또는 `spec`이 있으면 단편은 `L4T`이다.
+- `typedef`를 담은 Theory는 `hol`을 가져와야 하며, 외연 정책(`EXTENSIONAL_AXIOMS`)으로 검증한다 (logic-spec §19.3).
+- 표현의 연산(동치류의 합 등)은 커널 정의가 아니라 Python 함수(메타 수준 축약)로 쓴다 ([experiments/m12a/classes.py](../experiments/m12a/classes.py)의 `int_sum`).

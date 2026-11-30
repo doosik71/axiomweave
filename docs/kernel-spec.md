@@ -1,6 +1,6 @@
 # AxiomWeave 커널 명세 (Kernel Specification)
 
-> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§13](#13-단편-l1-인코딩과-검사), L2: [§14](#14-단편-l2-인코딩과-검사), L3: [§15](#15-단계-l3-표준-산술-공리), L2S: [§16](#16-단편-l2s-종-매개변수), L2D: [§18](#18-단편-l2d-정의), L4: [§19](#19-단편-l4-고차-논리))  
+> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§13](#13-단편-l1-인코딩과-검사), L2: [§14](#14-단편-l2-인코딩과-검사), L3: [§15](#15-단계-l3-표준-산술-공리), L2S: [§16](#16-단편-l2s-종-매개변수), L2D: [§18](#18-단편-l2d-정의), L4: [§19](#19-단편-l4-고차-논리), L4T 초안: [§20](#20-단편-l4t-타입-정의와-상수-명세-초안))  
 > 상위 문서: [specification.md](specification.md), 논리 규칙: [logic-spec.md](logic-spec.md), 생성 측: [language-spec.md](language-spec.md). 이 문서는 AxiomCore 커널의 입력 형식(증명 객체와 인증서), 정규화와 해시, 이름 구문, 허용 공리 정책, 검증 알고리즘, 결과와 오류, 신뢰 기반을 정의한다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위
@@ -1052,3 +1052,58 @@ $\mathrm{type}_\Delta(t)$는 항의 타입을 계산하거나 `E_TYPE`(인덱스
 3. 거부 사례와 변이 시험: `tests/soundness/test_kernel_l4.py` (테스트 54개)가 19.8과 logic-spec §18.12 (6)의 각 행을 다룬다. 새 검사 25개를 하나씩 끈 커널에서 모두 테스트가 실패하였다. 처음에는 다섯 검사(함수가 아닌 변수의 `call`, 람다의 타입, `app`/`pred`의 구분, 상수의 인자 수, 항 깊이)가 다른 검사에 함께 걸려 살아남았으므로, 각각을 따로 드러내는 테스트를 더하였다. 항 깊이 한계는 없어도 Python 재귀 한계가 같은 `E_LIMIT`을 내므로 오류 메시지까지 확인한다.
 4. 전체 회귀: 전체 테스트(640개)가 통과한다. `axw bench`(dev 모음)에서 `portfolio`는 이전과 같이 provable 75문제를 모두 풀고 경보는 없다. 전체 시간은 221.3초로 [ai-spec.md §8](ai-spec.md#8-자동화의-일반화-m10)의 200.6초와 측정 차이 범위이다 (가장 긴 `prime_dvd_square`가 약 47초).
 5. Lean 4.36.0 교차 검증: `hol.function`, `hol.set`, `hol.nat` 인증서가 오류 없이 검사되고 `#print axioms`가 커널의 의존 공리와 맞는다. 같은 검사가 기존 인증서(`propositional`, `classical`, `arith.prime`, `arith.function`, `arith.fta`)에서도 통과한다. 음성 대조로, 정리 명제를 바꾼 파일은 Lean이 거부하고, 증명을 `sorry`로 바꾼 파일은 Lean이 경고만 내지만 공리 확인이 `sorryAx`를 찾아 실패로 보고한다.
+
+## 20. 단편 L4T: 타입 정의와 상수 명세 (초안)
+
+> **상태:** 초안 · 검토 대기 (M12a). [logic-spec.md §19](logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)의 결정(D1–D7)이 승인되면 이 절을 확정하고 구현한다. 이 절에서 정하지 않은 사항은 §19의 L4를 따른다.
+
+### 20.1. 단편 표시
+
+번들의 `fragment`는 `"L4T"`(가칭)이다. L4T는 L4의 모든 구성을 포함한다. 아래의 선언과 노드는 L4T 번들에서만 허용되며, 다른 단편의 번들에 나타나면 `E_FRAGMENT`이다. L0–L4 번들의 인코딩, 해시, 검사는 바뀌지 않는다.
+
+### 20.2. 선언
+
+```json
+{"kind": "typedef", "name": "num.Int",
+ "over": ["fun", "arith.Nat", ["fun", "arith.Nat", "prop"]],
+ "pred": ["lam", ["fun", "arith.Nat", ["fun", "arith.Nat", "prop"]], …],
+ "hash": "sha256:…"}
+
+{"kind": "spec", "name": "num.Int.add", "args": ["num.Int", "num.Int"], "result": "num.Int",
+ "exists": "num.add_exists", "exists_hash": "sha256:…", "hash": "sha256:…"}
+```
+
+- `typedef`는 종 `name`과 상수 `name + ".rep"`(인자 `[name, S1, …, Sn]`, 결과 ρ)를 함께 도입한다. 두 이름 모두 환경에 없어야 한다 (`E_DUPLICATE_DECL`).
+- `over`는 `["fun", S1, … ρ]` 꼴(§19.2의 타입 인코딩)이며 $S_i$와 ρ(`"prop"` 허용)는 수락된 종이어야 한다. 그 밖의 꼴은 `E_DEFINITION`.
+- `pred`는 L4 항이며 $\cdot \vdash P : \tau \to \mathsf{Prop}$이어야 한다 (`E_TYPE`). 자유 인덱스, `atom`, `pvar`가 있으면 `E_DEFINITION`. 정의하는 종과 `rep`를 참조하면 아직 수락되지 않았으므로 `E_UNKNOWN_DECL`이다.
+- 환경에 `hol.funext`, `hol.propext`가 표준 해시(§19.10)로 수락되어 있어야 한다 (`E_DEFINITION`, logic-spec §19.3의 공리 의존성).
+- `spec`의 `exists`는 앞서 `VERIFIED`된 정리여야 하며(`E_UNKNOWN_DECL`, `E_HASH_MISMATCH`), 그 명제는 `["exists", τ, Q]` (τ는 `args`·`result`의 커리 타입)이고 `sort_params`가 없어야 한다 (`E_DEFINITION`). 상수는 `args`·`result`의 일차 서명으로 수락된다.
+- 선언 해시는 다른 선언과 같이 `hash`를 뺀 객체의 해시이다.
+
+### 20.3. 참조 노드
+
+| `rule` | 키 | 결론 | 의존 공리 |
+| ------ | -- | ---- | --------- |
+| `typedef_pred` | `name`, `hash` | T1 | `hol.funext`, `hol.propext` |
+| `typedef_inj` | `name`, `hash` | T2 | 같음 |
+| `typedef_lift` | `name`, `hash`, `args` (타입의 배열, 길이 $k \ge 0$) | 그 $\sigma_1, \ldots, \sigma_k$에 대한 T4 | 같음 |
+| `spec` | `name`, `hash` | 법칙 $Q(\lambda \bar x.\, c(\bar x))$의 β-정규형 | `exists` 정리의 의존 공리 |
+
+- 결론은 커널이 선언에서 계산한다 (logic-spec §19.3의 표). β-정규화는 §19.5의 유전 대입이며 자원 제한(§19.7)을 따른다.
+- `args`의 타입은 §19.2의 인코딩이고, 수락된 종과 현재 선언의 종 매개변수만 쓸 수 있다.
+
+### 20.4. 거부 사례 (구현 시 테스트)
+
+| 사례 | 오류 코드 |
+| ---- | --------- |
+| L4T가 아닌 번들의 `typedef`, `spec`, 위 참조 노드 | `E_FRAGMENT` |
+| `over`가 허용된 꼴이 아님, `pred`에 스키마 변수·자유 인덱스, 외연 공리가 없거나 해시가 다름 | `E_DEFINITION` |
+| `pred`의 타입이 `over → prop`이 아님 | `E_TYPE` |
+| `pred`가 정의하는 종이나 그 `rep`를 참조(순환), 수락되지 않은 종 | `E_UNKNOWN_DECL` |
+| 종이나 `rep`의 이름이 이미 있음 | `E_DUPLICATE_DECL` |
+| `spec`의 `exists`가 존재 명제가 아님, 타입이 서명과 다름, 종 매개변수가 있음 | `E_DEFINITION` |
+| `spec`이 거부되었거나 뒤에 오는 정리를 참조 | `E_UNKNOWN_DECL` |
+| 참조 노드의 해시 불일치, `typedef_lift`의 `args`가 타입이 아님 | `E_HASH_MISMATCH`, `E_FORMAT` |
+| 계산한 법칙과 다른 결론의 주장 | `E_CONCLUSION_MISMATCH` |
+
+각 검사는 §19.11과 같이 변이 시험으로 확인한다.

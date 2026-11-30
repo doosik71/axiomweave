@@ -6,6 +6,7 @@
 
 ### 문서
 
+- M12a 명세 초안: [logic-spec §19](docs/logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)(단편 L4T, 타입 정의와 상수 명세, 보존성 근거, 결정 D1–D7), [kernel-spec §20](docs/kernel-spec.md#20-단편-l4t-타입-정의와-상수-명세-초안), [language-spec §19](docs/language-spec.md#19-단편-l4t-dsl-초안). 실험 `experiments/m12a`: 정수 동치류의 합(선택·외연성 없음)과 Lean의 `Subtype`·`Quotient` 대응의 공리 확인.
 - 로드맵의 M12(수 체계와 해석학)를 선행 과제 M12a와 단계 M12b–M12f로 구체화하고, 함수 도입 원리·`typedef`의 `abs`·곱 타입·Lean 검증 한계에 관한 검토 의견을 더하였다.
 
 ## 0.7.0 - 2026-11-30
