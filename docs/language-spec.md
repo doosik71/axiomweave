@@ -1,6 +1,6 @@
 # AxiomWeave 언어 명세 (Language Specification)
 
-> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수), L2S: [§15](#15-단편-l2s-dsl-종-매개변수), L2D: [§17](#17-단편-l2d-dsl-정의), L4: [§18](#18-단편-l4-dsl-고차-논리), L4T 초안: [§19](#19-단편-l4t-dsl-초안))  
+> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수), L2S: [§15](#15-단편-l2s-dsl-종-매개변수), L2D: [§17](#17-단편-l2d-dsl-정의), L4: [§18](#18-단편-l4-dsl-고차-논리), L4T: [§19](#19-단편-l4t-dsl))  
 > 상위 문서: [specification.md](specification.md), 논리 규칙: [logic-spec.md](logic-spec.md). 이 문서는 v0.1 Python 임베디드 DSL의 표면 문법, 선언과 증명 작성 방식, 커널 입력으로의 변환(Elaboration)을 정의한다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위
@@ -1685,9 +1685,9 @@ def _(ctx):
 
 생성되는 증명은 kernel-spec §19.9의 `all_i`와 `ax` 두 노드이다. [examples/logic/higher_order.py](../examples/logic/higher_order.py)는 고차 귀납을 `ctx.apply`의 패턴 맞추기로 쓰고, `Prop`에 대한 양화, 집합 외연성, 람다를 증인으로 쓰는 예를 보인다 (`uv run axw check examples/logic/higher_order.py --policy extensional`).
 
-## 19. 단편 L4T DSL (초안)
+## 19. 단편 L4T DSL
 
-> **상태:** 초안 · 검토 대기 (M12a). [logic-spec.md §19](logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)가 승인되면 확정하고 구현한다.
+> **상태:** 확정 · 미구현 (M12a 승인, 2026-11-30). 구현은 M12b에서 한다. 이 절은 [logic-spec.md §19](logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)의 L4T를 DSL로 쓰는 방법을 정의한다.
 
 ### 19.1. 타입 정의
 
