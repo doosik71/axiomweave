@@ -1,6 +1,6 @@
 # AxiomWeave 커널 명세 (Kernel Specification)
 
-> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§13](#13-단편-l1-인코딩과-검사), L2: [§14](#14-단편-l2-인코딩과-검사), L3: [§15](#15-단계-l3-표준-산술-공리), L2S: [§16](#16-단편-l2s-종-매개변수))  
+> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§13](#13-단편-l1-인코딩과-검사), L2: [§14](#14-단편-l2-인코딩과-검사), L3: [§15](#15-단계-l3-표준-산술-공리), L2S: [§16](#16-단편-l2s-종-매개변수), L2D: [§18](#18-단편-l2d-정의), L4 초안: [§19](#19-단편-l4-고차-논리))  
 > 상위 문서: [specification.md](specification.md), 논리 규칙: [logic-spec.md](logic-spec.md), 생성 측: [language-spec.md](language-spec.md). 이 문서는 AxiomCore 커널의 입력 형식(증명 객체와 인증서), 정규화와 해시, 이름 구문, 허용 공리 정책, 검증 알고리즘, 결과와 오류, 신뢰 기반을 정의한다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위
@@ -131,7 +131,7 @@ L0 명제는 첫 원소가 태그인 JSON 배열로 인코딩한다.
 
 ### 6.3. 버전 필드
 
-- 커널은 `format`이 `"axwp"`가 아니거나 지원하지 않는 `format_version`, `fragment`를 가진 번들을 `E_VERSION`으로 거부해야 한다. 커널이 지원하는 값은 `format_version = 1`, `fragment = "L0"`, `"L1"`, `"L2"`, `"L2S"`이다 ([13](#13-단편-l1-인코딩과-검사), [16](#16-단편-l2s-종-매개변수)).
+- 커널은 `format`이 `"axwp"`가 아니거나 지원하지 않는 `format_version`, `fragment`를 가진 번들을 `E_VERSION`으로 거부해야 한다. 커널이 지원하는 값은 `format_version = 1`, `fragment = "L0"`, `"L1"`, `"L2"`, `"L2S"`, `"L2D"`이다 ([13](#13-단편-l1-인코딩과-검사), [16](#16-단편-l2s-종-매개변수), [18](#18-단편-l2d-정의)). `"L4"`는 [19](#19-단편-l4-고차-논리)의 구현 뒤에 더한다.
 - `spec_version`과 `kernel_version`은 재현을 위한 기록이며, 검증 결과에 영향을 주어서는 안 된다. 같은 번들의 검증 결과는 **검증하는** 커널의 버전에만 의존한다.
 
 ## 7. 정규화와 해시
@@ -788,7 +788,7 @@ L0 번들에서는 이 두 코드가 나타나지 않는다. L0의 타입 오류
  "hash": "sha256:…"}
 ```
 
-- 키는 `kind`, `name`, `args`, `result`, `statement`, `hash`이다. `args`와 `result`는 `const` 선언과 같이 선언된 종의 이름이며, `result`는 `"Prop"`일 수 없다 (`E_DEFINITION`).
+- 키는 `kind`, `name`, `args`, `result`, `statement`, `hash`이다. `args`와 `result`는 `const` 선언과 같이 선언된 종의 이름이며, `result`는 `"prop"`일 수 없다 (`E_DEFINITION`).
 - 선언은 이름 `name`의 상수를 서명 (`args`, `result`)으로 도입하고, `statement`는 그 정의 명제 $D_f$이다. 따라서 같은 이름의 `const` 선언을 따로 두지 않는다.
 - 선언 해시는 다른 선언과 같이 `hash`를 뺀 객체의 해시이다([7.3](#73-선언-해시)).
 
@@ -830,3 +830,210 @@ L0 번들에서는 이 두 코드가 나타나지 않는다. L0의 타입 오류
 | 정의 명제가 아닌 결론의 주장 | `E_CONCLUSION_MISMATCH` |
 
 - 각 검사는 변이 시험으로 확인하였다 (`tests/soundness/test_kernel_l2d.py`). 바인더의 종, 마지막 인자의 종 `arith.Nat`, 스키마 변수의 금지는 타입 검사나 모양 검사에도 함께 걸리므로, 그 가운데 하나만 끄면 거부는 유지되고 오류 코드만 바뀐다.
+
+## 19. 단편 L4: 고차 논리
+
+> **상태:** 초안 · 검토 대기 (M11). 이 절의 승인 전에는 구현하지 않는다. 이 절은 [logic-spec.md §18](logic-spec.md#18-단편-l4-고차-논리)의 L4를 인증서에 인코딩하고 검사하는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §18의 L2D를 따른다.
+
+### 19.1. 설계 결정 요약
+
+| 항목 | 결정 |
+| ---- | ---- |
+| 단편 표시 | `format_version`은 1을 유지하고 `fragment = "L4"`를 추가한다. L4는 L2D의 모든 구성을 포함한다. L4 커널은 `"L0"`–`"L2D"` 번들을 기존 규칙 그대로 검증해야 한다. |
+| 새 태그 | 항 `["lam", τ, t]`, `["call", i, [t1, …]]`과 타입 `["fun", τ, σ]`, `"prop"`뿐이다. 새 선언 종류와 새 도출 노드는 없다. |
+| 항과 명제 | L4 번들에서는 항과 명제의 자리를 구문으로 나누지 않는다. 모든 자리에 모든 태그가 올 수 있고, 타입 검사(6단계)가 자리에 맞는 타입인지 정한다. |
+| 정규형 | 적용의 머리는 `call`의 변수 인덱스, `app`/`pred`의 상수, `pvar`의 스키마 변수뿐이므로 디코딩에 성공한 항은 모두 β-정규형이다. β-정규화는 대입 중에만 커널이 수행한다 (19.5). |
+| 이름 표현 | 람다도 de Bruijn 바인더이다. α-동치인 항은 인코딩과 해시가 같다 (§17의 권고). |
+| 하위 호환 | L0–L2D 구성의 인코딩은 L4 번들 안에서도 같다. 따라서 그 선언의 해시도 같다. `STANDARD_AXIOMS`는 바뀌지 않는다. |
+| 오류 코드 | 새 코드는 없다. 형식은 `E_FORMAT`, 타입은 `E_TYPE`, 단편 밖의 구성은 `E_FRAGMENT`, 정규화의 자원 초과는 `E_LIMIT`이다. |
+
+### 19.2. 타입 인코딩
+
+| 타입 | JSON |
+| ---- | ---- |
+| $\mathsf{Prop}$ | `"prop"` |
+| 종 $S$ | 선언 이름 (둘 이상의 성분), 예: `"arith.Nat"` |
+| 종 매개변수 $\alpha$ | 지역 이름 (§16.2), 예: `"A"` |
+| $\tau \to \sigma$ | `["fun", τ, σ]` |
+
+- 여러 인자의 함수 타입은 오른쪽으로 중첩한다: $\tau_1 \to \tau_2 \to \sigma$는 `["fun", τ1, ["fun", τ2, σ]]`이다. 인코딩은 유일하다.
+- L4 번들에서는 종 매개변수의 이름으로 `prop`을 쓸 수 없다 (`E_NAME`). L2S·L2D 번들의 기존 규칙은 바뀌지 않는다.
+- 타입이 오는 자리: `forall`·`exists`·`lam`의 둘째 원소, `all_i`의 `sort`, 치환 값의 `params`의 원소, `sorts`의 값. `const`와 `definition` 선언의 `args`·`result`는 바뀌지 않는다 (종과 `"prop"`만).
+- 타입의 종이 환경에 수락되지 않았거나 현재 선언의 매개변수가 아니면 `E_UNKNOWN_DECL`이다.
+
+### 19.3. 항 인코딩
+
+L4 번들의 항은 [§4](#4-명제-인코딩), [§13.3](#133-항과-명제-인코딩), [§14.2](#142-명제-인코딩)의 태그에 다음 두 태그를 더한 것이다.
+
+| 항 | JSON |
+| -- | ---- |
+| 바인더 변수 (인덱스 $i$) | `["var", i]` (기존) |
+| 변수의 적용 $x_i\ t_1 \cdots t_n$, $n \ge 1$ | `["call", i, [t1, …, tn]]` |
+| $\lambda x{:}\tau.\, t$ | `["lam", τ, t]` ($t$는 바인더 하나 안쪽) |
+| 상수의 포화 적용 | `["app", c, [...]]`, `["pred", p, [...]]` (기존) |
+| 스키마 변수 | `["atom", P]`, `["pvar", P, [...]]` (기존) |
+| 연결사, 양화사, 등식 | `["false"]`, `["and", A, B]`, `["or", A, B]`, `["imp", A, B]`, `["forall", τ, A]`, `["exists", τ, A]`, `["eq", t, u]` (기존, 양화사의 종 자리가 타입으로 넓어짐) |
+
+- `["call", i, []]`는 `E_FORMAT`이다. 인자가 없는 변수는 `["var", i]`로만 쓴다. 이로써 인코딩이 유일하다.
+- `call`의 머리는 인덱스뿐이고 `app`/`pred`는 모든 인자를 받으므로, 머리가 람다인 적용(β-redex)이나 부분 적용 상수는 인코딩할 수 없다.
+- L4 번들에서 디코더는 자리에 따라 태그를 제한하지 않는다. 예를 들어 `["var", i]`는 명제 자리에, `["and", A, B]`는 `eq`의 인자나 `call`의 인자로 올 수 있다. 타입이 맞는지는 19.6에서 검사한다.
+- L0–L2D 번들에서 `lam`, `call`, `fun`은 `E_FRAGMENT`이다. 그 번들의 디코딩 규칙(자리에 따른 태그 제한 포함)은 바뀌지 않는다.
+
+### 19.4. 선언과 도출 노드
+
+- 선언 종류(`sort`, `const`, `axiom`, `theorem`, `definition`)와 그 키 집합은 L2D와 같다. 상수와 정의는 계속 일차이다 (logic-spec §18.2).
+- 정의의 `statement`는 L4 번들에서도 §18.3의 모양이어야 한다. `lam`, `call`, 종이 아닌 타입의 바인더가 나타나면 `E_DEFINITION`이다. 정의의 보존성(logic-spec §17.3)은 일차 꼴에 대해서만 주장하기 때문이다.
+- 도출 노드의 종류와 키 집합은 L2D와 같다. 값의 범위만 다음과 같이 넓어진다.
+
+| 노드·키 | L4에서의 값 |
+| ------- | ----------- |
+| `all_i.sort` | 타입 (19.2). 키 이름은 호환을 위해 유지한다. |
+| `all_e.term`, `ex_i.witness`, `eq_refl.term` | 모든 타입의 항 |
+| `ex_i.prop`, `eq_e.motive` | 바인더 하나(타입은 증인 또는 등식의 타입)를 더한 문맥의 명제 |
+| `thm`/`ax`의 `subst` 값 | 인자 없는 스키마 변수: 명제. 인자 있는 변수: `{"params": [τ1, …], "body": B}` (`params`의 원소는 타입) |
+| `thm`/`ax`의 `sorts` 값 | 타입 (종 매개변수를 모든 단순 타입으로 인스턴스화) |
+
+### 19.5. 연산
+
+$\Delta$는 타입의 목록이다. [§13.6](#136-연산)의 $\mathrm{shift}$, $\mathrm{inst}$, $\mathrm{lower}$는 `forall`·`exists`에 더해 `lam` 안으로 들어갈 때도 깊이 $j$를 1 올린다. `call`의 머리 인덱스는 `var`와 같이 이동한다. $\mathrm{inst}$는 다음과 같이 **유전 대입**으로 바뀐다.
+
+$\mathrm{inst}(X, \bar t)$에서 깊이 $j$의 `["call", i, as]`는 먼저 인자 `as`에 재귀적으로 $\mathrm{inst}$를 적용하여 $as'$를 얻은 뒤,
+
+- $j \le i < j + n$이면 $s = \mathrm{shift}(t_{n - (i - j)}, j)$로 두고 $\mathrm{apply}(s, as')$를 낸다.
+- $i \ge j + n$이면 `["call", i - n, as']`, $i < j$이면 `["call", i, as']`이다.
+
+$\mathrm{apply}(s, as)$는 다음으로 정의한다.
+
+| $s$ | $\mathrm{apply}(s, [a_1, \ldots, a_m])$ |
+| --- | ---------------------------------------- |
+| 임의 ($m = 0$) | $s$ |
+| `["var", k]` | `["call", k, [a1, …, am]]` |
+| `["call", k, bs]` | `["call", k, bs ++ [a1, …, am]]` |
+| `["lam", τ, b]` | $\mathrm{apply}(\mathrm{inst}(b, [a_1]), [a_2, \ldots, a_m])$ (β-축약 1회) |
+| 그 밖 | `E_TYPE` (타입 검사를 통과한 입력에서는 일어나지 않는다) |
+
+- `["var", i]`에 대한 대입은 L1과 같다 ($m = 0$인 경우).
+- 스키마 치환은 [§13.6](#136-연산)과 같이 `pvar` 출현을 $\mathrm{inst}(\mathrm{shift}'(B, j), as')$로 바꾸며, 그 $\mathrm{inst}$가 유전 대입이다. 따라서 `body`가 매개변수를 `call`의 머리로 쓰고 인자가 람다이면 그 자리에서 β-축약된다.
+- 종 매개변수 대입은 타입 인코딩 안의 지역 이름을 바꾸는 구조적 연산이다. 항의 인덱스는 바뀌지 않는다.
+- 위 연산의 결과는 다시 L4 정규 항이다 (logic-spec §18.5). 커널은 결과를 다시 타입 검사할 필요가 없으나, 자원 제한(19.7)은 모든 결과에 적용한다.
+
+### 19.6. 타입 검사와 결론 재계산
+
+$\mathrm{type}_\Delta(t)$는 항의 타입을 계산하거나 `E_TYPE`(인덱스 범위, 인자 수·타입 불일치) 또는 `E_UNKNOWN_DECL`(미수락 종·상수)을 낸다.
+
+| 항 | 타입 |
+| -- | ---- |
+| `["var", i]` | $\Delta[i]$ |
+| `["call", i, [t1..tn]]` | $\Delta[i] = \tau_1 \to \cdots \to \tau_n \to \sigma$이고 $\mathrm{type}(t_k) = \tau_k$이면 $\sigma$ |
+| `["lam", τ, b]` | $\tau \to \mathrm{type}_{\Delta, \tau}(b)$ |
+| `["app", c, ...]`, `["pred", p, ...]` | §13.7과 같다 (인자의 타입은 종) |
+| `["atom", P]`, `["pvar", P, ts]` | $\mathsf{Prop}$ (인자는 적격해야 한다. 정체성은 이름과 인자 타입의 열) |
+| `["false"]`, `and`, `or`, `imp` | $\mathsf{Prop}$ (성분은 $\mathsf{Prop}$이어야 한다) |
+| `["forall", τ, A]`, `["exists", τ, A]` | $\mathsf{Prop}$ ($A$는 $\Delta, \tau$에서 $\mathsf{Prop}$) |
+| `["eq", t, u]` | $\mathsf{Prop}$ ($\mathrm{type}(t) = \mathrm{type}(u)$) |
+
+- 타입의 같음은 인코딩의 구조적 같음이다.
+- 명제를 요구하는 자리(선언의 `statement`, `imp_i.hyp`, `or_i1.right`, `false_e.goal`, 치환의 명제 값과 `body`, `ex_i.prop`, `eq_e.motive`)의 항은 타입이 $\mathsf{Prop}$이어야 한다.
+- 선언 명제는 $\Delta = \cdot$에서 닫혀 있어야 하고, 같은 이름의 스키마 변수는 한 가지 인자 타입의 열로만 나타나야 한다 (§13.7의 일반화).
+
+결론 재계산은 §13.8, §14.5, §16.4, §18.4와 같고, 종 자리의 검사를 타입 검사로 바꾼다.
+
+| `rule` | L4의 계산 |
+| ------ | --------- |
+| `all_i` | 타입 $\tau$가 적격하면 $\Delta, \tau$에서 `body`의 결론 $A$ → `["forall", τ, A]` |
+| `all_e` | `of`의 결론이 `["forall", τ, A]`이고 $\mathrm{type}_\Delta(t) = \tau$ → $\mathrm{inst}(A, t)$ |
+| `ex_i` | $\tau = \mathrm{type}_\Delta(t)$, $\Delta, \tau \vdash A : \mathsf{Prop}$, `of`의 결론 $\equiv \mathrm{inst}(A, t)$ → `["exists", τ, A]` |
+| `ex_e` | `of`의 결론이 `["exists", τ, A]`; $\Delta, \tau$와 $\Gamma, h : A$에서 `body`의 결론 $C'$ → $\mathrm{lower}(C')$ |
+| `eq_refl` | $\mathrm{type}_\Delta(t)$가 정의되면 → `["eq", t, t]` |
+| `eq_e` | `eq`의 결론이 `["eq", t, u]`; $\tau = \mathrm{type}_\Delta(t)$; $\Delta, \tau \vdash A : \mathsf{Prop}$; `of`의 결론 $\equiv \mathrm{inst}(A, t)$ → $\mathrm{inst}(A, u)$ |
+| `thm`/`ax` | `sorts`로 타입 대입 → `subst`의 정의역·형태·`params`의 타입 열 검사 → 값의 적격성 검사 → 스키마 치환 (§16.4와 같은 순서) |
+| `def` | 바뀌지 않는다 |
+
+- 하위 노드 방문 순서와 오류 우선순위는 기존과 같다.
+- 의존 공리 계산은 바뀌지 않는다.
+
+### 19.7. 자원 제한
+
+[§8.5](#85-자원-제한)에 다음을 더한다. L4 번들에만 적용한다.
+
+| 항목 | 기본값 |
+| ---- | ------ |
+| 재계산 중 만들어지는 항의 깊이 | 512 (JSON 중첩 깊이와 같다) |
+| 선언 하나의 재계산 중 β-축약 횟수 | 1,000,000 |
+| 정규화 재귀의 중첩 깊이 | 4,096 |
+
+- 넘으면 `E_LIMIT`이다. 노드 수 제한(10,000,000)은 정규화가 만드는 노드에도 적용한다.
+- 유전 대입은 $\mathrm{apply}$ 안에서 다시 $\mathrm{inst}$를 부르므로 호출 깊이가 항의 깊이보다 깊어질 수 있다. 구현은 중첩 깊이를 직접 세어 한계를 넘기 전에 `E_LIMIT`을 내야 하며, 그 깊이를 감당하는 스택을 확보하거나 반복 방식으로 구현해야 한다. Python의 `RecursionError`로 끝나서는 안 된다 (§8.5).
+
+### 19.8. 거부 사례
+
+| 사례 | 오류 코드 |
+| ---- | --------- |
+| L0–L2D 번들의 `lam`, `call`, `fun` | `E_FRAGMENT` |
+| `["call", i, []]`, 원소 수가 틀린 `lam`·`fun`, 타입 자리에 타입이 아닌 값 | `E_FORMAT` |
+| L4 번들에서 종 매개변수 이름 `prop` | `E_NAME` |
+| 범위를 벗어난 `call` 머리, 함수 타입이 아닌 변수의 `call`, 인자 수 초과, 인자 타입 불일치 | `E_TYPE` |
+| 명제 자리에 타입이 $\mathsf{Prop}$이 아닌 항 (예: 종 타입의 `var`, `lam`) | `E_TYPE` |
+| 양변의 타입이 다른 `eq`, 동기의 바인더 타입이 등식의 타입과 다름 | `E_TYPE` |
+| `all_e`의 항 타입이 바인더 타입과 다름 (예: $U \to \mathsf{Prop}$ 자리에 $\lambda x{:}V.\, B$) | `E_TYPE` |
+| 치환 값 `params`의 타입 열이 스키마 변수의 인자 타입 열과 다름 | `E_TYPE` |
+| 타입에 미수락 종이나 선언되지 않은 매개변수 | `E_UNKNOWN_DECL` |
+| β-정규화된 결론과 다른 `statement` (예: 공리 없이 η 등식을 `eq_refl`로 주장) | `E_CONCLUSION_MISMATCH` |
+| 정책에 없는 `hol.funext`, 이름은 같고 명제가 다른 `hol.propext` | `E_AXIOM_NOT_ALLOWED` |
+| 정의의 `statement`에 `lam`, `call`, 종이 아닌 타입의 바인더 | `E_DEFINITION` |
+| 정규화 결과가 19.7의 한계를 넘음 | `E_LIMIT` |
+
+- 각 검사는 변이 시험(그 검사를 끈 커널이 건전성 테스트에서 실패하는지)으로 확인해야 한다. §16.5, §18.6과 같이, 한 검사를 꺼도 다른 검사에 걸려 거부는 유지되고 오류 코드만 바뀌는 경우는 그 사실을 기록한다.
+
+### 19.9. 예제
+
+예제는 비규범적이며, 해시 값은 생략한다. `N = "arith.Nat"`, `Z`, `S(t)`는 §15.2와 같다. logic-spec §18.8의 고차 귀납 원리:
+
+```json
+{
+  "kind": "theorem",
+  "name": "hol.nat.induction",
+  "statement": ["forall", ["fun", "arith.Nat", "prop"],
+    ["imp", ["call", 0, [Z]],
+      ["imp", ["forall", "arith.Nat",
+                ["imp", ["call", 1, [["var", 0]]], ["call", 1, [S(["var", 0])]]]],
+              ["forall", "arith.Nat", ["call", 1, [["var", 0]]]]]]],
+  "proof": {
+    "rule": "all_i", "sort": ["fun", "arith.Nat", "prop"],
+    "body": {
+      "rule": "ax", "name": "arith.induction", "hash": "sha256:…",
+      "subst": {"P": {"params": ["arith.Nat"], "body": ["call", 1, [["var", 0]]]}}
+    }
+  },
+  "hash": "sha256:…",
+  "axioms": ["arith.induction"]
+}
+```
+
+`all_i` 안에서 $\Delta = [\mathit{Nat} \to \mathsf{Prop}]$이다. `body`는 $\Delta$에 바인더 $n$을 더한 문맥 기준이므로 $p$는 인덱스 1, $n$은 0이다. `arith.induction`의 `["pvar", "P", [Z]]`는 $\mathrm{inst}(\texttt{["call", 1, [["var", 0]]]}, [Z])$ = `["call", 0, [Z]]`가 되고, `forall` 안쪽의 출현은 $p$가 한 칸 이동하여 `["call", 1, …]`이 된다.
+
+이 정리를 `all_e`로 `["lam", N, ["eq", A(Z, ["var", 0]), ["var", 0]]]`에 적용하면, 결론의 `["call", 0, [Z]]`는 $\mathrm{apply}$로 β-축약되어 `["eq", A(Z, Z), Z]`가 된다.
+
+### 19.10. 외연 정책
+
+커널은 `STANDARD_AXIOMS`(§9.2, 변경 없음)에 더해 외연 정책 `EXTENSIONAL_AXIOMS`를 내장한다. 내용은 `STANDARD_AXIOMS`의 8개에 다음 2개를 더한 것이다.
+
+| 이름 | `sort_params` | `statement` |
+| ---- | ------------- | ----------- |
+| `hol.funext` | `["A", "B"]` | `["forall", ["fun", "A", "B"], ["forall", ["fun", "A", "B"], ["imp", ["forall", "A", ["eq", ["call", 2, [["var", 0]]], ["call", 1, [["var", 0]]]]], ["eq", ["var", 1], ["var", 0]]]]]` |
+| `hol.propext` | 없음 | `["forall", "prop", ["forall", "prop", ["imp", ["imp", ["var", 1], ["var", 0]], ["imp", ["imp", ["var", 0], ["var", 1]], ["eq", ["var", 1], ["var", 0]]]]]]` |
+
+- 선언 해시는 `{"kind": "axiom", "name": …, "sort_params": …, "statement": …}`(propext는 `sort_params` 없음)의 해시이며, 구현할 때 이 표에 기록한다.
+- 두 공리는 L4 번들에서만 선언할 수 있다 (명제가 L4 구성을 쓴다).
+- `axw verify`는 `--policy extensional`로 이 정책을 쓴다. 기본값은 계속 `STANDARD_AXIOMS`이다. `--allow`는 두 정책 모두에 더할 수 있다.
+- 정의(§18.3)의 보존성 검사가 요구하는 표준 산술 공리는 두 정책에서 같다.
+
+### 19.11. 하위 호환과 검증 계획
+
+구현을 마치면 다음을 확인한다. 결과는 이 절에 기록한다.
+
+1. **기존 인증서 재검증:** 저장소의 모든 예제와 라이브러리 인증서(L0–L2D)를 L4 커널로 검증하여 결과가 이전 커널과 같다.
+2. **선언 해시 유지:** 구현 전의 모든 선언 해시와 `STANDARD_AXIOMS`를 기록해 두고, 구현 후 같은 Theory를 다시 내보낸 인증서의 해시와 비교한다. 하나라도 다르면 결함이다.
+3. **거부 사례와 변이 시험:** 19.8과 logic-spec §18.12 (6)의 각 행을 테스트로 두고, 각 검사를 끈 커널로 변이 시험을 한다 (`tests/soundness/test_kernel_l4.py`).
+4. **전체 회귀:** 전체 테스트와 `axw bench`(dev 모음)가 이전과 같다.
+5. **Lean 4 교차 검증:** L4 인증서를 Lean 4로 내보내 검사하고, 공리 의존성이 맞는지 확인한다 ([language-spec.md §18.8](language-spec.md#188-자동화와-외부-연계)).

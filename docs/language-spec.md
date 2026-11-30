@@ -1,6 +1,6 @@
 # AxiomWeave 언어 명세 (Language Specification)
 
-> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수), L2S: [§15](#15-단편-l2s-dsl-종-매개변수))  
+> **문서 상태:** 초안(Draft) · 단편 L0, L1, L2, L2S와 단계 L3 · 대상 버전 v0.1 (L1: [§12](#12-단편-l1-dsl), L2: [§13](#13-단편-l2-dsl), L3: [§14](#14-단계-l3-dsl-자연수), L2S: [§15](#15-단편-l2s-dsl-종-매개변수), L2D: [§17](#17-단편-l2d-dsl-정의), L4 초안: [§18](#18-단편-l4-dsl-고차-논리))  
 > 상위 문서: [specification.md](specification.md), 논리 규칙: [logic-spec.md](logic-spec.md). 이 문서는 v0.1 Python 임베디드 DSL의 표면 문법, 선언과 증명 작성 방식, 커널 입력으로의 변환(Elaboration)을 정의한다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위
@@ -1510,3 +1510,176 @@ def _(ctx):
 - 정의를 쓴 정리의 의존 공리에는, 원시 재귀 정의이면 표준 산술 공리 7개가 들어간다 (logic-spec §17.2).
 - 계산 전술(§14.9), `ctx.search`, `ctx.prove`는 정의를 펼치지 않는다. 정의 등식은 사용자가 `ctx.thm`으로 준다.
 - Lean 내보내기는 원시 재귀 정의를 `Nat.rec`로, 명시 정의를 `def`로 옮기고, 정의 명제는 `rfl`로 증명한다 ([interop-spec.md](interop-spec.md)).
+
+## 18. 단편 L4 DSL: 고차 논리
+
+> **상태:** 초안 · 검토 대기 (M11). 이 절의 승인 전에는 구현하지 않는다. 이 절은 [logic-spec.md §18](logic-spec.md#18-단편-l4-고차-논리)의 L4를 Python DSL로 표현하는 방법을 정의한다. 커널 인코딩은 [kernel-spec.md §19](kernel-spec.md#19-단편-l4-고차-논리)를 따른다. 이 절에서 정하지 않은 사항은 §17을 따른다.
+
+### 18.1. 설계 결정 요약
+
+| 항목 | 결정 |
+| ---- | ---- |
+| 타입 | `Sort`, `Prop` 클래스, `SortParam`에 함수 타입 `Fun(τ₁, …, σ)`를 더한다. |
+| 변수 | `Var(name, type)`의 `type`이 모든 단순 타입이 된다. 타입이 `Prop`인 변수는 `Prop`, 함수 타입인 변수는 호출 가능한 `Term`이다. |
+| 람다 | `Lam(v, body)`. 적용은 Python 호출이다. DSL은 항을 만들 때 β-정규화하므로 `Prop`과 `Term`은 언제나 β-정규형이다. η-변환은 하지 않는다. |
+| 상수 | 계속 일차이며 모든 인자에 적용해야 한다. 함수로 넘기려면 `Lam(x, succ(x))`로 쓴다. |
+| 다형성 | 새 기능 없이 `SortParam`을 쓴다. L4에서는 `sorts=`의 값으로 모든 타입을 줄 수 있다. 함수 합성 같은 일반 연산은 Python 함수(메타 수준 축약)로 둔다. |
+| 외연성 | 표준 Theory `hol`의 공리 `hol.funext`, `hol.propext`와 이를 쓰는 전술 `ctx.funext`, `ctx.propext`. |
+| 정책 | `Theory.check()`의 기본 정책은 계속 최소 정책(`STANDARD_AXIOMS`)이다. 외연성을 쓰는 Theory는 `allowed_axioms=EXTENSIONAL_AXIOMS`로 검증한다. |
+| 자동화 | 고차 단일화는 하지 않는다. 명시적 인스턴스화(`ctx.spec`, `ctx.thm`)와 `ctx.apply`의 고차 패턴 맞추기만 지원한다 (18.6). |
+
+### 18.2. 타입
+
+```python
+from axiomweave import Fun, Prop, SortParam
+
+Fun(Nat, Nat)              # Nat → Nat
+Fun(Nat, Nat, Prop)        # Nat → Nat → Prop (오른쪽 결합)
+Fun(Fun(Nat, Prop), Prop)  # (Nat → Prop) → Prop
+```
+
+- `Fun(*types)`는 인자가 둘 이상이어야 한다 (`AxwTypeError`). `Fun(a, b, c)`는 `Fun(a, Fun(b, c))`와 같다.
+- 타입은 불변 값이며 `==`는 구조적 같음이다. `str(Fun(Nat, Prop))`은 `Nat → Prop`이다.
+- `t.type`은 항의 타입이다. 종 타입인 항의 `t.sort`는 그대로 둔다.
+
+### 18.3. 변수, 람다, 적용
+
+```python
+P = Var("P", Fun(Nat, Prop))     # 호출 가능한 Term
+A = Var("A", Prop)               # Prop
+f = Var("f", Fun(Nat, Nat))
+n = Var("n", Nat)
+
+P(n)                             # Prop
+Lam(n, add(n, n))                # Term, 타입 Nat → Nat
+Lam(n, P(succ(n)))               # Term, 타입 Nat → Prop
+Lam(n, add(n, n))(zero)          # β-정규화: add(zero, zero)
+```
+
+| API | 의미 |
+| --- | ---- |
+| `Var(name, type)` | 바인더 변수. 이름과 타입의 쌍으로 식별한다 (§12.3). 타입이 `Prop`이면 `Prop`을, 그 밖에는 `Term`을 돌려준다. |
+| `Lam(v, body)` | $\lambda v.\, \mathrm{body}$. `v`는 `Var`나 `Var`의 목록. `body`는 `Term` 또는 `Prop`이다. |
+| `t(u₁, …)` | 함수 타입 항의 적용. 인자의 수는 타입이 허용하는 만큼이며 부분 적용할 수 있다. 머리가 람다이면 즉시 β-축약한다. |
+
+- 인자의 타입이 맞지 않거나 함수 타입이 아닌 항을 호출하면 `AxwTypeError`이다.
+- `Prop`은 타입이 `Prop`인 항이다. 따라서 `Prop`은 `Eq`의 인자, 고차 변수의 인자, `Lam`의 본문이 될 수 있다.
+- 스키마 술어 변수 `Prop.symbol(name, *types)`의 인자 타입도 모든 타입이 된다. 스키마 변수와 바인더 변수의 차이는 §12.4와 같다.
+- 표시: `λn:Nat. P(succ(n))`, 변수의 적용은 상수와 같이 `f(n)`이다.
+
+### 18.4. 등식과 양화
+
+- `Eq(a, b)`는 두 항의 타입이 같으면 어떤 타입에서든 쓸 수 있다: `Eq(f, g)`(함수 등식), `Eq(A, B)`(명제 등식).
+- `ForAll(v, A)`, `Exists(v, A)`의 `v`는 모든 타입의 `Var`이다: `ForAll(P, P(zero) >> Exists(n, P(n)))`.
+- 명제의 `==`는 계속 α-동치이다. DSL이 β-정규화하므로 β-동치이기도 하다. η-동치는 아니다: `Lam(n, f(n)) == f`는 `False`이다.
+
+### 18.5. 표준 Theory `hol`과 공리 정책
+
+```python
+from axiomweave.lib.hol import hol, funext, propext
+from axiomweave import EXTENSIONAL_AXIOMS
+
+thy = Theory("demo.sets", imports=[hol])
+...
+thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
+```
+
+- `hol` Theory는 kernel-spec §19.10의 두 공리를 정확히 그 이름, 종 매개변수, 명제로 선언한다.
+- `EXTENSIONAL_AXIOMS`는 외연 정책의 공리 이름 집합이다. `Theory.check(allowed_axioms=…)`의 이름 해석(§9.3의 규칙)은 이 두 이름을 표준 해시로 대응시킨다.
+- 기본 정책(`allowed_axioms=None`)에서 `hol.*`를 쓴 정리는 `REJECTED`이며, 진단은 `--policy extensional` 또는 `EXTENSIONAL_AXIOMS`를 안내한다.
+- `axw verify --policy extensional`과 `axw axioms`(공리 의존성 표시)는 kernel-spec §19.10을 따른다.
+
+### 18.6. 증명 문맥
+
+| 연산 | 확장 |
+| ---- | ---- |
+| `ctx.intro(name=None)` | 목표가 고차 바인더 $\forall x{:}\tau.\, A$이면 변수를 도입하고 그 변수(`Term` 또는 `Prop`)를 돌려준다. |
+| `ctx.spec(f, *terms)` | 항은 모든 타입이다 (`Lam`, `Prop`, 고차 변수 포함). 결과는 β-정규화된다. |
+| `ctx.exists(t)` | 증인은 모든 타입이다. |
+| `ctx.thm(decl, subst, sorts=…)` | `subst`의 값과 `sorts`의 값(모든 타입)이 넓어진다. 값은 현재 문맥의 고차 변수를 담을 수 있다. |
+| `ctx.funext(name=None)` (새) | 목표 $f =_{\tau \to \sigma} g$를 $\forall x{:}\tau.\, f\ x = g\ x$로 바꾼다. `hol.funext`를 인스턴스화한다. |
+| `ctx.propext()` (새) | 목표 $A =_{\mathsf{Prop}} B$를 두 목표 $A \to B$, $B \to A$로 나눈다. `hol.propext`를 쓴다. |
+| `ctx.apply(f)` | 아래의 고차 패턴 맞추기로 $f$의 앞쪽 고차 바인더를 정한다. |
+
+**고차 패턴 맞추기.** `ctx.apply(f)`에서 $f$의 명제가 $\forall \bar{P}.\, H_1 \to \cdots \to C$이면, $\bar P$를 메타변수로 두고 $C$를 현재 목표에 맞춘다.
+
+- 메타변수의 출현이 $?P\ x_1 \cdots x_k$이고 $x_i$가 $C$ 안에서 속박된 서로 다른 변수이면 (Miller 패턴), 대응하는 목표의 부분 항 $t$에서 $?P := \lambda x_1 \ldots x_k.\, t$로 정한다. $t$는 $x_i$ 외의 $C$ 내부 바인더 변수를 담을 수 없다.
+- 패턴이 아닌 출현(예: $?P\ (S\ n)$)은 다른 출현에서 정한 값을 대입하고 β-정규화한 뒤 목표와 비교만 한다.
+- 정해지지 않은 메타변수가 남거나 비교가 실패하면 `TacticError`이다. 메시지는 `ctx.spec`으로 명시하도록 안내한다. 일반 고차 단일화나 여러 해의 탐색은 하지 않는다.
+- 예: `ctx.apply(ctx.thm(nat_induction))`은 목표 $\forall n.\, 0 + n = n$에서 $?P := \lambda n.\, 0 + n = n$으로 정하고, 목표 $0 + 0 = 0$과 $\forall n.\, 0 + n = n \to 0 + S(n) = S(n)$을 남긴다.
+
+등식 전술(`ctx.rewrite`, `ctx.subst` 등)은 등식의 타입과 관계없이 쓸 수 있다. 다만 다시 쓰기는 목표 안의 바인더(`ForAll`, `Exists`, `Lam`) 변수를 담은 부분 항을 바꾸지 않는다. 그런 위치는 `ctx.subst`의 동기로 명시한다.
+
+### 18.7. Elaboration과 단편 선택
+
+| DSL | 커널 인코딩 |
+| --- | ----------- |
+| `Fun(τ, σ)`, `Prop` 타입 | `["fun", τ, σ]`, `"prop"` |
+| `Lam(v, body)` | `["lam", τ, body]` |
+| 고차 변수의 적용 `f(t₁, …)` | `["call", i, [t1, …]]` |
+| 고차 바인더의 `intro`, `spec`, `exists`, `obtain` | `all_i`(타입), `all_e`, `ex_i`, `ex_e` |
+| `ctx.funext`, `ctx.propext`, `ctx.apply`(패턴 맞추기) | `ax hol.funext`/`hol.propext`와 `all_e`·`imp_e`의 조합, `thm`과 `all_e` (새 커널 규칙 없음) |
+
+- 번들에 L4 구성(함수 타입이나 `"prop"` 타입, `lam`, `call`, 종이 아닌 타입의 `sorts` 값)이 하나라도 있으면 단편은 `L4`이다. 아니면 기존 규칙(§17, §15.4, §13.4)을 따른다. 따라서 L4를 쓰지 않는 Theory의 인증서와 해시는 바뀌지 않는다.
+- DSL은 β-정규형만 만들므로 Elaborator는 정규화를 하지 않는다. 커널은 대입 결과를 스스로 정규화하여 비교한다.
+
+### 18.8. 자동화와 외부 연계
+
+**자동화.** M11은 증명 탐색을 고차로 넓히지 않는다. 검증 기능(커널과 위의 전술)과 탐색 기능을 분리한다.
+
+- `ctx.auto`, `ctx.search`, `ctx.prove`는 L4 구성을 담은 목표와 가정에서도 오류 없이 동작해야 한다. 고차 바인더와 람다는 열 수 없는 원자처럼 다루며, 해당 부분이 필요한 목표는 실패할 수 있다.
+- `ctx.prove`의 Z3 사전 반례 검사([ai-spec.md §8.4](ai-spec.md#84-거짓-목표의-조기-반박))는 목표나 사용할 가정에 L4 구성이 있으면 하지 않는다. `ctx.counterexample()`은 그런 목표에 `status = "unknown"`과 이유(`higher-order goal`)를 돌려준다 ([interop-spec.md §4](interop-spec.md#4-smt-반례-탐색)).
+- 계산 전술(§14.9)과 SymPy 정규화는 바뀌지 않는다.
+
+**Lean 4 내보내기** ([interop-spec.md §3](interop-spec.md#3-lean-4-내보내기)에 구현할 때 반영한다).
+
+| AxiomWeave | Lean 4 |
+| ---------- | ------ |
+| 타입 $\mathsf{Prop}$, $\tau \to \sigma$ | `Prop`, `(τ → σ)` |
+| 종 매개변수 (모든 타입으로 인스턴스화) | `(A : Type)` 인자. `Prop`과 함수 타입도 `Type`의 원소이므로 그대로 적용한다. |
+| $\lambda x{:}\tau.\, t$, $x\ t_1 \cdots$ | `(fun (xd : τ) => t)`, `(xd t₁ …)` |
+| $\forall x{:}\tau$, $\exists x{:}\tau$, $t =_\tau u$ | `(∀ (xd : τ), A)`, `(∃ (xd : τ), A)`, `(@Eq τ t u)` |
+| `hol.funext` | `theorem` (`_root_.funext`로 증명) |
+| `hol.propext` | `theorem` (`_root_.propext`로 증명) |
+
+- **공리 의존성 확인:** `--check`는 내보낸 각 정리에 대해 Lean의 `#print axioms` 결과가 AxiomWeave 의존 공리의 대응 집합에 포함되는지 검사한다. 대응: `hol.propext` ↦ `propext`, `hol.funext` ↦ `Quot.sound`(Lean의 `funext`가 의존), `classical.em` ↦ `Classical.choice`, `propext`, `Quot.sound`(Lean의 `Classical.em`이 의존), 사용자 공리 ↦ 그 이름의 `axiom`. `arith.*`의 고정 증명이 쓰는 Lean 공리는 구현할 때 확인하여 이 표에 기록한다. 포함되지 않으면 교차 검증 실패이다.
+- Lean의 논리가 더 강하므로(선택 원리 등) 이 검사는 AxiomWeave가 의존을 숨기지 않았는지를 확인할 뿐, 의존 집합이 최소임을 보이지는 않는다.
+
+### 18.9. 라이브러리
+
+M11의 라이브러리는 `axiomweave.lib.hol`에 둔다. 함수와 집합의 연산은 커널 정의가 아니라 Python 함수(메타 수준 축약, §4.4와 같은 지위)이며, 정리는 종 매개변수를 가진다.
+
+| Theory | 내용 |
+| ------ | ---- |
+| `hol` | 공리 `funext`, `propext`. 파생 정리: η 등식, 여러 인자의 외연성, `Eq` ↔ `↔`(명제). |
+| `hol.function` | 축약 `id_(A)`, `comp(g, f)`, `injective(f)`, `surjective(f)`, `bijective(f)`. 정리: 합성의 결합 법칙과 항등원, 단사·전사·전단사의 합성 닫힘, 왼쪽·오른쪽 역함수와 단사·전사의 관계, 전단사의 역함수 존재 (직관주의적으로 증명되는 방향만). |
+| `hol.set` | `Set(A) = Fun(A, Prop)`. 축약 `mem`, `subset`, `union`, `inter`, `compl`, `empty`, `univ`, `image`, `preimage`. 정리: 포함의 반사·추이, 합집합·교집합의 교환·결합·분배, 드모르간의 직관주의 방향, 집합 외연성 (`hol.funext`, `hol.propext` 사용). |
+| `hol.nat` | 고차 귀납 원리 `hol.nat.induction`(logic-spec §18.8)과 그 사용 예 (강한 귀납의 고차 형태). |
+
+- 외연성이 필요한 정리만 `hol.*` 공리에 의존한다. 나머지는 최소 정책에서 검증된다. 각 Theory는 검증에 필요한 정책을 문서에 밝힌다.
+
+### 18.10. 예제
+
+예제는 비규범적이다.
+
+```python
+from axiomweave import ForAll, Fun, Lam, Prop, Theory, Var
+from axiomweave.lib.arithmetic.peano import Nat, arith, succ, zero
+from axiomweave.lib.arithmetic.peano import induction as arith_induction
+
+thy = Theory("hol.nat", imports=[arith])
+P = Var("P", Fun(Nat, Prop))
+n = Var("n", Nat)
+
+@thy.theorem
+def induction() -> Prop:
+    return ForAll(P, P(zero) >> (ForAll(n, P(n) >> P(succ(n))) >> ForAll(n, P(n))))
+
+@thy.proof(induction)
+def _(ctx):
+    p = ctx.intro()                                  # p : Nat → Prop
+    m = Var("m", Nat)
+    ctx.exact(ctx.thm(arith_induction, {Prop.symbol("P", Nat): ([m], p(m))}))
+```
+
+생성되는 증명은 kernel-spec §19.9의 `all_i`와 `ax` 두 노드이다.

@@ -7,6 +7,8 @@
 ### 문서
 
 - 로드맵을 README §11에서 [docs/roadmap.md](docs/roadmap.md)로 분리하였다. 고차 논리(L4)를 장기 과제에서 다음 단계 M11로 앞당기고, AI 증명 탐색 모델(이전 M11)을 장기 과제로 미루었다.
+- M11 고차 논리(L4)의 명세 초안: [logic-spec §18](docs/logic-spec.md#18-단편-l4-고차-논리), [kernel-spec §19](docs/kernel-spec.md#19-단편-l4-고차-논리), [language-spec §18](docs/language-spec.md#18-단편-l4-dsl-고차-논리). β-정규형과 커널의 유전 대입, 외연성 공리와 외연 정책, 비술어적 양화, 선택 원리 제외를 정한다. 구현은 명세 승인 뒤에 한다.
+- kernel-spec의 지원 단편 목록에 빠져 있던 `"L2D"`를 더하고, 정의 선언의 `result` 값 `"Prop"`을 실제 인코딩 `"prop"`으로 바로잡았다.
 
 ## 0.6.0 - 2026-11-30
 
