@@ -353,8 +353,10 @@ Elaboration은 증명 함수의 실행 기록을 [logic-spec.md §8](logic-spec.
 - `axw check <file.py>`는 파일을 모듈로 가져와 모듈 최상위의 `Theory` 객체를 모두 찾아 `check()`를 수행하고, 모든 정리가 `VERIFIED`일 때만 종료 코드 0을 반환해야 한다. 다른 최상위 Theory가 가져온 Theory(예: `classical`)는 그 Theory의 검증에 포함되므로 따로 검사하지 않는다.
 - `axw check <file.py> --json`은 같은 검사의 결과를 JSON으로 출력한다 ([tooling-spec.md §4.3](tooling-spec.md#43-axw-check---json)).
 - `axw verify <file.axwp>`는 Python 증명 코드를 실행하지 않고 인증서만으로 커널 검증을 수행한다. 상세 동작은 [kernel-spec.md](kernel-spec.md)에서 정의한다.
-- 파일 인자를 받는 모든 명령(`check`, `verify`, `search`, `export-lean`)은 파일이 없거나 일반 파일이 아니면 `axw: <path>: no such file`(또는 `not a file`)을 표준 오류에 쓰고 종료 코드 2를 반환해야 한다.
-- `axw check`와 `axw search`는 증명 파일을 가져오는 중 예외가 발생하면 `axw: <path>: <예외 이름>: <메시지>` 한 줄을 표준 오류에 쓰고 종료 코드 1을 반환해야 한다. 추적 정보(traceback)는 출력하지 않는다.
+- `axw axioms <file.py>`는 `axw check`와 같은 검사를 한 뒤, Theory마다 정리의 공리 의존을 한 줄씩 출력한다. `VERIFIED` 정리는 커널이 확인한 공리 이름을 쉼표로 나열하고(없으면 `(none)`), 그 밖의 정리는 상태(`UNPROVEN`, `REJECTED`)를 출력한다. 마지막 줄 `uses: …`는 `VERIFIED` 정리 전체가 의존하는 공리의 합집합이다. 종료 코드는 `axw check`와 같다.
+- `axw prove <file.py>`는 증명이 등록되지 않은 정리마다 `ctx.prove()`([ai-spec.md §7](ai-spec.md#7-증명-탐색-루프))를 증명으로 삼아 `axw check`와 같은 검사를 한다. 증명은 선언 순서로 만들며, 앞에서 찾은 증명은 뒤의 정리가 보조 정리로 쓸 수 있다. `ctx.prove()`가 계획을 찾지 못한 정리는 `UNPROVEN`으로 남는다. 검사 보고 뒤에 시도한 정리마다 `found  <이름>` 또는 `open   <이름>`을 출력한다. 사용자 파일을 고치거나 인증서를 쓰지 않으며, 증명이 이미 있는 정리는 그 증명을 그대로 쓴다. 종료 코드는 `axw check`와 같다.
+- 파일 인자를 받는 모든 명령(`check`, `verify`, `search`, `axioms`, `prove`, `export-lean`)은 파일이 없거나 일반 파일이 아니면 `axw: <path>: no such file`(또는 `not a file`)을 표준 오류에 쓰고 종료 코드 2를 반환해야 한다.
+- `axw check`, `axw search`, `axw axioms`, `axw prove`는 증명 파일을 가져오는 중 예외가 발생하면 `axw: <path>: <예외 이름>: <메시지>` 한 줄을 표준 오류에 쓰고 종료 코드 1을 반환해야 한다. 추적 정보(traceback)는 출력하지 않는다.
 
 ## 9. 예외와 진단
 

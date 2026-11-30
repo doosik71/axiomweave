@@ -13,8 +13,8 @@
 
 > **개발 상태:** Alpha · v0.2.0 (2026-11-29). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
 >
-> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`), CLI(`check`, `verify`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
-> - **목표 명세(미구현):** 4.2–4.3의 실수 이론 예시, 8장의 예정 명령(`axw prove`, `axw axioms`), 고차 논리 등 로드맵의 Long-term 항목.
+> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`), CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
+> - **목표 명세(미구현):** 4.2–4.3의 실수 이론 예시, 고차 논리 등 로드맵의 Long-term 항목.
 
 ## Quick Start
 
@@ -348,13 +348,15 @@ SymPy는 기호 연산, SMT 솔버는 추론 후보 및 인증서 생성, Lean�
 
 ## 8. Command-Line Interface
 
-다음 명령은 v0.1에 구현되어 있다.
+다음 명령이 구현되어 있다 (규범: [docs/language-spec.md §8](docs/language-spec.md#8-인증서와-명령행)).
 
 ```bash
 uv run axw --help
 uv run axw check examples/logic/implication.py   # 증명 코드를 실행하고 커널로 검증
 uv run axw verify proof.axwp                     # 사용자 코드 없이 인증서만 커널로 재검증
 uv run axw verify proof.axwp --allow NAME=HASH   # 표준 외 공리를 해시와 함께 허용
+uv run axw axioms examples/logic/implication.py  # 정리마다 의존하는 공리 나열
+uv run axw prove proofs.py                       # 증명이 없는 정리를 ctx.prove()로 찾아 검증
 uv run axw export-lean proof.axwp -o proof.lean --check   # Lean 4 교차 검증 (docs/interop-spec.md)
 uv run axw search examples/logic/implication.py imp trans  # 이름·명제로 정리 찾기 (docs/ai-spec.md)
 uv run axw bench --json results.json                     # 자동화 벤치마크 (docs/ai-spec.md)
@@ -371,13 +373,6 @@ axw.bat check examples\logic\implication.py   # Windows (cmd, PowerShell)
 ```
 
 인증서(`.axwp`)는 `thy.check()` 후 `thy.export(path)`로 만든다. 형식은 [docs/kernel-spec.md](docs/kernel-spec.md)를 따른다.
-
-다음 명령은 구현 예정이다.
-
-```bash
-uv run axw prove examples/logic/implication.py
-uv run axw axioms examples/logic/implication.py
-```
 
 `.axw`는 향후 독립 DSL의 소스 파일 확장자이다.
 

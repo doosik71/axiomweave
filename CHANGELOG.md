@@ -4,6 +4,11 @@
 
 ## 미배포 (Unreleased)
 
+### 명령행
+
+- `axw axioms FILE.py`: 검사한 뒤 정리마다 커널이 확인한 공리 의존과 Theory 전체의 합집합(`uses:`)을 출력한다 ([language-spec.md §8](docs/language-spec.md#8-인증서와-명령행)).
+- `axw prove FILE.py`: 증명이 없는 정리마다 `ctx.prove()`를 증명으로 삼아 검사하고, 시도한 정리마다 `found`/`open`을 출력한다. 사용자 파일은 고치지 않는다.
+
 ### 라이브러리
 
 - `arith.divisibility`: 나누어떨어짐 축약 표기 `dvd(m, n)` (∃k. m · k = n)와 정리 24개 — 곱셈 소거·`mul_eq_zero`, 곱셈과 순서, 나누어떨어짐의 법칙(추이·반대칭·합·`le_of_dvd`), 나눗셈 정리 `exists_div_mod`와 유일성 `div_mod_unique`. 새 상수·공리 없이 표준 `arith` 공리만 사용 ([language-spec.md §14.7](docs/language-spec.md#147-곱셈-나누어떨어짐-나눗셈)).

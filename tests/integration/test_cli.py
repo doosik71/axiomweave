@@ -192,6 +192,8 @@ def test_missing_or_invalid_files(tmp_path: Path) -> None:
         ("check", missing),
         ("verify", missing),
         ("search", missing, "word"),
+        ("axioms", missing),
+        ("prove", missing),
         ("export-lean", missing, "-o", str(tmp_path / "out.lean")),
     ):
         result = axw(*args)
@@ -204,10 +206,11 @@ def test_missing_or_invalid_files(tmp_path: Path) -> None:
 def test_exception_in_proof_file(tmp_path: Path) -> None:
     source = tmp_path / "boom.py"
     source.write_text("raise ValueError('boom')\n", encoding="utf-8")
-    result = axw("check", str(source))
-    assert result.returncode == 1
-    assert result.stderr.strip() == f"axw: {source}: ValueError: boom"
-    assert "Traceback" not in result.stderr
+    for command in ("check", "axioms", "prove"):
+        result = axw(command, str(source))
+        assert result.returncode == 1, command
+        assert result.stderr.strip() == f"axw: {source}: ValueError: boom"
+        assert "Traceback" not in result.stderr
 
 
 def test_graph_command(tmp_path: Path) -> None:
@@ -339,3 +342,66 @@ def test_check_prime_example() -> None:
         "prime_above_hundred",
     ):
         assert f"VERIFIED  examples.prime.{name}" in result.stdout
+
+
+UNPROVEN_SOURCE = (
+    "from axiomweave import Implies, Prop, Theory\n"
+    "from axiomweave.lib.logic.classical import classical\n"
+    "P, Q = Prop.symbol('P'), Prop.symbol('Q')\n"
+    "thy = Theory('demo.open', imports=[classical])\n"
+    "@thy.theorem\n"
+    "def k():\n"
+    "    return Implies(P, Q, P)\n"
+    "@thy.theorem\n"
+    "def k_again():\n"
+    "    return Implies(P, Q, P)\n"
+    "@thy.proof(k_again)\n"
+    "def _(ctx):\n"
+    "    ctx.exact(ctx.thm(k))\n"
+    "@thy.theorem\n"
+    "def peirce():\n"
+    "    return ((P >> Q) >> P) >> P\n"
+)
+
+
+def test_axioms_lists_dependencies() -> None:
+    result = axw("axioms", str(EXAMPLE))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "theory examples.implication" in result.stdout
+    lines = result.stdout.splitlines()
+    assert any(line.split() == ["examples.implication.imp_trans", "(none)"] for line in lines)
+    assert lines[-1].strip() == "uses: (none)"
+
+
+def test_axioms_reports_classical_and_unproven(tmp_path: Path) -> None:
+    source = tmp_path / "open.py"
+    source.write_text(UNPROVEN_SOURCE, encoding="utf-8")
+    result = axw("axioms", str(source))
+    assert result.returncode == 1
+    lines = [line.split() for line in result.stdout.splitlines()]
+    assert ["classical.dne", "classical.em"] in lines
+    assert ["demo.open.k", "UNPROVEN"] in lines
+    assert ["uses:", "classical.em"] in lines
+
+
+def test_prove_fills_missing_proofs(tmp_path: Path) -> None:
+    source = tmp_path / "open.py"
+    source.write_text(UNPROVEN_SOURCE, encoding="utf-8")
+    result = axw("prove", str(source))
+    assert result.returncode == 1  # peirce needs classical.em, which prove does not select
+    assert "VERIFIED  demo.open.k" in result.stdout
+    assert "VERIFIED  demo.open.k_again" in result.stdout  # uses the found proof of k
+    assert "UNPROVEN  demo.open.peirce" in result.stdout
+    assert "found  demo.open.k" in result.stdout
+    assert "open   demo.open.peirce" in result.stdout
+    lines = [line.split() for line in result.stdout.splitlines()]
+    assert ["found", "demo.open.k_again"] not in lines  # k_again had its own proof
+    assert ["open", "demo.open.k_again"] not in lines
+    assert source.read_text(encoding="utf-8") == UNPROVEN_SOURCE  # the file is not changed
+
+
+def test_prove_without_open_theorems_matches_check() -> None:
+    result = axw("prove", str(EXAMPLE))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  examples.implication.imp_trans" in result.stdout
+    assert "found" not in result.stdout and "open " not in result.stdout

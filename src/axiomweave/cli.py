@@ -5,7 +5,9 @@ the kernel on a certificate and never imports user code; `axw export-lean`
 translates a kernel-accepted certificate to Lean 4 for cross-checking;
 `axw search FILE.py WORD...` lists matching declarations (ai-spec §4.5);
 `axw bench` runs the automation benchmark (ai-spec §5.5); `axw graph` prints the
-dependency graph of a certificate (tooling-spec §2).
+dependency graph of a certificate (tooling-spec §2); `axw axioms` lists the axiom
+dependencies and `axw prove` closes unproven theorems with `ctx.prove()`
+(language-spec §8).
 """
 
 import argparse
@@ -13,8 +15,10 @@ import importlib.util
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,6 +39,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     search.add_argument("file", type=Path)
     search.add_argument("words", nargs="+")
+    axioms = commands.add_parser(
+        "axioms", help="check a Python file and list each theorem's axioms"
+    )
+    axioms.add_argument("file", type=Path)
+    prove = commands.add_parser(
+        "prove", help="check a Python file, proving theorems without a proof by ctx.prove()"
+    )
+    prove.add_argument("file", type=Path)
     bench = commands.add_parser("bench", help="run the automation benchmark (ai-spec §5)")
     bench.add_argument("--solver", action="append", default=[], metavar="NAME")
     bench.add_argument("--category", action="append", default=[], metavar="NAME")
@@ -82,6 +94,10 @@ def main(argv: list[str] | None = None) -> int:
             return _check(args.file)
         if args.command == "search":
             return _search(args.file, args.words)
+        if args.command == "axioms":
+            return _axioms(args.file)
+        if args.command == "prove":
+            return _prove(args.file)
     except _LoadError as exc:
         print(f"axw: {exc}", file=sys.stderr)
         return 1
@@ -228,6 +244,79 @@ def _search(path: Path, words: list[str]) -> int:
                 print(f"{kind:<8} {decl.name} : {decl.statement}")
                 found += 1
     return 0 if found else 1
+
+
+def _roots(path: Path) -> list[Any]:
+    """The top-level theories of a file that no other top-level theory imports."""
+    from axiomweave.language.theory import Theory
+
+    module = _load_module(path)
+    theories = [v for v in vars(module).values() if isinstance(v, Theory)]
+    imported = {id(t) for theory in theories for t in _imports_closure(theory)}
+    return [t for t in theories if id(t) not in imported]
+
+
+def _axioms(path: Path) -> int:
+    """`axw axioms` (language-spec §8): axiom dependencies of every theorem."""
+    roots = _roots(path)
+    if not roots:
+        print(f"{path}: no Theory objects found", file=sys.stderr)
+        return 1
+    ok = True
+    for theory in roots:
+        report = theory.check()
+        ok = ok and report.ok
+        print(f"theory {theory.name}")
+        width = max((len(r.name) for r in report.results), default=0) + 2
+        used: set[str] = set()
+        for r in report.results:
+            if r.status == "VERIFIED":
+                used |= r.axioms or set()
+                detail = ", ".join(sorted(r.axioms or ())) or "(none)"
+            else:
+                detail = r.status.value
+            print(f"  {r.name.ljust(width)}{detail}")
+        print(f"  uses: {', '.join(sorted(used)) or '(none)'}")
+    return 0 if ok else 1
+
+
+def _prove(path: Path) -> int:
+    """`axw prove` (language-spec §8): check with ctx.prove() as the missing proofs."""
+    from axiomweave.errors import TacticError
+    from axiomweave.language.theory import Theorem
+
+    roots = _roots(path)
+    if not roots:
+        print(f"{path}: no Theory objects found", file=sys.stderr)
+        return 1
+    attempted: list[Theorem] = []
+    found: set[str] = set()
+
+    def automatic(theorem: Theorem) -> Callable[[Any], None]:
+        def proof(ctx: Any) -> None:
+            try:
+                ctx.prove()
+            except TacticError as exc:
+                if not str(exc).startswith("prove: no plan found"):
+                    raise  # a replay failure is a defect and is reported as REJECTED
+                return  # open goals leave the theorem UNPROVEN
+            found.add(theorem.name)
+
+        return proof
+
+    for theory in roots:
+        for decl in theory.environment():
+            if isinstance(decl, Theorem) and decl._proof is None:
+                decl._proof = automatic(decl)
+                attempted.append(decl)
+    ok = True
+    for theory in roots:
+        report = theory.check()
+        print(report)
+        ok = ok and report.ok
+    for decl in attempted:
+        print(f"{'found' if decl.name in found else 'open':<6} {decl.name}")
+    return 0 if ok else 1
 
 
 _STATUS = {"VERIFIED": "ok", "REJECTED": "fail", "UNPROVEN": "open"}
