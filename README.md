@@ -8,10 +8,10 @@
 ![Status](https://img.shields.io/badge/status-alpha-yellow)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![Package manager](https://img.shields.io/badge/package%20manager-uv-purple)
-![Version](https://img.shields.io/badge/version-v0.6.0-blue)
+![Version](https://img.shields.io/badge/version-v0.7.0-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0-green)
 
-> **개발 상태:** Alpha · v0.6.0 (2026-11-30). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
+> **개발 상태:** Alpha · v0.7.0 (2026-11-30). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
 >
 > - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D, 고차 논리 L4), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`, 소인수의 중복도 `arith.factor`, 산술의 기본 정리 `arith.fta`, 외연성 `hol`, 함수 `hol.function`, 술어 집합 `hol.set`, 고차 귀납 `hol.nat`), CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
 > - **목표 명세(미구현):** 4.2–4.3의 실수 이론 예시, 고차 논리 등 로드맵의 Long-term 항목.
@@ -275,7 +275,7 @@ uv lock --upgrade
 
 | 항목                   | 값                                                                     |
 | ---------------------- | ---------------------------------------------------------------------- |
-| 이름, 버전             | `axiomweave` 0.6.0                                                     |
+| 이름, 버전             | `axiomweave` 0.7.0                                                     |
 | Python                 | 3.12 이상                                                              |
 | 라이선스               | Apache-2.0 (`LICENSE`)                                                 |
 | 필수 의존성            | 없음 (커널과 DSL은 표준 라이브러리만 쓴다)                             |
@@ -426,10 +426,10 @@ GitHub Actions([.github/workflows/ci.yml](.github/workflows/ci.yml))는 `master`
 uv build
 ```
 
-빌드 결과는 `dist/`에 생성된다 (sdist와 wheel). v0.6.0의 wheel은 프로젝트와 분리된 환경에 설치하여 `axw check`, `axw verify`, `axw bench`가 동작함을 확인하였다:
+빌드 결과는 `dist/`에 생성된다 (sdist와 wheel). v0.7.0의 wheel은 프로젝트와 분리된 환경에 설치하여 `axw check`, `axw verify`, `axw bench`가 동작함을 확인하였다:
 
 ```bash
-uv run --isolated --no-project --with dist/axiomweave-0.6.0-py3-none-any.whl axw --help
+uv run --isolated --no-project --with dist/axiomweave-0.7.0-py3-none-any.whl axw --help
 ```
 
 PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
@@ -438,8 +438,7 @@ PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
 
 로드맵은 [docs/roadmap.md](docs/roadmap.md)에 있다.
 
-- **완료:** M0–M10 (v0.6.0). 검증 커널 L0–L2D, Python DSL과 계산 전술, 정리 300개의 산술 라이브러리(산술의 기본 정리 포함), Lean·Z3·SymPy 연계, 자동 증명과 평가 모음.
-- **M11 — 고차 논리(L4):** 구현됨, 미배포. 함수와 술어에 대한 양화, `Prop`에 대한 양화, 람다와 유전 대입, 외연성 공리와 외연 정책, 귀납 원리의 고차 정리 `hol.nat.induction`.
+- **완료:** M0–M11 (v0.7.0). 검증 커널 L0–L2D와 고차 논리 L4, Python DSL과 계산 전술, 정리 300개의 산술 라이브러리(산술의 기본 정리 포함), 고차 라이브러리 `hol`(외연성, 함수, 술어 집합, 고차 귀납), Lean·Z3·SymPy 연계, 자동 증명과 평가 모음.
 - **다음 단계 (순서대로):** M12 수 체계와 해석학(타입 정의로 `Int`·`Rat`·`Real` 구성, 극한과 연속), M13 대수 구조(군·환·체와 일반 `ring`), M14 귀납적 자료형과 다형성(L5, `List`와 일반 유한합), M15 신뢰 기반 강화(검증 분리, 독립 재검증, `EXTERNAL_VERIFIED`, 메타 이론 형식화).
 - **장기 과제:** AI 증명 탐색 모델, `.axw` 독립 문법, 의존 타입 연구, 배포.
 

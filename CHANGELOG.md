@@ -2,7 +2,7 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
-## 미배포 (Unreleased)
+## 0.7.0 - 2026-11-30
 
 ### 고차 논리 (M11)
 
