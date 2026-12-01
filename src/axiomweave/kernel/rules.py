@@ -37,15 +37,24 @@ from axiomweave.kernel.errors import (
 class Accepted:
     """An accepted declaration in the environment E."""
 
-    kind: str  # "axiom", "theorem", "sort", "const" or "definition"
+    # "axiom", "theorem", "sort", "const", "definition", and in L4T "typedef" (a sort)
+    # and "spec" (a constant)
+    kind: str
     hash: str
-    statement: Prop | None = None
+    statement: Prop | None = None  # for a spec its law (kernel-spec §20.3)
     axioms: frozenset[str] = frozenset()
     # Argument sorts (types in L4) of each schematic variable of the statement.
     signature: dict[str, tuple[Type, ...]] = field(default_factory=dict)
-    args: tuple[str, ...] = ()  # const and definition argument sorts
-    result: str = ""  # const and definition result sort, or PROP_RESULT
+    args: tuple[str, ...] = ()  # const, definition and spec argument sorts
+    result: str = ""  # const, definition and spec result sort, or PROP_RESULT
     sort_params: tuple[str, ...] = ()  # sort parameters of an L2S axiom or theorem
+    # L4T (kernel-spec §20): whether the declaration is an extension symbol (logic-spec
+    # §19.6), the declaration index of a sort, and the underlying type and predicate of
+    # a typedef.
+    extension: bool = False
+    rank: int = 0
+    over: Type = None
+    pred: Prop | None = None
 
 
 Environment = dict[str, Accepted]
@@ -63,13 +72,17 @@ def _fail(code: str, path: str, message: str) -> NoReturn:
 
 def _sort_decl(env: Environment, name: str, path: str) -> None:
     decl = env.get(name)
-    if decl is None or decl.kind != "sort":
+    if decl is None or decl.kind not in SORT_KINDS:
         _fail(E_UNKNOWN_DECL, path, f"no accepted sort named {name!r} before this point")
+
+
+SORT_KINDS = ("sort", "typedef")  # a typedef is a sort (kernel-spec §20.2)
+CONST_KINDS = ("const", "definition", "spec")  # definitions and specs are constants
 
 
 def _const(env: Environment, name: str, path: str) -> Accepted:
     decl = env.get(name)
-    if decl is None or decl.kind not in ("const", "definition"):  # a definition is a constant
+    if decl is None or decl.kind not in CONST_KINDS:
         _fail(E_UNKNOWN_DECL, path, f"no accepted constant named {name!r} before this point")
     return decl
 
@@ -331,6 +344,134 @@ def first_order_definition(table: PropTable, prop: Prop, path: str) -> None:
             stack.append(node[2])
         elif tag in ("app", "pred", "pvar"):
             stack += list(node[2])
+
+
+# --- type definitions (kernel-spec §20, logic-spec §19.3) ----------------------------
+
+HOL_AXIOMS = frozenset({"hol.funext", "hol.propext"})  # what the typedef laws depend on
+
+
+def split_over(over: Type) -> tuple[tuple[Type, ...], Type]:
+    """S1 → … → Sn → ρ as ((S1, …, Sn), ρ)."""
+    domain: list[Type] = []
+    while isinstance(over, tuple):
+        domain.append(over[1])
+        over = over[2]
+    return tuple(domain), over
+
+
+def curried(args: tuple[Type, ...], result: Type) -> Type:
+    for arg in reversed(args):
+        result = ("fun", arg, result)
+    return result
+
+
+def typedef_law(
+    table: PropTable, name: str, decl: Accepted, rule: str, sigmas: tuple[Type, ...] = ()
+) -> Prop:
+    """The conclusion T1 (`typedef_pred`), T2 (`typedef_inj`) or T4 (`typedef_lift`, for
+    the types σ1, …, σk) of a typedef (logic-spec §19.3), β-normal."""
+    assert decl.pred is not None
+    domain, rho = split_over(decl.over)
+    n = len(domain)
+    tag = "pred" if rho == PROP_TYPE else "app"
+
+    def var(i: int) -> Prop:
+        return table.make(("var", i))
+
+    def hat(t: Prop) -> Prop:
+        """λx1 … xn. rep(t, x1, …, xn), or rep(t) when n = 0."""
+        inner = table.make(
+            (tag, name + ".rep", (table.shift(t, n), *(var(i) for i in reversed(range(n)))))
+        )
+        for sort in reversed(domain):
+            inner = table.make(("lam", sort, inner))
+        return inner
+
+    pred = decl.pred
+
+    def holds(t: Prop) -> Prop:
+        return table.apply(pred, (t,))  # P t, β-reduced
+
+    if rule == "typedef_pred":  # ∀t. P (rep t)
+        return table.make(("forall", name, holds(hat(var(0)))))
+    if rule == "typedef_inj":  # ∀t u. rep t = rep u → t = u
+        premise = table.make(("eq", hat(var(1)), hat(var(0))))
+        body = table.make(("imp", premise, table.make(("eq", var(1), var(0)))))
+        return table.make(("forall", name, table.make(("forall", name, body))))
+    # T4: ∀F. (∀s̄. P (F s̄)) → ∃g. ∀s̄. rep (g s̄) = F s̄
+    k = len(sigmas)
+    s_bar = tuple(var(i) for i in reversed(range(k)))
+
+    def foralls(body: Prop) -> Prop:
+        for sigma in reversed(sigmas):
+            body = table.make(("forall", sigma, body))
+        return body
+
+    hypothesis = foralls(holds(table.apply(var(k), s_bar)))
+    equation = table.make(("eq", hat(table.apply(var(k), s_bar)), table.apply(var(k + 1), s_bar)))
+    conclusion = table.make(("exists", curried(sigmas, name), foralls(equation)))
+    implication = table.make(("imp", hypothesis, conclusion))
+    return table.make(("forall", curried(sigmas, decl.over), implication))
+
+
+def check_lift_args(env: Environment, decl: Accepted, sigmas: tuple[Type, ...], path: str) -> None:
+    """(D11) The types of a T4 instance contain no sort parameter, and each of their sorts
+    was accepted no later than the typedef (kernel-spec §20.3)."""
+
+    def go(ty: Type) -> None:
+        if isinstance(ty, tuple):
+            go(ty[1])
+            go(ty[2])
+            return
+        if ty == PROP_TYPE:
+            return
+        if "." not in ty:  # declared sorts have dotted names (kernel-spec §19.2)
+            _fail(E_DEFINITION, path, f"typedef_lift may not use the sort parameter {ty!r}")
+        _sort_decl(env, ty, path)
+        if env[ty].rank > decl.rank:
+            _fail(
+                E_DEFINITION,
+                path,
+                f"typedef_lift may use only sorts accepted before its typedef, not {ty!r}",
+            )
+
+    for sigma in sigmas:
+        go(sigma)
+
+
+def mentions_extension(
+    env: Environment, table: PropTable, sorts: tuple[str, ...], statement: Prop
+) -> bool:
+    """True if a first-order definition depends on an extension symbol (logic-spec
+    §19.6): through its argument or result sorts, a binder sort or a constant."""
+
+    def extension(name: str) -> bool:
+        decl = env.get(name)
+        return decl is not None and decl.extension
+
+    if any(extension(s) for s in sorts):
+        return True
+    seen: set[Prop] = set()
+    stack = [statement]
+    while stack:
+        p = stack.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        node = table.nodes[p]
+        tag = node[0]
+        if tag in ("and", "or", "imp", "eq"):
+            stack += [node[1], node[2]]
+        elif tag in ("forall", "exists"):
+            if extension(node[1]):
+                return True
+            stack.append(node[2])
+        elif tag in ("app", "pred"):
+            if extension(node[1]):
+                return True
+            stack += list(node[2])
+    return False
 
 
 # --- definitions (kernel-spec §18.3) ---------------------------------------------
@@ -619,6 +760,29 @@ class Checker:
             decl = self.env.get(name)
             if decl is None or decl.kind != "definition":
                 _fail(E_UNKNOWN_DECL, path, f"no accepted definition named {name!r}")
+            if ref_hash != decl.hash:
+                _fail(E_HASH_MISMATCH, f"{path}.hash", f"reference hash does not match {name!r}")
+            assert decl.statement is not None
+            return decl.statement, decl.axioms
+
+        if rule in ("typedef_pred", "typedef_inj", "typedef_lift"):  # kernel-spec §20.3
+            name, ref_hash = node[2], node[3]
+            decl = self.env.get(name)
+            if decl is None or decl.kind != "typedef":
+                _fail(E_UNKNOWN_DECL, path, f"no accepted typedef named {name!r}")
+            if ref_hash != decl.hash:
+                _fail(E_HASH_MISMATCH, f"{path}.hash", f"reference hash does not match {name!r}")
+            sigmas: tuple[Type, ...] = ()
+            if rule == "typedef_lift":
+                sigmas = node[4]
+                check_lift_args(self.env, decl, sigmas, f"{path}.args")
+            return typedef_law(table, name, decl, rule, sigmas), HOL_AXIOMS
+
+        if rule == "spec":
+            name, ref_hash = node[2], node[3]
+            decl = self.env.get(name)
+            if decl is None or decl.kind != "spec":
+                _fail(E_UNKNOWN_DECL, path, f"no accepted constant specification named {name!r}")
             if ref_hash != decl.hash:
                 _fail(E_HASH_MISMATCH, f"{path}.hash", f"reference hash does not match {name!r}")
             assert decl.statement is not None

@@ -3,7 +3,8 @@
 Implements kernel-spec §3 (names), §4 (propositions), §5 (derivation trees),
 §6 (bundle structure), §7 (canonical JSON and SHA-256 hashes) and, for
 fragment L1, §13.2–13.6 (terms, quantifiers, declarations, de Bruijn operations)
-and, for fragment L2, §14 (equality); fragment L2S adds sort parameters (§16).
+and, for fragment L2, §14 (equality); fragment L2S adds sort parameters (§16), L4
+higher-order terms (§19) and L4T type definitions and constant specifications (§20).
 """
 
 import hashlib
@@ -26,12 +27,13 @@ from axiomweave.kernel.errors import (
 
 FORMAT = "axwp"
 FORMAT_VERSION = 1
-L0, L1, L2, L2S, L2D, L4 = "L0", "L1", "L2", "L2S", "L2D", "L4"
-FRAGMENTS = frozenset({L0, L1, L2, L2S, L2D, L4})
-FIRST_ORDER = frozenset({L1, L2, L2S, L2D, L4})  # fragments with terms, sorts and quantifiers
-EQUALITY = frozenset({L2, L2S, L2D, L4})  # fragments with equality
-SORT_PARAMS = frozenset({L2S, L2D, L4})  # fragments with sort parameters (kernel-spec §16)
-DEFINITIONS = frozenset({L2D, L4})  # fragments with definitions (kernel-spec §18)
+L0, L1, L2, L2S, L2D, L4, L4T = "L0", "L1", "L2", "L2S", "L2D", "L4", "L4T"
+FRAGMENTS = frozenset({L0, L1, L2, L2S, L2D, L4, L4T})
+FIRST_ORDER = frozenset({L1, L2, L2S, L2D, L4, L4T})  # terms, sorts and quantifiers
+EQUALITY = frozenset({L2, L2S, L2D, L4, L4T})  # fragments with equality
+SORT_PARAMS = frozenset({L2S, L2D, L4, L4T})  # fragments with sort parameters (kernel-spec §16)
+DEFINITIONS = frozenset({L2D, L4, L4T})  # fragments with definitions (kernel-spec §18)
+HIGHER_ORDER = frozenset({L4, L4T})  # fragments with higher-order terms (kernel-spec §19)
 
 RESERVED_WORDS = frozenset({"and", "or", "imp", "false"})
 PROP_RESULT = "prop"  # `result` of a const declaration whose type ends in Prop
@@ -48,6 +50,7 @@ _OUTSIDE_TAGS = {
     L2S: _OUTSIDE_L2_TAGS,
     L2D: _OUTSIDE_L2_TAGS,
     L4: frozenset(),
+    L4T: frozenset(),
 }
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -620,7 +623,7 @@ def decode_hol(value: object, table: PropTable, path: str) -> Prop:
 
 
 def decode_prop(value: object, table: PropTable, path: str, fragment: str = L0) -> Prop:
-    if fragment == L4:
+    if fragment in HIGHER_ORDER:
         return decode_hol(value, table, path)
     if not isinstance(value, list) or not value or not isinstance(value[0], str):
         _fail(E_FORMAT, path, "a proposition must be an array starting with a tag")
@@ -689,6 +692,13 @@ _L2_RULE_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
 _L2D_RULE_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
     "def": (("name", "N"), ("hash", "X")),
 }
+# Reference nodes of fragment L4T (kernel-spec §20.3); L = an array of types.
+_L4T_RULE_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
+    "typedef_pred": (("name", "N"), ("hash", "X")),
+    "typedef_inj": (("name", "N"), ("hash", "X")),
+    "typedef_lift": (("name", "N"), ("hash", "X"), ("args", "L")),
+    "spec": (("name", "N"), ("hash", "X")),
+}
 
 
 def decode_derivation(value: object, table: PropTable, path: str, fragment: str = L0) -> Node:
@@ -708,6 +718,10 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
         if fragment not in DEFINITIONS:
             _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
         fields_spec = _L2D_RULE_FIELDS[rule]
+    if fields_spec is None and rule in _L4T_RULE_FIELDS:
+        if fragment != L4T:
+            _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
+        fields_spec = _L4T_RULE_FIELDS[rule]
     if fields_spec is None:
         _fail(E_FORMAT, path, f"unknown rule {rule!r}")
     keys = {"rule", *(key for key, _ in fields_spec)}
@@ -730,14 +744,22 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
             fields.append(check_decl_name(item, sub))
         elif kind == "Y":
             fields.append(
-                decode_type(item, sub) if fragment == L4 else check_sort_name(item, sub, fragment)
+                decode_type(item, sub)
+                if fragment in HIGHER_ORDER
+                else check_sort_name(item, sub, fragment)
             )
         elif kind == "X":
             fields.append(check_hash(item, sub))
         elif kind == "T":
             fields.append(
-                decode_hol(item, table, sub) if fragment == L4 else decode_term(item, table, sub)
+                decode_hol(item, table, sub)
+                if fragment in HIGHER_ORDER
+                else decode_term(item, table, sub)
             )
+        elif kind == "L":
+            if not isinstance(item, list):
+                _fail(E_FORMAT, sub, "expected an array of types")
+            fields.append(tuple(decode_type(t, f"{sub}[{i}]") for i, t in enumerate(item)))
         else:  # "S"
             fields.append(decode_subst(item, table, sub, fragment))
     if rule in ("thm", "ax"):
@@ -764,7 +786,7 @@ def _decode_sort_args(value: object, path: str, fragment: str) -> dict[str, Type
     return {
         check_local_name(key, f"{path}.{key}"): (
             decode_type(value[key], f"{path}.{key}")
-            if fragment == L4
+            if fragment in HIGHER_ORDER
             else check_sort_name(value[key], f"{path}.{key}", L2S)
         )
         for key in sorted(value)
@@ -776,7 +798,7 @@ def _decode_sort_params(value: object, path: str, fragment: str) -> tuple[str, .
     if not isinstance(value, list) or not value:
         _fail(E_FORMAT, path, "sort_params must be a non-empty array")
     names = tuple(check_local_name(v, f"{path}[{i}]") for i, v in enumerate(value))
-    if fragment == L4 and PROP_TYPE in names:
+    if fragment in HIGHER_ORDER and PROP_TYPE in names:
         _fail(E_NAME, path, f"{PROP_TYPE!r} is the type Prop in fragment L4, not a parameter")
     if len(set(names)) != len(names):
         _fail(E_FORMAT, path, "sort_params must not repeat a name")
@@ -804,7 +826,7 @@ def decode_subst(
                 _fail(E_FORMAT, f"{sub}.params", "params must be a non-empty array of sorts")
             sorts = tuple(
                 decode_type(s, f"{sub}.params[{i}]")
-                if fragment == L4
+                if fragment in HIGHER_ORDER
                 else check_sort_name(s, f"{sub}.params[{i}]", fragment)
                 for i, s in enumerate(params)
             )
@@ -832,8 +854,11 @@ _DECL_KEYS: dict[str, set[str]] = {
     "sort": {"kind", "name", "hash"},
     "const": {"kind", "name", "args", "result", "hash"},
     "definition": {"kind", "name", "args", "result", "statement", "hash"},
+    "typedef": {"kind", "name", "over", "pred", "hash"},
+    "spec": {"kind", "name", "args", "result", "exists", "exists_hash", "hash"},
 }
 _L1_KINDS = frozenset({"sort", "const"})
+_L4T_KINDS = frozenset({"typedef", "spec"})
 
 
 @dataclass(frozen=True)
@@ -849,9 +874,13 @@ class Declaration:
     computed_hash: str
     recorded_axioms: tuple[str, ...]
     path: str
-    args: tuple[str, ...] = ()  # const and definition argument sorts
-    result: str = ""  # const and definition result sort, or PROP_RESULT
+    args: tuple[str, ...] = ()  # const, definition and spec argument sorts
+    result: str = ""  # const, definition and spec result sort, or PROP_RESULT
     sort_params: tuple[str, ...] = ()  # axioms and theorems of fragments L2S, L2D and L4
+    over: Type = None  # typedef: the underlying type (kernel-spec §20.2)
+    pred: Prop | None = None  # typedef: the predicate
+    exists: str = ""  # spec: the existence theorem and its hash
+    exists_hash: str = ""
 
 
 def check_bundle_header(bundle: object, limits: Limits) -> dict[str, Any]:
@@ -890,6 +919,8 @@ def decode_declaration(
         _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
     if kind == "definition" and fragment not in DEFINITIONS:
         _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
+    if kind in _L4T_KINDS and fragment != L4T:
+        _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
     has_params = kind in ("axiom", "theorem") and "sort_params" in value
     if has_params and fragment not in SORT_PARAMS:
         _fail(E_FRAGMENT, f"{path}.sort_params", f"sort parameters are outside fragment {fragment}")
@@ -911,7 +942,16 @@ def decode_declaration(
     if kind == "theorem":
         proof = decode_derivation(value["proof"], table, f"{path}.proof", fragment)
         axioms = _decode_axiom_list(value["axioms"], f"{path}.axioms")
-    if kind in ("const", "definition"):
+    over: Type = None
+    pred = None
+    exists = exists_hash = ""
+    if kind == "typedef":
+        over = decode_type(value["over"], f"{path}.over")
+        pred = decode_hol(value["pred"], table, f"{path}.pred")
+    if kind == "spec":
+        exists = check_decl_name(value["exists"], f"{path}.exists")
+        exists_hash = check_hash(value["exists_hash"], f"{path}.exists_hash")
+    if kind in ("const", "definition", "spec"):
         if not isinstance(value["args"], list):
             _fail(E_FORMAT, f"{path}.args", "args must be an array of sort names")
         args = tuple(check_decl_name(s, f"{path}.args[{i}]") for i, s in enumerate(value["args"]))
@@ -932,6 +972,10 @@ def decode_declaration(
         args=args,
         result=result,
         sort_params=sort_params,
+        over=over,
+        pred=pred,
+        exists=exists,
+        exists_hash=exists_hash,
     )
 
 

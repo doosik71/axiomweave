@@ -1687,7 +1687,7 @@ def _(ctx):
 
 ## 19. 단편 L4T DSL
 
-> **상태:** 확정 · 미구현 (M12a 승인, 2026-11-30). 구현은 M12b에서 한다. 이 절은 [logic-spec.md §19](logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)의 L4T를 DSL로 쓰는 방법을 정의한다.
+> **상태:** 확정 · 구현됨 (`axiomweave.language.typedef`, M12b). 예제: [examples/logic/type_definitions.py](../examples/logic/type_definitions.py). 이 절은 [logic-spec.md §19](logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)의 L4T를 DSL로 쓰는 방법을 정의한다.
 
 ### 19.1. 타입 정의
 
@@ -1712,7 +1712,8 @@ Int.rep(i)(u, v)               # 명제 rep(i, u, v)
 | `thy.typedef(name, over, pred)` | 종 `TypeDef`(=`Sort`의 하위 클래스)를 돌려준다. `over`는 `Fun(S1, …, ρ)` 또는 종, `pred`는 닫힌 `Lam`이다. DSL은 커널과 같은 조건(logic-spec §19.3)을 검사하여 어긋나면 `DeclarationError`이다. |
 | `T.rep(t)` | $\hat t$ (`over`가 함수 타입이면 λ로 감싼 항) |
 | `ctx.thm(T.pred_law)`, `ctx.thm(T.inj_law)` | T1, T2 |
-| `ctx.lift(T, F)` | T4: `F`는 결과 타입이 `over`인 함수 항 (`Lam`), 항수와 $\sigma_i$는 `F`의 타입에서 정한다. 결과는 $(\forall \bar s.\, P(F\,\bar s)) \to \exists g.\, \ldots$의 `Fact` |
+| `ctx.lift(T, F)` | T4: `F`는 결과 타입이 `over`인 함수 항 (`Lam`), 항수와 $\sigma_i$는 `F`의 타입에서 정한다 (`F`의 타입에서 `over`가 남을 때까지 인자를 떼어 낸다. `F`의 타입이 `over`이면 $k = 0$). 결과는 $(\forall \bar s.\, P(F\,\bar s)) \to \exists g.\, \ldots$의 `Fact` |
+| `T.rep_const`, `T.over`, `T.pred` | 상수 `rep`(이름 `T.name + ".rep"`), 기반 타입, 술어 |
 
 ### 19.2. 상수 명세
 
@@ -1724,10 +1725,13 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 ```
 
 - `thy.specify(name, theorem)`은 정리의 명제가 닫힌 $\exists y.\, Q\,y$이고 종 매개변수가 없을 때만 허용한다 (logic-spec §19.4). 핸들은 L2D의 `Definition`과 같이 호출하여 항을 만들고, `ctx.thm(handle)`이 법칙을 준다.
-- 정리가 아직 `VERIFIED`가 아니면 상수 명세도 검증되지 않는다 (커널이 선언 순서대로 검사한다).
+- 정리가 아직 `VERIFIED`가 아니면 상수 명세도 검증되지 않는다 (커널이 선언 순서대로 검사한다). 정리의 증명이 없거나 정교화에 실패하면 명세는 인증서에 들어가지 않고, 그 상수를 쓰는 증명은 정교화 단계에서 거부된다.
+- 법칙은 `handle.law`(= `handle.statement`)로도 볼 수 있다.
 
 ### 19.3. 단편 선택과 정책
 
 - 번들에 `typedef` 또는 `spec`이 있으면 단편은 `L4T`이다.
 - `typedef`를 담은 Theory는 `hol`을 가져와야 하며, 외연 정책(`EXTENSIONAL_AXIOMS`)으로 검증한다 (logic-spec §19.3).
 - 표현의 연산(동치류의 합 등)은 커널 정의가 아니라 Python 함수(메타 수준 축약)로 쓴다 ([experiments/m12a/classes.py](../experiments/m12a/classes.py)의 `int_sum`).
+- DSL은 커널 검사 가운데 선언 시점에 알 수 있는 것(기반 타입의 꼴, 술어의 타입·자유 변수·스키마 변수·종 매개변수, `hol`의 존재, 존재 정리의 꼴, `ctx.lift`의 종 매개변수)을 미리 검사한다. D8–D11과 선언 순서(D11의 "뒤에 정의된 종")는 커널이 검사한다.
+- Z3 반례 탐색(interop-spec §4)은 `typedef` 종이나 명세 상수를 담은 목표에서 `unknown`을 낸다. Z3는 그 기호를 자유롭게 해석하여 T1, T2, T4와 명세 법칙을 무시하기 때문이다.

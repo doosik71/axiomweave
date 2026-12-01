@@ -1,4 +1,4 @@
-"""Theories, declarations, checking and export (language-spec §5, §8, §12, §17, §18).
+"""Theories, declarations, checking and export (language-spec §5, §8, §12, §17–19).
 
 `Theory.check()` elaborates every proof in declaration order, packs the
 results into a certificate bundle and passes its bytes to the kernel. Only the
@@ -17,15 +17,19 @@ from pathlib import Path
 from typing import Any
 
 from axiomweave.core.expressions import (
+    PROP_TYPE,
     And,
     Const,
     Eq,
     ForAll,
+    Fun,
     Prop,
     Sort,
     SortParam,
     Term,
     Var,
+    as_type,
+    base_sorts,
     is_local_name,
 )
 from axiomweave.errors import AxwError, AxwTypeError, DeclarationError
@@ -41,6 +45,13 @@ from axiomweave.kernel import (
 from axiomweave.kernel.axioms import ARITH_STATEMENTS
 from axiomweave.kernel.errors import E_AXIOM_NOT_ALLOWED
 from axiomweave.language.proof import DeclRef, ProofContext
+from axiomweave.language.typedef import (
+    LAW_AXIOMS,
+    Specification,
+    TypeDef,
+    TypedefLaw,
+    check_shape,
+)
 
 ProofFunction = Callable[[ProofContext], object]
 
@@ -183,6 +194,8 @@ class Definition(Const):
 
 
 Declaration = Axiom | Theorem | Sort | Const
+# What `ctx.thm` (and `ctx.lift`, for a TypeDef) may refer to.
+_REFERABLE = (Axiom, Theorem, Definition, TypeDef, TypedefLaw, Specification)
 
 
 class Theory:
@@ -443,6 +456,59 @@ class Theory:
         self._declarations.append(handle)
         return handle
 
+    # --- type definitions and constant specifications (language-spec §19) ---------------
+
+    def typedef(self, name: str, over: object, pred: object) -> TypeDef:
+        """Define the sort `name` as the values of type `over` satisfying `pred`, with
+        `T.rep`, `T.pred_law`, `T.inj_law` and `ctx.lift(T, F)` (logic-spec §19.3)."""
+        if not is_local_name(name):
+            raise DeclarationError(f"invalid typedef name {name!r}")
+        full = self._new_name(name)
+        underlying = as_type(over)
+        check_shape(underlying, full)
+        for sort in base_sorts(underlying):
+            self._require_visible(sort, full)
+        if not isinstance(pred, Term) or pred.sort != Fun(underlying, PROP_TYPE):
+            raise DeclarationError(f"{full}: pred must be a Lam of type ({underlying}) → Prop")
+        probe = Eq(pred, pred)  # to reuse the statement checks on a term
+        if pred.free_vars() or probe.atoms() or probe.sort_params():
+            raise DeclarationError(
+                f"{full}: pred must be closed, without schematic variables or sort parameters"
+            )
+        self._check_statement(full, probe)
+        found = {d.name: d for d in self.environment()}
+        for axiom in ("hol.funext", "hol.propext"):
+            if not isinstance(found.get(axiom), Axiom):
+                raise DeclarationError(
+                    f"{full}: a typedef needs {axiom}; import axiomweave.lib.hol (logic-spec §19.3)"
+                )
+        handle = TypeDef(full, name, self, underlying, pred)
+        self._declarations.append(handle)
+        return handle
+
+    def specify(self, name: str, theorem: "Theorem") -> Specification:
+        """Introduce the constant `name` from a closed theorem ∃y. Q(y); `ctx.thm(handle)`
+        gives Q(name) (logic-spec §19.4)."""
+        if not is_local_name(name):
+            raise DeclarationError(f"invalid constant name {name!r}")
+        full = self._new_name(name)
+        if not isinstance(theorem, Theorem) or not any(theorem is d for d in self.environment()):
+            raise DeclarationError(f"{full}: specify needs a theorem of the environment")
+        statement = theorem.statement
+        if statement.tag != "exists":
+            raise DeclarationError(f"{full}: {theorem.name} must state ∃y. Q(y)")
+        if statement.atoms() or statement.sort_params():
+            raise DeclarationError(
+                f"{full}: {theorem.name} must be closed, without schematic variables or "
+                "sort parameters"
+            )
+        args, result = check_shape(statement.var.sort, full)
+        handle = Specification(
+            full, name, args, None if result == PROP_TYPE else result, self, theorem
+        )
+        self._declarations.append(handle)
+        return handle
+
     # --- axioms and theorems ------------------------------------------------------------
 
     def axiom(self, function: Callable[[], Prop]) -> Axiom:
@@ -480,9 +546,10 @@ class Theory:
         declarations = [d for theory in self._visible() for d in theory._declarations]
         names: set[str] = set()
         for d in declarations:
-            if d.name in names:
-                raise DeclarationError(f"{d.name} is declared twice in the environment")
-            names.add(d.name)
+            for name in (d.name, d.rep_const.name) if isinstance(d, TypeDef) else (d.name,):
+                if name in names:
+                    raise DeclarationError(f"{name} is declared twice in the environment")
+                names.add(name)
         return declarations
 
     # --- checking ---------------------------------------------------------------
@@ -501,12 +568,22 @@ class Theory:
 
         for d in declarations:
             if isinstance(d, Sort | Const):
-                signature_decl = d.to_json()
+                if not isinstance(d, Specification):
+                    signature_decl = d.to_json()
+                elif d.theorem.name in hashes:
+                    signature_decl = d.to_json(hashes[d.theorem.name])
+                else:  # its theorem has no elaborated proof
+                    continue
                 signature_decl["hash"] = declaration_hash(signature_decl)
                 bundle_declarations.append(signature_decl)
-                if isinstance(d, Definition):
+                if isinstance(d, Definition | TypeDef | Specification):
                     hashes[d.name] = signature_decl["hash"]
+                if isinstance(d, Definition):
                     claimed_axioms[d.name] = d.axioms
+                elif isinstance(d, TypeDef):
+                    claimed_axioms[d.name] = LAW_AXIOMS
+                elif isinstance(d, Specification):
+                    claimed_axioms[d.name] = claimed_axioms[d.theorem.name]
                 continue
             if isinstance(d, Axiom):
                 bundle_declarations.append(axiom_json[d.name])
@@ -521,7 +598,9 @@ class Theory:
             hashes[d.name] = decl["hash"]
             claimed_axioms[d.name] = frozenset(decl["axioms"])
 
-        if _uses_higher_order(bundle_declarations):
+        if any(isinstance(d, TypeDef | Specification) for d in declarations):
+            self._fragment = "L4T"
+        elif _uses_higher_order(bundle_declarations):
             self._fragment = "L4"
         elif any(isinstance(d, Definition) for d in declarations):
             self._fragment = "L2D"
@@ -625,8 +704,11 @@ class Theory:
                         f"{target} is not in the environment of {self.name}; import its theory"
                     )
                 target = found
-            if not isinstance(target, Axiom | Theorem | Definition):  # sorts, constants
+            if not isinstance(target, _REFERABLE):  # sorts, constants
                 raise AxwTypeError(f"thm expects a Theorem, Axiom or Definition, got {target!r}")
+            law = target if isinstance(target, TypedefLaw) else None
+            if law is not None:
+                target = law.typedef
             index = position.get(id(target))
             if index is None:
                 raise DeclarationError(
@@ -636,6 +718,14 @@ class Theory:
                 raise DeclarationError(f"{target.name} is not declared before {theorem.name}")
             if target.name not in hashes:
                 raise DeclarationError(f"{target.name} has no elaborated proof")
+            if law is not None:
+                return DeclRef(law.rule, target.name, hashes[target.name], law.statement)
+            if isinstance(target, TypeDef):  # for ctx.lift
+                return DeclRef(
+                    "typedef", target.name, hashes[target.name], target.pred_law.statement
+                )
+            if isinstance(target, Specification):
+                return DeclRef("spec", target.name, hashes[target.name], target.law)
             if isinstance(target, Definition):
                 assert target.statement is not None
                 return DeclRef("definition", target.name, hashes[target.name], target.statement)
@@ -799,7 +889,7 @@ def _axioms_of(node: dict[str, Any], claimed: dict[str, frozenset[str]]) -> set[
     """Axiom dependencies of a derivation (logic-spec §8.4); the kernel re-checks them."""
     if node["rule"] == "ax":
         return {node["name"]}
-    if node["rule"] in ("thm", "def"):
+    if node["rule"] in ("thm", "def", "spec", "typedef_pred", "typedef_inj", "typedef_lift"):
         return set(claimed.get(node["name"], ()))
     result: set[str] = set()
     for value in node.values():

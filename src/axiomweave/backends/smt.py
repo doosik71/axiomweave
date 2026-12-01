@@ -117,6 +117,9 @@ def counterexample(
     solver_name = f"Z3 {z3.get_version_string()}"
     if any(p.is_higher_order() for p in (target, *assumptions)):  # language-spec §18.8
         return Counterexample("unknown", None, "higher-order goal", False, premises, solver_name)
+    if any(_uses_type_definitions(p) for p in (target, *assumptions)):  # language-spec §19.3
+        reason = "a type definition or specification (its laws are not encoded)"
+        return Counterexample("unknown", None, reason, False, premises, solver_name)
     target = _open_universals(target, assumptions)
     encoder = _Encoder(z3)
     solver = z3.Solver()
@@ -161,6 +164,17 @@ def _open_universals(target: Prop, premises: Sequence[Prop]) -> Prop:
         taken.add(name)
         target = target.open(term_var(name, var.sort))
     return target
+
+
+def _uses_type_definitions(prop: Prop) -> bool:
+    """True if `prop` mentions a typedef sort or a spec constant (fragment L4T). Z3 would
+    interpret them freely, ignoring the laws T1, T2, T4 and the spec laws."""
+    from axiomweave.language.typedef import Specification, TypeDef
+
+    sorts, consts = prop.symbols()
+    return any(isinstance(s, TypeDef) for s in sorts) or any(
+        isinstance(c, Specification) for c in consts
+    )
 
 
 def _premise(item: object) -> Prop:

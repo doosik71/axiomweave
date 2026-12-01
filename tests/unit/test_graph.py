@@ -105,3 +105,18 @@ def test_output_formats_are_deterministic() -> None:
     text = graph.to_text()
     assert "theorem  demo.logic.twice  [axioms: -]\n    uses: demo.logic.id\n" in text
     assert graph_of(bundle(EM, ID, TWICE)).to_dot() == dot
+
+
+def test_higher_order_binders_mention_the_sorts_of_their_types() -> None:
+    """A function type at a binder or λ is not a name (it crashed before M12b)."""
+    u = "demo.hol.U"
+    fun = ["fun", u, "prop"]
+    proof = {
+        "rule": "all_i",
+        "sort": fun,
+        "body": {"rule": "eq_refl", "term": var(0)},
+    }
+    eta = theorem("demo.hol.eta_refl", ["forall", fun, ["eq", var(0), var(0)]], proof)
+    data = bundle(sort(u), eta, theory="demo.hol", fragment="L4")
+    graph = graph_of(data)
+    assert Edge("demo.hol.eta_refl", u, MENTIONS) in graph.edges

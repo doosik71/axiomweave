@@ -463,3 +463,10 @@ def test_higher_order_example() -> None:
     result = axw("check", str(example), "--policy", "extensional")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERIFIED  examples.higher_order.zero_add" in result.stdout
+
+
+def test_type_definitions_example() -> None:
+    example = ROOT / "examples" / "logic" / "type_definitions.py"
+    result = axw("check", str(example), "--policy", "extensional")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  examples.type_definitions.double_exists" in result.stdout

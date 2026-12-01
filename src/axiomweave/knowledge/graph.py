@@ -159,8 +159,18 @@ class Graph:
 # --- building (tooling-spec §2.2–2.3) --------------------------------------------------
 
 
+def _type_names(value: Any) -> Iterator[str]:
+    """Sort names in a type (kernel-spec §19.2): `"prop"` and function types are not sorts."""
+    if isinstance(value, list) and value[:1] == ["fun"]:
+        yield from _type_names(value[1])
+        yield from _type_names(value[2])
+    elif isinstance(value, str) and value != "prop":
+        yield value
+
+
 def _symbols(value: Any) -> Iterator[str]:
-    """Sort and constant names in a kernel proposition or term (kernel-spec §4, §13.3)."""
+    """Sort and constant names in a kernel proposition or term (kernel-spec §4, §13.3,
+    §19.3)."""
     if not isinstance(value, list) or not value:
         return
     tag = value[0]
@@ -168,13 +178,13 @@ def _symbols(value: Any) -> Iterator[str]:
         yield value[1]
         for arg in value[2]:
             yield from _symbols(arg)
-    elif tag in ("forall", "exists"):
-        yield value[1]
+    elif tag in ("forall", "exists", "lam"):
+        yield from _type_names(value[1])
         yield from _symbols(value[2])
     elif tag in ("and", "or", "imp", "eq"):
         yield from _symbols(value[1])
         yield from _symbols(value[2])
-    elif tag == "pvar":
+    elif tag in ("pvar", "call"):
         for arg in value[2]:
             yield from _symbols(arg)
 

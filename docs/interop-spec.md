@@ -247,6 +247,28 @@ curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
 
 L4 인증서의 변환과 공리 의존성 확인은 [language-spec.md §18.8](language-spec.md#188-자동화와-외부-연계)에서 정한다. 타입 `Prop`과 함수 타입은 Lean의 `Prop`과 `→`로, 람다와 변수의 적용은 `fun`과 적용으로, `hol.funext`·`hol.propext`는 Lean 코어의 `funext`·`propext`로 증명한 정리로 옮긴다. 내보낸 파일의 끝에는 정리마다 `#print axioms`가 있으며, `--check`는 Lean의 성공에 더해 그 결과가 커널의 의존 공리와 맞아야 성공(종료 코드 0)으로 보고한다.
 
+### 3.11. 타입 정의와 상수 명세 (L4T)
+
+> **상태:** 확정 · 구현됨 (M12b). [logic-spec.md §19.10](logic-spec.md#1910-lean-변환)의 변환을 구현한다.
+
+| L4T | Lean 4 |
+| --- | ------ |
+| `typedef T over τ by P` | `abbrev T (명세 매개변수) : Type := @Subtype τ P` |
+| 타입 `T` | `(T c₁ hc₁ … cⱼ hcⱼ)`: `T` 앞의 명세 매개변수를 적용한다 |
+| $\mathrm{rep}_T(t, \bar x)$ | `(Subtype.val t x̄)` |
+| T1 참조 | `(show T1 from fun x => Subtype.property x)` |
+| T2 참조 | `(show T2 from fun x y h => Subtype.ext h)` (η로 `rep t`와 `t.val`이 같다) |
+| T4 참조 ($\sigma_1, \ldots, \sigma_k$) | `(show T4 from fun F h => ⟨fun s̄ => ⟨F s̄, h s̄⟩, fun s̄ => rfl⟩)` |
+| `spec c by e` | 주석 한 줄. `c`와 법칙은 그 뒤 모든 선언의 매개변수 `(«c» : σ) («c.law» : Q c)`가 된다 |
+| `c`의 사용, `spec` 참조 | 매개변수 `«c»`, `«c.law»` |
+| 뒤의 정의·정리·공리의 참조 | 선언 이름에 그 선언 앞의 명세 매개변수를 적용한다 |
+
+- 명세 매개변수는 명세가 나온 뒤의 `typedef`, 정의(`._def` 정리 포함), 공리, 정리에 모두 붙는다. 쓰지 않는 매개변수도 붙이므로 참조할 때 넘길 인자가 선언 순서만으로 정해진다.
+- `Classical.choose`, `Classical.choice`를 쓰지 않는다. `#print axioms` 대조는 L4와 같고, 명세 매개변수는 Lean의 공리가 아니므로 의존 공리에 나타나지 않는다.
+- **결과 (2026-12-01):** [examples/logic/type_definitions.py](../examples/logic/type_definitions.py)의 인증서(선언 93개, 정리 84개)를 Lean 4.36.0이 오류 없이 검사하였고, `#print axioms`가 커널의 의존 공리와 맞으며 `Classical.choice`가 나타나지 않는다 (`tests/unit/test_typedef.py`).
+
+Z3 반례 탐색(§4)은 목표나 전제에 `typedef` 종이나 명세 상수가 있으면 `unknown`을 낸다. 인코딩이 그 기호를 해석되지 않은 종과 함수로 다루어 T1, T2, T4와 명세 법칙을 무시하므로, 그런 모델은 §4.1의 `found` 근거를 갖지 않는다.
+
 ## 4. SMT 반례 탐색
 
 > **상태:** 확정 · 구현됨. 이 절은 Z3로 증명할 수 없는 목표를 설명하는 반례 탐색을 정의한다. 탐색 결과는 증명이 아니며, 검증 상태와 인증서에 영향을 주지 않는다 (§1 원칙 1–2).

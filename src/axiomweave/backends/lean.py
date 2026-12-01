@@ -5,6 +5,12 @@ it with the kernel's own decoder, and recomputes the conclusion of every
 derivation node to write each Lean proof term with all implicit arguments
 given explicitly (`@`). Whether that recomputation is right is what the Lean
 check reveals.
+
+Fragment L4T (logic-spec §19.10): a typedef becomes `abbrev T : Type := @Subtype τ P`,
+`rep` is `Subtype.val`, and the laws T1, T2, T4 are `Subtype.property`, `Subtype.ext` and
+`Subtype.mk`. A spec constant and its law are not defined with `Classical.choose`: they
+become explicit parameters `(c : σ) (hc : Q c)` of every later declaration, which is the
+∃-elimination argument of logic-spec §19.6.
 """
 
 from collections.abc import Mapping
@@ -27,6 +33,7 @@ from axiomweave.kernel.certificate import (
     rename_type,
 )
 from axiomweave.kernel.errors import Diagnostic
+from axiomweave.kernel.rules import Accepted, curried, split_over, typedef_law
 
 Delta = tuple[Type, ...]  # types of the bound variables in scope, outermost first
 Signature = dict[str, tuple[Type, ...]]  # schematic variable -> argument types
@@ -175,6 +182,15 @@ def _name(name: str) -> str:
     return ".".join(f"«{part}»" for part in name.split("."))
 
 
+def _spec(name: str) -> str:
+    """The parameter standing for a spec constant: one atomic Lean name."""
+    return f"«{name}»"
+
+
+def _spec_law(name: str) -> str:
+    return f"«{name}.law»"
+
+
 def _hyp(name: str) -> str:
     return f"«h_{name}»"
 
@@ -201,10 +217,46 @@ class _Writer:
         self.consts: dict[str, tuple[tuple[str, ...], str]] = {}
         self.statements: dict[str, tuple[Prop, Signature, tuple[str, ...]]] = {}
         self.params: Signature = {}  # schematic parameters of the current declaration
+        # Fragment L4T: typedefs, spec constants with their laws, the parameters (c, hc)
+        # of the specs so far, and how many of them each declaration takes.
+        self.typedefs: dict[str, Accepted] = {}
+        self.specs: dict[str, Prop] = {}
+        self.spec_binders: list[str] = []
+        self.spec_args: list[str] = []
+        self.prefix: dict[str, int] = {}
+
+    def _type(self, ty: Type) -> str:
+        """`_type`, with each typedef applied to its spec parameters."""
+        if isinstance(ty, tuple):
+            return f"({self._type(ty[1])} → {self._type(ty[2])})"
+        if ty in self.typedefs:
+            return _apply(_name(ty), self.args_of(ty))
+        return _type(ty)
+
+    def args_of(self, name: str) -> list[str]:
+        """The spec parameters a declaration takes (logic-spec §19.10)."""
+        return self.spec_args[: self.prefix.get(name, 0)]
+
+    def binders(self, name: str) -> str:
+        """Record that `name` takes the specs so far; their binders."""
+        self.prefix[name] = len(self.spec_args)
+        return "".join(f" {b}" for b in self.spec_binders)
+
+    def _constant(self, name: str, args: list[str]) -> str:
+        """A constant applied: rep is Subtype.val, a spec constant is its parameter."""
+        if name.endswith(".rep") and name[: -len(".rep")] in self.typedefs:
+            return _apply("Subtype.val", args)
+        if name in self.specs:
+            return _apply(_spec(name), args)
+        return _apply(_name(name), [*self.args_of(name), *args])
 
     # --- declarations (interop-spec §3.5) -----------------------------------------
 
     def declaration(self, d: Declaration, standard: bool) -> str:
+        if d.kind == "typedef":
+            return self._typedef(d)
+        if d.kind == "spec":
+            return self._spec(d)
         if d.kind == "sort":
             if self.uses_arith and d.name == _NAT:
                 return f"abbrev {_name(d.name)} : Type := _root_.Nat"
@@ -225,7 +277,8 @@ class _Writer:
         self.statements[d.name] = (d.statement, self.params, d.sort_params)
         # Sort parameters (fragment L2S) come first as type arguments (interop-spec §3.5);
         # in L4 they may be instantiated with Prop and function types, which are in Type.
-        binders = "".join(f" ({_name(p)} : Type)" for p in d.sort_params)
+        binders = self.binders(d.name)
+        binders += "".join(f" ({_name(p)} : Type)" for p in d.sort_params)
         binders += "".join(f" ({_name(p)} : {self._param_type(s)})" for p, s in self.params.items())
         statement = self.prop(d.statement, ())
         if d.kind == "axiom" and not standard:
@@ -246,8 +299,9 @@ class _Writer:
         self.params = {}
         self.statements[d.name] = (d.statement, {}, ())
         k = len(d.args)
-        result = _name(d.result)
-        binders = "".join(f" ({_var(i)} : {_name(s)})" for i, s in enumerate(d.args))
+        result = self._type(d.result)
+        specs = self.binders(d.name)
+        binders = specs + "".join(f" ({_var(i)} : {self._type(s)})" for i, s in enumerate(d.args))
 
         def right_side(prop: Prop, binders_count: int) -> Prop:
             for _ in range(binders_count):
@@ -279,12 +333,47 @@ class _Writer:
                 f"{rfl(tuple(d.args[:m]))} {rfl(tuple(d.args))})"
             )
         statement = self.prop(d.statement, ())
-        theorem = f"theorem {_name(d.name + '._def')} :\n    {statement} :=\n  {proof}"
+        self.prefix[d.name + "._def"] = self.prefix[d.name]
+        theorem = f"theorem {_name(d.name + '._def')}{specs} :\n    {statement} :=\n  {proof}"
         return f"{definition}\n\n{theorem}"
 
-    @staticmethod
-    def _param_type(sorts: tuple[Type, ...]) -> str:
-        return " → ".join([*(_type(s) for s in sorts), "Prop"])
+    def _typedef(self, d: Declaration) -> str:
+        """`abbrev T : Type := @Subtype τ P` (logic-spec §19.10)."""
+        assert d.pred is not None
+        self.typedefs[d.name] = Accepted("typedef", d.computed_hash, over=d.over, pred=d.pred)
+        domain, rho = split_over(d.over)
+        result = PROP_RESULT if rho == PROP_TYPE else rho
+        self.consts[d.name + ".rep"] = ((d.name, *domain), result)
+        self.params = {}
+        binders = self.binders(d.name)
+        value = f"@Subtype {self._type(d.over)} {self.term(d.pred, ())}"
+        return f"abbrev {_name(d.name)}{binders} : Type :=\n  {value}"
+
+    def _spec(self, d: Declaration) -> str:
+        """A spec becomes the parameters (c : σ) (hc : Q c) of the later declarations."""
+        statement = self.statements[d.exists][0]
+        table = self.table
+        n = len(d.args)
+        variables = tuple(table.make(("var", i)) for i in reversed(range(n)))
+        constant = table.make(("pred" if d.result == PROP_RESULT else "app", d.name, variables))
+        for sort in reversed(d.args):
+            constant = table.make(("lam", sort, constant))
+        law = table.instantiate(table.nodes[statement][2], (constant,))
+        result = PROP_TYPE if d.result == PROP_RESULT else d.result
+        self.consts[d.name] = (d.args, d.result)
+        self.specs[d.name] = law
+        self.spec_binders.append(f"({_spec(d.name)} : {self._type(curried(d.args, result))})")
+        self.spec_args.append(_spec(d.name))
+        self.params = {}
+        self.spec_binders.append(f"({_spec_law(d.name)} : {self.prop(law, ())})")
+        self.spec_args.append(_spec_law(d.name))
+        return (
+            f"-- {d.name}: a parameter of the declarations below, with its law from "
+            f"{d.exists} (logic-spec §19.10)"
+        )
+
+    def _param_type(self, sorts: tuple[Type, ...]) -> str:
+        return " → ".join([*(self._type(s) for s in sorts), "Prop"])
 
     def signature(self, statement: Prop) -> Signature:
         """Schematic variables in order of first occurrence, with argument types."""
@@ -342,9 +431,9 @@ class _Writer:
             return _apply(head, [self.term(a, delta, replace) for a in node[2]])
         if tag == "lam":
             body = self.term(node[2], (*delta, node[1]), replace)
-            return f"(fun ({_var(len(delta))} : {_type(node[1])}) => {body})"
+            return f"(fun ({_var(len(delta))} : {self._type(node[1])}) => {body})"
         if tag == "app":
-            return _apply(_name(node[1]), [self.term(a, delta, replace) for a in node[2]])
+            return self._constant(node[1], [self.term(a, delta, replace) for a in node[2]])
         return self.prop(term, delta)  # a proposition used as a term (fragment L4)
 
     def prop(self, prop: Prop, delta: Delta) -> str:
@@ -364,20 +453,20 @@ class _Writer:
                 return "True"
             return _apply(_name(node[1]), [self.term(a, delta) for a in node[2]])
         if tag == "pred":
-            return _apply(_name(node[1]), [self.term(a, delta) for a in node[2]])
+            return self._constant(node[1], [self.term(a, delta) for a in node[2]])
         if tag in ("forall", "exists"):
             quantifier = "∀" if tag == "forall" else "∃"
             body = self.prop(node[2], (*delta, node[1]))
-            return f"({quantifier} ({_var(len(delta))} : {_type(node[1])}), {body})"
+            return f"({quantifier} ({_var(len(delta))} : {self._type(node[1])}), {body})"
         if tag == "eq":
-            sort = _type(self.sort_of(node[1], delta))
+            sort = self._type(self.sort_of(node[1], delta))
             return f"(@Eq {sort} {self.term(node[1], delta)} {self.term(node[2], delta)})"
         symbol = {"and": "∧", "or": "∨", "imp": "→"}[tag]
         return f"({self.prop(node[1], delta)} {symbol} {self.prop(node[2], delta)})"
 
     def _lambda(self, sorts: tuple[Type, ...], delta: Delta, body: str) -> str:
         binders = " ".join(
-            f"({_var(len(delta) + i)} : {_type(sort)})" for i, sort in enumerate(sorts)
+            f"({_var(len(delta) + i)} : {self._type(sort)})" for i, sort in enumerate(sorts)
         )
         return f"(fun {binders} => {body})"
 
@@ -462,7 +551,7 @@ class _Writer:
             motive = self._lambda((sort,), delta, show(prop, (*delta, sort)))
             witness_text = self.term(witness, delta)
             return table.make(("exists", sort, prop)), (
-                f"(@Exists.intro {_type(sort)} {motive} {witness_text} {of})"
+                f"(@Exists.intro {self._type(sort)} {motive} {witness_text} {of})"
             )
 
         if rule == "ex_e":
@@ -475,13 +564,13 @@ class _Writer:
             motive = self._lambda((sort,), delta, show(prop, inner))
             x = _var(len(delta))
             return conclusion, (
-                f"(@Exists.elim {_type(sort)} {motive} {show(conclusion)} {of} "
-                f"(fun ({x} : {_type(sort)}) ({_hyp(name)} : {show(prop, inner)}) => {body}))"
+                f"(@Exists.elim {self._type(sort)} {motive} {show(conclusion)} {of} "
+                f"(fun ({x} : {self._type(sort)}) ({_hyp(name)} : {show(prop, inner)}) => {body}))"
             )
 
         if rule == "eq_refl":
             term = node[2]
-            sort = _type(self.sort_of(term, delta))
+            sort = self._type(self.sort_of(term, delta))
             return table.make(("eq", term, term)), f"(@rfl {sort} {self.term(term, delta)})"
 
         if rule == "eq_e":
@@ -492,14 +581,14 @@ class _Writer:
             _, of = self.proof(delta, gamma, of_node)
             motive_text = self._lambda((sort,), delta, show(motive, (*delta, sort)))
             return table.instantiate(motive, (right,)), (
-                f"(@Eq.subst {_type(sort)} {motive_text} {self.term(left, delta)} "
+                f"(@Eq.subst {self._type(sort)} {motive_text} {self.term(left, delta)} "
                 f"{self.term(right, delta)} {eq} {of})"
             )
 
         if rule in ("thm", "ax"):
             _, _, name, _, subst, sort_args = node
             statement, signature, sort_params = self.statements[name]
-            args = [_type(sort_args[p]) for p in sort_params]
+            args = [*self.args_of(name), *(self._type(sort_args[p]) for p in sort_params)]
             if sort_args:
                 statement = table.rename_sorts(statement, sort_args)
                 signature = {
@@ -518,6 +607,25 @@ class _Writer:
 
         if rule == "def":  # the theorem written after the definition
             name = node[2]
-            return self.statements[name][0], _name(name + "._def")
+            return self.statements[name][0], _apply(_name(name + "._def"), self.args_of(name))
+
+        if rule == "spec":
+            return self.specs[node[2]], _spec_law(node[2])
+
+        if rule in ("typedef_pred", "typedef_inj", "typedef_lift"):
+            name = node[2]
+            sigmas = node[4] if rule == "typedef_lift" else ()
+            conclusion = typedef_law(table, name, self.typedefs[name], rule, sigmas)
+            names = [_var(len(delta) + i) for i in range(len(sigmas) + 2)]
+            if rule == "typedef_pred":
+                lean = f"fun {names[0]} => Subtype.property {names[0]}"
+            elif rule == "typedef_inj":
+                lean = f"fun {names[0]} {names[1]} h => Subtype.ext h"
+            else:  # T4: g s̄ = ⟨F s̄, h s̄⟩
+                f, s_names = names[0], names[1 : len(sigmas) + 1]
+                value, proof = _apply(f, s_names), _apply("h", s_names)
+                bound = f"fun {' '.join(s_names)} => " if s_names else ""
+                lean = f"fun {f} h => ⟨{bound}⟨{value}, {proof}⟩, {bound}rfl⟩"
+            return conclusion, f"(show {show(conclusion)} from {lean})"
 
         raise AssertionError(f"unhandled rule {rule!r}")

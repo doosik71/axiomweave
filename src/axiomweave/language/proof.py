@@ -28,6 +28,7 @@ from axiomweave.core.expressions import (
     _binder_var,
     _fresh_name,
     as_type,
+    base_sorts,
     is_higher_type,
     is_local_name,
     term_var,
@@ -46,7 +47,9 @@ Scope = frozenset[str]  # "h:<hypothesis>" and "v:<variable>" entries
 class DeclRef:
     """What a proof may know about an earlier declaration."""
 
-    kind: str  # "axiom", "theorem" or "definition"
+    # "axiom", "theorem", "definition", and in L4T "typedef", "typedef_pred",
+    # "typedef_inj" or "spec"
+    kind: str
     name: str
     hash: str
     statement: Prop
@@ -873,6 +876,35 @@ class ProofContext:
         fact = self._instance(self._hol("hol.propext"), None)
         self.apply(self.spec(fact, a, b))
 
+    # --- type definitions (language-spec §19.1) -------------------------------------------
+
+    def lift(self, typedef: object, function: object) -> Fact:
+        """T4 of `typedef` instantiated with F = `function` of type σ1 → … → σk → over:
+        (∀s̄. P (F s̄)) → ∃g. ∀s̄. rep (g s̄) = F s̄."""
+        from axiomweave.language.typedef import TypeDef
+
+        if not isinstance(typedef, TypeDef):
+            raise AxwTypeError(f"lift expects a TypeDef, got {typedef!r}")
+        f = self._value(function)
+        sigmas: list[Sort] = []
+        sort = f.sort
+        while sort != typedef.over:
+            if not isinstance(sort, Fun):
+                raise TacticError(f"lift: {f} : {f.sort} is not a function into {typedef.over}")
+            sigmas.append(sort.domain)
+            sort = sort.codomain
+        for sigma in sigmas:  # (D11) logic-spec §19.3
+            if any(isinstance(b, SortParam) for b in base_sorts(sigma)):
+                raise TacticError(f"lift: the argument type {sigma} may not use sort parameters")
+        ref = self._resolve(typedef)
+        derivation = {
+            "rule": "typedef_lift",
+            "name": ref.name,
+            "hash": ref.hash,
+            "args": [type_json(sigma) for sigma in sigmas],
+        }
+        return self.spec(Fact(typedef.lift_law(sigmas), derivation, frozenset()), f)
+
     # --- higher-order pattern matching (language-spec §18.6) ---------------------------
 
     def _pattern_instance(self, fact: Fact, target: Prop) -> Fact | None:
@@ -1160,6 +1192,11 @@ class ProofContext:
         subst: Mapping[object, object] | None,
         sorts: Mapping[Any, Any] | None = None,
     ) -> Fact:
+        if ref.kind in ("typedef_pred", "typedef_inj", "spec"):  # language-spec §19
+            if subst or sorts:
+                raise TacticError(f"the law of {ref.name} takes no substitution or sorts")
+            reference = {"rule": ref.kind, "name": ref.name, "hash": ref.hash}
+            return Fact(ref.statement, reference, frozenset())
         if ref.kind == "definition":  # no schematic variables (language-spec §17.2)
             if subst:
                 raise TacticError(f"{ref.name} is a definition and takes no substitution")

@@ -4,6 +4,15 @@
 
 ## 미배포 (Unreleased)
 
+### 타입 정의와 상수 명세 (M12b)
+
+- 커널 단편 `L4T` ([kernel-spec §20](docs/kernel-spec.md#20-단편-l4t-타입-정의와-상수-명세)): 선언 `typedef`(종과 `rep`)와 `spec`(닫힌 존재 정리에서 상수), 참조 노드 `typedef_pred`(T1), `typedef_inj`(T2), `typedef_lift`(T4), `spec`. 법칙은 커널이 계산하며 `hol.funext`, `hol.propext`에 의존한다. 조건 D8(다형 공리는 표준 `hol.funext`뿐), D9(`typedef` 종의 `const` 금지), D10(확장 기호에 의존하는 원시 재귀 금지), D11(T4는 앞선 종에서만, 종 매개변수 없이)을 검사한다. L0–L4 인증서와 선언 해시, 공리 정책은 그대로이다.
+- DSL ([language-spec §19](docs/language-spec.md#19-단편-l4t-dsl)): `thy.typedef(name, over, pred)`, `T.rep(t)`, `T.pred_law`, `T.inj_law`, `ctx.lift(T, F)`, `thy.specify(name, theorem)`. `typedef`나 `spec`이 있으면 인증서의 단편은 `L4T`이다.
+- Lean 내보내기 ([interop-spec §3.11](docs/interop-spec.md#311-타입-정의와-상수-명세-l4t)): `typedef`는 `Subtype`, 명세 상수와 법칙은 뒤 선언의 매개변수로 옮긴다. `Classical.choice`를 쓰지 않는다.
+- Z3 반례 탐색은 `typedef` 종이나 명세 상수를 담은 목표에서 `unknown`이다.
+- 예제 `examples/logic/type_definitions.py`: 정수 동치류 위의 `Int`, T4와 상수 명세로 정의한 덧셈, `Int` 위의 `EvenInt`.
+- 고친 결함 (0.7.0): `axw graph`가 함수 타입의 바인더가 있는 L4 인증서(예: `hol.set`)에서 `TypeError`로 끝나던 문제. 타입 안의 종 이름을 언급으로 기록한다.
+
 ### 문서
 
 - M12a 완료: 결정 D1–D7과 개정한 D8–D11을 승인하고, 단편 L4T의 명세([logic-spec §19](docs/logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a), [kernel-spec §20](docs/kernel-spec.md#20-단편-l4t-타입-정의와-상수-명세), [language-spec §19](docs/language-spec.md#19-단편-l4t-dsl))를 확정하였다. 구현은 M12b에서 한다.
