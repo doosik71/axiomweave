@@ -349,7 +349,7 @@ Elaboration은 증명 함수의 실행 기록을 [logic-spec.md §8](logic-spec.
 
 ## 8. 인증서와 명령행
 
-- `thy.export(path)`는 이 Theory의 자기완결 인증서 번들을 `path`에 기록해야 한다. 번들은 가져온 Theory의 선언과 이 Theory의 공리 및 `VERIFIED` 정리를 포함한다. 인증서 형식은 [kernel-spec.md §6](kernel-spec.md#6-인증서-번들)에서 정의한다. 번들은 마지막 `check()`의 결과로 만들며, `check()`를 호출하기 전에 `export()`를 호출하면 `AxwError`가 발생한다.
+- `thy.export(path)`는 이 Theory의 자기완결 인증서 번들을 `path`에 기록해야 한다. 번들은 가져온 Theory의 선언과 이 Theory의 공리 및 `VERIFIED` 정리를 포함한다. 인증서 형식은 [kernel-spec.md §6](kernel-spec.md#6-인증서-번들)에서 정의한다. 번들은 마지막 `check()`의 결과로 만들며, `check()`를 호출하기 전에 `export()`를 호출하면 `AxwError`가 발생한다. 파일은 압축 JSON(구분자 `,`와 `:`, 공백 없음)으로 쓴다 (M12c부터. 이전에는 들여쓴 JSON이었다. 해시는 정규형으로 계산하므로 형식과 무관하다, [kernel-spec.md §7](kernel-spec.md#7-정규화와-해시)).
 - `axw check <file.py>`는 파일을 모듈로 가져와 모듈 최상위의 `Theory` 객체를 모두 찾아 `check()`를 수행하고, 모든 정리가 `VERIFIED`일 때만 종료 코드 0을 반환해야 한다. 다른 최상위 Theory가 가져온 Theory(예: `classical`)는 그 Theory의 검증에 포함되므로 따로 검사하지 않는다.
 - `axw check <file.py> --json`은 같은 검사의 결과를 JSON으로 출력한다 ([tooling-spec.md §4.3](tooling-spec.md#43-axw-check---json)).
 - `axw verify <file.axwp>`는 Python 증명 코드를 실행하지 않고 인증서만으로 커널 검증을 수행한다. 상세 동작은 [kernel-spec.md](kernel-spec.md)에서 정의한다.
@@ -1169,7 +1169,7 @@ $$D ::= \bot \mid t = u \mid D \land D \mid D \lor D \mid D \to D \mid \exists k
 | `ctx.interval_cases(h)` | 아래 참조. |
 
 - `norm_num`과 `decide`는 실패하면(거짓, $D$ 밖, 한도 초과) `TacticError`를 내며 증명 상태를 바꾸지 않는다.
-- **값 한도:** 계산 중 나타나는 모든 값은 `MAX_NUMERAL` = 32 이하여야 한다. 도출의 크기와 깊이는 값에 따라 커진다. 값 63의 반박은 압축 JSON으로 약 0.3 MB, 중첩 깊이 약 200이었으나 `thy.export`의 들여쓴 JSON으로는 약 20 MB였고, 32에서는 약 3 MB이다. 어느 경우나 커널의 중첩 깊이 한도([kernel-spec.md §8.5](kernel-spec.md#85-자원-제한), 512) 안에 있다.
+- **값 한도:** 계산 중 나타나는 모든 값은 `MAX_NUMERAL` = 32 이하여야 한다. 도출의 크기와 깊이는 값에 따라 커진다. 값 63의 반박은 압축 JSON으로 약 0.3 MB, 중첩 깊이 약 200이었으나 들여쓴 JSON(M12b까지의 `thy.export`)으로는 약 20 MB였고, 32에서는 약 3 MB였다. 어느 경우나 커널의 중첩 깊이 한도([kernel-spec.md §8.5](kernel-spec.md#85-자원-제한), 512) 안에 있다.
 - **도출:** 값 계산은 `add_zero`, `add_succ`, `mul_zero`, `mul_succ`로 $t = \underline{v(t)}$를 만들고, 값이 다른 두 수사의 등식은 `succ_inj`를 반복한 뒤 `succ_ne_zero`로 반박한다. $\underline{a} + k = \underline{b}$ ($a > b$)는 `arith`의 정리 `zero_add`, `succ_add`로 $S^a(k) = \underline{b}$로 바꿔 반박한다. $\underline{a} \cdot k = \underline{b}$ ($a \nmid b$)는 $\forall k.\, \lnot(\underline{a} \cdot k = \underline{b})$를 `induction`으로 증명하여 반박한다 ($b$에 대한 메타 수준의 재귀). 의존 공리는 표준 `arith.*` 공리뿐이다. 필요한 선언은 목표를 바꾸기 전에 모두 찾으므로, `arith`가 환경에 없으면 증명 상태를 바꾸지 않고 `TacticError`를 낸다.
 
 **`ctx.interval_cases(h)`.** `h`가 `le(x, t)` 또는 `lt(x, t)`의 Fact이고 $x$가 현재 목표의 변수, $t$가 닫힌 항일 때, 현재 목표를 $x$의 가능한 값마다 하나씩 나눈다.
@@ -1714,6 +1714,7 @@ Int.rep(i)(u, v)               # 명제 rep(i, u, v)
 | `ctx.thm(T.pred_law)`, `ctx.thm(T.inj_law)` | T1, T2 |
 | `ctx.lift(T, F)` | T4: `F`는 결과 타입이 `over`인 함수 항 (`Lam`), 항수와 $\sigma_i$는 `F`의 타입에서 정한다 (`F`의 타입에서 `over`가 남을 때까지 인자를 떼어 낸다. `F`의 타입이 `over`이면 $k = 0$). 결과는 $(\forall \bar s.\, P(F\,\bar s)) \to \exists g.\, \ldots$의 `Fact` |
 | `T.rep_const`, `T.over`, `T.pred` | 상수 `rep`(이름 `T.name + ".rep"`), 기반 타입, 술어 |
+| `T.literal`, `T(…)` | 라이브러리가 `T.literal`에 함수를 두면 `T(…)`가 그 함수로 리터럴 항을 만든다 (예: `Int(3)`, §20). 없으면 `DeclarationError` |
 
 ### 19.2. 상수 명세
 
@@ -1735,3 +1736,69 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 - 표현의 연산(동치류의 합 등)은 커널 정의가 아니라 Python 함수(메타 수준 축약)로 쓴다 ([experiments/m12a/classes.py](../experiments/m12a/classes.py)의 `int_sum`).
 - DSL은 커널 검사 가운데 선언 시점에 알 수 있는 것(기반 타입의 꼴, 술어의 타입·자유 변수·스키마 변수·종 매개변수, `hol`의 존재, 존재 정리의 꼴, `ctx.lift`의 종 매개변수)을 미리 검사한다. D8–D11과 선언 순서(D11의 "뒤에 정의된 종")는 커널이 검사한다.
 - Z3 반례 탐색(interop-spec §4)은 `typedef` 종이나 명세 상수를 담은 목표에서 `unknown`을 낸다. Z3는 그 기호를 자유롭게 해석하여 T1, T2, T4와 명세 법칙을 무시하기 때문이다.
+
+## 20. 정수와 유리수 라이브러리 (M12c)
+
+> **상태:** 확정 · 구현됨 (`axiomweave.lib.numbers`, M12c). 예제: [examples/numbers/rationals.py](../examples/numbers/rationals.py). 구성 경로는 [logic-spec.md §19.8](logic-spec.md#198-수-체계의-구성-경로)을 따른다. 두 Theory 모두 단편 `L4T`이며 외연 정책(`--policy extensional`)으로 검증한다.
+
+### 20.1. 구성
+
+| Theory (모듈) | 타입 | 기반 타입과 동치류 | 생성 함수 |
+| ------------- | ---- | ------------------ | --------- |
+| `num.int` (`lib.numbers.integer`) | `Int` | $\mathit{Nat} \to \mathit{Nat} \to \mathsf{Prop}$, $(x, y)$의 동치류 $\{(u, v) \mid x + v = u + y\}$ | `mk(x, y)` $= x - y$ |
+| `num.rat` (`lib.numbers.rational`) | `Rat` | $\mathit{Int} \to \mathit{Int} \to \mathsf{Prop}$, 분모가 양수인 분수 $p/q$의 동치류 $\{(a, b) \mid 0 < b \land a\,q = p\,b\}$ | `mk(p, n)` $= p/(n + 1)$ |
+
+- 새 공리는 없다. 타입은 `typedef`, `mk`와 연산은 T4와 상수 명세로 도입하므로 모든 정리는 `arith`의 공리, `hol.funext`, `hol.propext`에만 의존한다. `classical.em`과 선택 원리는 쓰지 않는다.
+- `Rat`의 `mk`는 분모를 자연수 $n$으로 받아 $n + 1$로 쓴다. 분모가 구성상 양수이므로 연산과 순서의 보조 정리에 양수 조건이 붙지 않는다. 일반 분모는 나눗셈(`div`)으로 쓴다.
+- 연산의 정의 방법(검토 결과): 연산 `f`의 결과 동치류를 "인자의 대표 $\bar w$가 있어 $x = \mathrm{mk}\,\bar w$이고 결과가 $\mathrm{mk}(f\,\bar w)$의 동치류"라는 존재 양화로 쓰고, 대표자 독립성 정리 `<op>_respects`로 그 동치류가 $\mathrm{mk}(f\,\bar r)$의 동치류와 같음(`<op>_class`)을 보인 뒤 T4와 상수 명세로 상수를 도입한다. 그 결과가 계산 법칙 `<op>_mk`이다 (예: `add(mk a b, mk c d) = mk(a + c, b + d)`). 이 절차는 `lib.numbers.quotient.Quotient.lift`가 연산마다 같은 모양의 증명으로 만든다.
+- 역수 `inv`는 대표자에 대해 부호가 갈리므로 `lift`를 쓰지 않는다. 결과 동치류를 "$x$의 모든 대표 $a/b$에 대해 $a \ne 0$이면 $c\,a = b\,d$, $a = 0$이면 $c = 0$"으로 쓰고, 분자의 부호(`Int.sign_cases`)마다 동치류를 계산하여(`inv_class_pos`, `inv_class_zero`, `inv_class_neg`) 닫힘을 보인다.
+
+### 20.2. API
+
+| 이름 | `num.int` | `num.rat` |
+| ---- | --------- | --------- |
+| 연산 (명세 상수) | `add`, `neg`, `mul` | `add`, `neg`, `mul`, `inv` |
+| 축약 (Python 함수) | `sub(i, j) = i + (−j)`, `of_nat(n) = mk(n, 0)`, `zero`, `one` | `sub`, `div(x, y) = x · inv(y)`, `of_int(i) = mk(i, 0)`, `of_nat(n)`, `zero`, `one` |
+| 순서 (축약) | `le(i, j)` $:= \exists n.\ i + \mathrm{of\_nat}(n) = j$, `lt`는 $n + 1$ | `le(x, y)` $:= \exists m\, n.\ x + \mathrm{mk}(m, n) = y$, `lt`는 $m + 1$ |
+| 리터럴 | `Int(3)` = `mk(3, 0)`, `Int(-2)` = `neg(mk(2, 0))` | `Rat(1, 2)` = `mk(Int(1), 1)`, `Rat(1, -2)` = `mk(Int(-1), 1)`, `Rat(3)` = `of_int(Int(3))` |
+| 항등식 | `ring_eq(ctx, t, u)` | `ring_eq(ctx, t, u)` |
+
+- 순서는 Nat의 `le`처럼 정의가 아닌 축약이다 (새 상수 없음). 고차 명시 정의를 두지 않는다는 M12a의 결정(D3)과도 맞는다.
+- **역수의 0 입력 규약:** `inv(0) = 0`(정리 `inv_zero`), 따라서 $x / 0 = 0$이다. 체 법칙은 `mul_inv`: $x \ne 0 \to x \cdot \mathrm{inv}\,x = 1$이다. Lean, Isabelle/HOL과 같은 규약이다.
+- **리터럴:** `TypeDef`는 라이브러리가 `T.literal`에 함수를 두면 `T(…)`로 호출할 수 있다. 리터럴 함수가 없는 타입을 호출하면 `DeclarationError`이다. `Rat(p, 0)`은 `AxwTypeError`로 거부하며, 정수가 아닌 인자도 `AxwTypeError`이다. 음의 분모는 부호를 분자로 옮긴다.
+- **정수 나눗셈**(몫·나머지)은 M12c에서 제공하지 않는다. 체의 나눗셈 `div`와 구분하며, 필요해지면 별도로 명세한다.
+- 연산자 표기(`+`, `*`, `≤`)는 M12f(표기와 자동화)에서 다룬다.
+
+### 20.3. 항등식 증명 `ring_eq`
+
+- `num.int.ring_eq(ctx, t, u)`는 정수 항의 가환환 항등식을 증명한다. 항을 $t = t^{+} + (-t^{-})$(뺄셈 없는 두 항)로 분해하고(`dec_atom`, `dec_add`, `dec_mul`, `dec_neg`), 반환 항등식 $t^{+} + u^{-} = u^{+} + t^{-}$를 `language.ring`의 정규화기로 증명한 뒤 `dec_eq`로 되돌린다. `of_nat(n)` 꼴의 항은 자연수 다항식으로 펼친다. 이때 $\mathrm{of\_nat}(S(m\,n + m + n))$은 $\mathrm{of\_nat}(S\,m) \cdot \mathrm{of\_nat}(S\,n)$으로 인수분해한 꼴을 먼저 시도한다 (`succ_prod`, `Rat`의 분모가 곱으로 남아 다항식이 작다). 실패하면 완전히 펼친 꼴로 다시 시도한다.
+- `num.rat.ring_eq`는 같은 방법을 유리수 원자에 대해 먼저 쓰고, 실패하면 대표로 내려가(`Quotient.reduce_eq`) 분모를 곱한 정수 항등식으로 증명한다. 뒤의 방법은 `1/2 + 1/3 = 5/6` 같은 분수 계산을 처리하며, 원자마다 현재 목표에 대표를 추가한다.
+- `language.ring`의 정규화기는 `Algebra`(상수와 보조 정리 이름의 묶음)를 받아 Nat 밖의 가환 반환에도 쓸 수 있다. 자연수에 대한 동작과 증명은 바뀌지 않는다. 정수에서는 인수분해한 분모가 원자 곱이 되므로 차수 한도를 16으로 둔다 (단위 단항식 한도 40은 같다).
+- 크기 한도를 넘는 항등식은 `TacticError`이다. 일반 대수 구조의 `ring` 전술과 `ctx.ring`의 확장은 M12f·M13의 과제이다.
+
+### 20.4. 정리 목록
+
+| 분류 | `num.int` | `num.rat` |
+| ---- | --------- | --------- |
+| 표현 | `mk_eq`, `mk_surj`, `<op>_respects`, `<op>_mk` | 같음, `mk_zero`, `inv_mk_pos`·`inv_mk_zero`·`inv_mk_neg` |
+| 환·체 법칙 | `add_zero`, `zero_add`, `add_comm`, `add_assoc`, `add_neg`, `neg_neg`, `mul_one`, `one_mul`, `mul_comm`, `mul_assoc`, `mul_add`, `add_mul`, `mul_zero`, `zero_mul`, `add_left_cancel` | 같음 및 `mul_inv`, `inv_zero`, `zero_ne_one`, `neg_add`, `neg_mul`, `mul_neg`, `neg_mul_neg` |
+| 순서 | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `add_le_add_left`, `mul_nonneg`, `mul_pos`, `zero_lt_one`, `lt_irrefl`, `lt_iff_le_ne`, `of_nat_succ_pos`, `pos_ne_zero` | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `add_le_add_left`, `mul_nonneg`, `zero_lt_one`, `lt_irrefl`, `lt_iff_le_ne` |
+| 결정 가능성 | `eq_dec`, `le_dec`, `lt_dec`, `sign_cases` | `eq_dec`, `le_dec`, `lt_dec` |
+| 정역·소거 | `mul_eq_zero`, `mul_right_cancel`, `mul_succ_cancel`, `of_nat_ne_neg` | — |
+| 매장 | `of_nat_inj`, `of_nat_add`, `of_nat_mul`, `of_nat_le`, `of_nat_lt` | `of_int_inj`, `of_int_add`, `of_int_mul`, `of_int_neg`, `of_int_le`, `of_nat_inj`, `of_nat_add`, `of_nat_mul`, `of_nat_le` |
+
+결정 가능성 정리는 `classical.em` 없이 증명된다: 정수는 대표의 자연수 비교(`sign_cases`)로, 유리수는 $y - x$의 분자의 부호로 갈린다.
+
+### 20.5. 결과
+
+이 절은 비규범적이다 (2026-12-01).
+
+| 항목 | `num.int` | `num.rat` (가져온 `num.int` 포함) | 예제 (`examples.numbers`) |
+| ---- | --------- | --------------------------------- | ------------------------- |
+| 이 Theory의 선언 | 72 (`typedef` 1, `spec` 4, 정리 67) | 81 (`typedef` 1, `spec` 5, 정리 75) | 16 |
+| 검사 시간 (`check()`) | 약 1.5초 | 약 9초 | 약 15초 (`axw check`) |
+| 인증서 (압축 JSON, 가져온 Theory 포함) | 약 2.5 MB | 약 19 MB | 약 23 MB |
+| 공리 의존 | `arith` 공리 일부, `hol.funext`, `hol.propext` | 같음 | 같음 |
+
+- **Lean 교차 검증** (Lean 4.36.0): 예제 인증서 전체(`num.int`, `num.rat`, 예제)를 내보낸 32 MB의 Lean 파일이 약 36초에 검사된다. 정리 226개의 `#print axioms`가 커널의 공리 의존과 일치하며(`propext`, `Quot.sound`. 후자는 Lean에서 `funext`의 근거이다), `Classical.choice`는 나타나지 않는다.
+- **인증서 크기:** `thy.export`는 M12c부터 압축 JSON을 쓴다 (§8). 들여쓴 JSON으로는 `num.rat`의 인증서가 약 340 MB로 `axw verify`의 한도 64 MiB를 넘는다. 압축 JSON에서도 `num.rat`을 가져오는 인증서는 약 19 MB에서 시작하므로, M12d(실수)에서는 증명 크기를 줄이는 방법(정수 항등식의 보조 정리화 등)을 함께 검토한다.

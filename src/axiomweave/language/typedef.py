@@ -7,7 +7,7 @@ closed existence theorem; `ctx.thm(handle)` gives its law. The kernel recomputes
 law, so these statements only have to agree with it for a proof to be accepted.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from axiomweave.core.expressions import (
@@ -68,7 +68,7 @@ def _curried(args: Sequence[Sort], result: Sort) -> Sort:
 class TypeDef(Sort):
     """A sort defined by `thy.typedef(name, over, pred)` (language-spec §19.1)."""
 
-    __slots__ = ("inj_law", "over", "pred", "pred_law", "rep_const")
+    __slots__ = ("inj_law", "literal", "over", "pred", "pred_law", "rep_const")
 
     def __init__(self, name: str, short: str, theory: object, over: Sort, pred: Term) -> None:
         super().__init__(name, short, theory)
@@ -81,6 +81,13 @@ class TypeDef(Sort):
         self.pred_law = TypedefLaw(self, "typedef_pred", ForAll(t, self.holds(self.rep(t))))
         injective = ForAll([t, u], Implies(Eq(self.rep(t), self.rep(u)), Eq(t, u)))
         self.inj_law = TypedefLaw(self, "typedef_inj", injective)
+        self.literal: Callable[..., Term] | None = None
+
+    def __call__(self, *args: Any) -> Term:
+        """A literal of the type, if its library set `literal` (e.g. `Int(3)`)."""
+        if self.literal is None:
+            raise DeclarationError(f"{self.short} has no literals")
+        return self.literal(*args)
 
     def __repr__(self) -> str:
         return f"<TypeDef {self.name}>"

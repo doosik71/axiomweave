@@ -470,3 +470,11 @@ def test_type_definitions_example() -> None:
     result = axw("check", str(example), "--policy", "extensional")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERIFIED  examples.type_definitions.double_exists" in result.stdout
+
+
+def test_numbers_example() -> None:
+    example = ROOT / "examples" / "numbers" / "rationals.py"
+    result = axw("check", str(example), "--policy", "extensional")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  examples.numbers.zero_or_inverse" in result.stdout
+    assert "VERIFIED  num.rat.mul_inv" in result.stdout

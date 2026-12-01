@@ -5,6 +5,11 @@ variables are the other subterms (atoms). The normalizer proves `t = nf(t)`
 with the `arith` semiring theorems, using only `spec`, `congr`, `symm` and
 `trans`, so the kernel checks every step. It is independent of SymPy.
 
+The normalizer also works for another commutative semiring when it is given an
+`Algebra`: the constants of that semiring and a theory proving the same semiring
+lemmas under the same names (the number libraries of M12c use this for `Int` and
+`Rat`). Without one it works on `arith.Nat`.
+
 Normal form: a left-nested sum of unit monomials in a fixed order, where a
 unit monomial is a left-nested product of atoms in a fixed order, and the
 empty monomial is `succ(zero)`. A coefficient c is written as c copies of its
@@ -65,11 +70,41 @@ def _monomial_order(m: Monomial) -> tuple[int, Monomial]:
     return (len(m), m)
 
 
+class Algebra:
+    """A commutative semiring other than Nat: `classify` reads a term as "zero", "one",
+    "add", "mul" or "atom", and `prefix` names the theory whose lemmas `add_zero`,
+    `zero_add`, `add_comm`, `add_assoc`, `add_right_comm`, `mul_zero`, `zero_mul`,
+    `one_mul`, `mul_one`, `mul_comm`, `mul_assoc`, `mul_right_comm`, `mul_add` and
+    `add_mul` have the statements of their `arith` namesakes. `max_degree` may raise the
+    degree limit, for atoms that stand for factors (the size grows cubically in the
+    number of unit monomials, but only linearly in the degree)."""
+
+    def __init__(
+        self,
+        prefix: str,
+        classify: Callable[[Term], tuple[str, tuple[Term, ...]]],
+        zero: Term,
+        one: Term,
+        add: Any,
+        mul: Any,
+        max_degree: int = MAX_DEGREE,
+    ) -> None:
+        self.prefix = prefix
+        self.classify = classify
+        self.zero = zero
+        self.one = one
+        self.add = add
+        self.mul = mul
+        self.max_degree = max_degree
+
+
 class Normalizer:
     """Builds `t = nf(t)` facts inside a proof context."""
 
-    def __init__(self, ctx: "ProofContext") -> None:
+    def __init__(self, ctx: "ProofContext", algebra: Algebra | None = None) -> None:
         self.ctx = ctx
+        self.algebra = algebra
+        self._max_degree = MAX_DEGREE if algebra is None else algebra.max_degree
         self.atoms: dict[str, Term] = {}
         self._lemmas: dict[str, Fact] = {}
         self._consts: dict[str, Any] = {}
@@ -79,7 +114,8 @@ class Normalizer:
     def _lemma(self, name: str, *terms: Term) -> "Fact":
         fact = self._lemmas.get(name)
         if fact is None:
-            ref = self.ctx._resolve(f"arith.{name}")
+            prefix = "arith" if self.algebra is None else self.algebra.prefix
+            ref = self.ctx._resolve(f"{prefix}.{name}")
             fact = self._lemmas[name] = self.ctx._instance(ref, None)
             self._learn_consts(fact)
         return self.ctx.spec(fact, *terms) if terms else fact
@@ -108,19 +144,25 @@ class Normalizer:
         return self._consts[kind]
 
     def zero(self) -> Term:
+        if self.algebra is not None:
+            return self.algebra.zero
         result: Term = self._const("zero")()
         return result
 
     def one(self) -> Term:
+        if self.algebra is not None:
+            return self.algebra.one
         result: Term = self._const("succ")(self.zero())
         return result
 
     def add(self, a: Term, b: Term) -> Term:
-        result: Term = self._const("add")(a, b)
+        builder = self._const("add") if self.algebra is None else self.algebra.add
+        result: Term = builder(a, b)
         return result
 
     def mul(self, a: Term, b: Term) -> Term:
-        result: Term = self._const("mul")(a, b)
+        builder = self._const("mul") if self.algebra is None else self.algebra.mul
+        result: Term = builder(a, b)
         return result
 
     def _trans(self, *facts: "Fact") -> "Fact":
@@ -182,9 +224,11 @@ class Normalizer:
 
     def normalize(self, term: Term) -> tuple[Poly, "Fact"]:
         """nf(t) and a fact t = nf(t)."""
-        kind, args = classify(term)
+        kind, args = classify(term) if self.algebra is None else self.algebra.classify(term)
         if kind == "zero":
             return (), self.ctx.refl(term)
+        if kind == "one":
+            return ((),), self.ctx.refl(term)
         if kind == "atom":
             key = atom_key(term)
             self.atoms.setdefault(key, term)
@@ -193,14 +237,14 @@ class Normalizer:
             (u,) = args
             first = self._lemma("succ_eq_add_one", u)  # S(u) = u + 1
             p, fu = self.normalize(u)
-            _check_size(p, ((),), "add")
+            _check_size(p, ((),), "add", self._max_degree)
             moved = self._congr(fu, lambda z: self.add(z, self.one()))
             q, merged = self.add_insert(p, ())
             return q, self._trans(first, moved, merged)
         a, b = args
         pa, fa = self.normalize(a)
         pb, fb = self.normalize(b)
-        _check_size(pa, pb, kind)
+        _check_size(pa, pb, kind, self._max_degree)
         if kind == "add":
             both = self._congr2(fa, fb, self.add)
             q, merged = self.add_nf(pa, pb)
@@ -312,7 +356,7 @@ class Normalizer:
         return (*c, last), self._trans(swap, moved)
 
 
-def _check_size(a: Poly, b: Poly, kind: str) -> None:
+def _check_size(a: Poly, b: Poly, kind: str, max_degree: int = MAX_DEGREE) -> None:
     """Refuse before building a normal form beyond the size limits."""
     if kind == "add":
         units = len(a) + len(b)
@@ -325,15 +369,15 @@ def _check_size(a: Poly, b: Poly, kind: str) -> None:
             f"ring: the polynomial is too large: {units} unit monomials (limit {MAX_UNITS}; "
             "a coefficient c counts c times)"
         )
-    if degree > MAX_DEGREE:
+    if degree > max_degree:
         raise TacticError(
-            f"ring: the polynomial is too large: degree {degree} (limit {MAX_DEGREE})"
+            f"ring: the polynomial is too large: degree {degree} (limit {max_degree})"
         )
 
 
-def prove_equal(ctx: "ProofContext", t: Term, u: Term) -> "Fact":
+def prove_equal(ctx: "ProofContext", t: Term, u: Term, algebra: Algebra | None = None) -> "Fact":
     """A fact t = u, if both sides have the same normal form."""
-    normalizer = Normalizer(ctx)
+    normalizer = Normalizer(ctx, algebra)
     p, ft = normalizer.normalize(t)
     q, fu = normalizer.normalize(u)
     if p != q:

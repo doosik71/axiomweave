@@ -4,6 +4,15 @@
 
 ## 미배포 (Unreleased)
 
+### 정수와 유리수 (M12c)
+
+- 라이브러리 `axiomweave.lib.numbers` ([language-spec §20](docs/language-spec.md#20-정수와-유리수-라이브러리-m12c)): 정수 `num.int`(자연수 쌍의 동치류)와 유리수 `num.rat`(분모가 양수인 정수 분수의 동치류). 새 공리 없이 `typedef`, T4, 상수 명세로 구성하며, 공리 의존은 `arith`의 공리와 `hol.funext`, `hol.propext`뿐이다.
+- 순서환·순서체 법칙, 매장 `Nat → Int → Rat`의 단사성과 연산·순서 보존, `classical.em` 없는 등식·순서의 결정 가능성(`eq_dec`, `le_dec`, `lt_dec`). 역수는 `inv(0) = 0`인 전체 함수, 나눗셈은 `div(x, y) = x · inv(y)`.
+- 리터럴 `Int(3)`, `Int(-2)`, `Rat(1, 2)` (분모 0은 거부). `TypeDef`는 `T.literal`이 있으면 `T(…)`로 리터럴을 만든다.
+- 항등식 증명 `num.int.ring_eq`, `num.rat.ring_eq`. `language.ring`의 정규화기가 `Algebra`를 받아 Nat 밖의 가환 반환에도 쓰인다 (Nat의 동작과 증명은 그대로).
+- 예제 `examples/numbers/rationals.py`: 부호, 같은 분수, 약분, 0과 역수, 나눗셈, 순서, 결정 가능성.
+- **바뀐 동작:** `thy.export`가 들여쓴 JSON 대신 압축 JSON을 쓴다. 해시와 검증 결과는 같고 파일이 작아진다 (`num.rat` 기반 인증서는 들여쓰면 64 MiB 한도를 넘는다).
+
 ### 타입 정의와 상수 명세 (M12b)
 
 - 커널 단편 `L4T` ([kernel-spec §20](docs/kernel-spec.md#20-단편-l4t-타입-정의와-상수-명세)): 선언 `typedef`(종과 `rep`)와 `spec`(닫힌 존재 정리에서 상수), 참조 노드 `typedef_pred`(T1), `typedef_inj`(T2), `typedef_lift`(T4), `spec`. 법칙은 커널이 계산하며 `hol.funext`, `hol.propext`에 의존한다. 조건 D8(다형 공리는 표준 `hol.funext`뿐), D9(`typedef` 종의 `const` 금지), D10(확장 기호에 의존하는 원시 재귀 금지), D11(T4는 앞선 종에서만, 종 매개변수 없이)을 검사한다. L0–L4 인증서와 선언 해시, 공리 정책은 그대로이다.

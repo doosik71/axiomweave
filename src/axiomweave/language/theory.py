@@ -654,11 +654,13 @@ class Theory:
         return CheckReport(self.name, tuple(results))
 
     def export(self, path: str | Path) -> Path:
-        """Write the self-contained certificate bundle of the last `check()` (kernel-spec §6)."""
+        """Write the self-contained certificate bundle of the last `check()` (kernel-spec §6)
+        as compact JSON: deep proofs would be many times larger when indented."""
         if self._export is None:
             raise AxwError("call check() before export()")
         target = Path(path)
-        target.write_text(json.dumps(self._export, indent=2) + "\n", encoding="utf-8")
+        text = json.dumps(self._export, separators=(",", ":"))
+        target.write_text(text + "\n", encoding="utf-8")
         return target
 
     # --- internals --------------------------------------------------------------
