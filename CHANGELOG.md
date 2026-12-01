@@ -4,6 +4,13 @@
 
 ## 미배포 (Unreleased)
 
+### 데데킨트 실수 2단계 (M12d)
+
+- `num.real` ([language-spec §21](docs/language-spec.md#21-실수-라이브러리-m12d)): 양의 부분의 곱 `pmul`(절단)과 그 반환 법칙, 분해 $x = x^+ - x^-$(`decompose`), 이 둘에서 정의한 곱셈 `mul`과 `mul_rep`, 가환환 법칙과 실수의 `ring_eq`·`linear`, 역수 `inv`(`inv(0) = 0`, `mul_inv`), 순서체 법칙 `mul_pos`·`mul_nonneg`, `of_rat_mul`, 제곱근 `sqrt`의 존재(`sqrt_mul_self`)와 유일성(`sqrt_unique`).
+- `classical.em`은 1단계의 네 정리와 이를 쓰는 덧셈군·체 법칙, 분해, 역수, 제곱근에 나타난다. `pmul`의 법칙과 완비성에는 없다. Lean 교차 검증에서는 명세 상수 `pinv`의 법칙만 쓰는 세 정리에 `Classical.choice`가 없다 (명세 상수는 Lean에서 매개변수이다).
+- `num.rat`에 곱과 역수의 순서 보조 정리와 ε 추정(`mul_pos`, `inv_pos`, `mul_lt_mul`, `sq_lt`, `mul_approx`, `sq_open`, `inv_approx`, `sq_approx` 등)을 더하였다. 합성 항을 새 변수로 감추어 증명을 작게 유지한다. `num.real` 인증서는 가져온 Theory를 포함해 약 18 MB이다.
+- 예제 `examples/numbers/reals.py`에 √2, 유리수 곱, 역수, 환 항등식을 더하였다.
+
 ### 데데킨트 실수 1단계 (M12d)
 
 - 라이브러리 `num.real` ([language-spec §21](docs/language-spec.md#21-실수-라이브러리-m12d)): 유리수의 데데킨트 하절단 위의 `typedef` `Real`, T4와 상수 명세로 정의한 `of_rat`, `add`, `neg`. 순서(`le`, `lt` 축약)와 전순서성, 덧셈의 가환군 법칙, 유리수 매장의 순서·덧셈 보존과 단사성, 조밀성, 아르키메데스 성질, 최소 상계의 존재 `lub_exists`.

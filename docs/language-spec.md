@@ -1806,7 +1806,7 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 ## 21. 실수 라이브러리 (M12d)
 
-> **상태:** 1단계 구현됨 (`axiomweave.lib.numbers.real`, M12d): 타입, 순서, 덧셈과 부호, 유리수 매장과 조밀성, 아르키메데스 성질, 최소 상계. 곱셈·역수·순서체 법칙·제곱근은 2단계에서 더한다. 예제: [examples/numbers/reals.py](../examples/numbers/reals.py). 구성 경로는 [logic-spec.md §19.8](logic-spec.md#198-수-체계의-구성-경로)을 따른다. 단편 `L4T`, 외연 정책(`--policy extensional`, `classical.em` 포함)으로 검증한다.
+> **상태:** 구현됨 (`axiomweave.lib.numbers.real`, M12d): 타입, 순서, 덧셈과 부호, 곱셈과 역수, 순서체 법칙, 유리수 매장과 조밀성, 아르키메데스 성질, 최소 상계, 음이 아닌 제곱근. 예제: [examples/numbers/reals.py](../examples/numbers/reals.py). 구성 경로는 [logic-spec.md §19.8](logic-spec.md#198-수-체계의-구성-경로)을 따른다. 단편 `L4T`, 외연 정책(`--policy extensional`, `classical.em` 포함)으로 검증한다.
 
 ### 21.1. 구성
 
@@ -1818,9 +1818,14 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 | `of_rat(a)` | $\{q \mid q < a\}$ |
 | `add(x, y)` | $\{q \mid \exists a\, b.\ a \in x \land b \in y \land q < a + b\}$ |
 | `neg(x)` | $\{q \mid \exists r.\ 0 < r \land -q - r \notin x\}$ |
+| `pmul(x, y)` | $\{q \mid q < 0 \lor \exists a\, b.\ 0 < a \in x \land 0 < b \in y \land q < a b\}$ (양의 부분끼리의 곱) |
+| `pinv(x)` | $\{q \mid q < 0 \lor (\exists p.\ 0 < p \in x) \land \exists u.\ 0 < u \land u \notin x \land q u < 1\}$ ($x > 0$이면 $1/x$) |
+| `sqrt(x)` | $\{q \mid q < 0 \lor q^2 \in x\}$ ($x \ge 0$이면 $\sqrt{x}$) |
 
 - 같은 절단의 실수는 같다 (`ext`, T2와 `hol.funext`, `hol.propext`).
-- **고전 논리:** Theory는 `classical`을 가져온다. 순서의 전순서성(`le_total`), `lt_iff_le_ne`의 ← 방향, 절단의 경계 근방에 유리수가 있음(`approx`), 그리고 이를 쓰는 $x + (-x) = 0$(`add_neg`)만 `classical.em`에 의존한다. 나머지 정리의 공리 의존에는 `classical.em`이 없다.
+- **곱셈 (차의 표현):** `pmul`은 두 수의 양의 부분만 곱하므로 모든 실수에 대해 절단이며, 음이 아닌 실수 위에서 가환·결합·분배 법칙을 만족한다(`pmul_comm`, `pmul_assoc`, `pmul_add`, `pmul_one`). 모든 실수는 음이 아닌 두 수의 차 $x = x^+ - x^-$이고($x^+ = \mathrm{pmul}(x, 1)$, $x^- = \mathrm{pmul}(-x, 1)$, `decompose`), 곱은 상수 명세로 $x y = (\mathrm{pmul}(x, y) + \mathrm{pmul}(-x, -y)) - (\mathrm{pmul}(x, -y) + \mathrm{pmul}(-x, y))$이다. 핵심 정리 `mul_rep`은 $a, b, c, d \ge 0$에서 $(a - b)(c - d) = (\mathrm{pmul}(a, c) + \mathrm{pmul}(b, d)) - (\mathrm{pmul}(a, d) + \mathrm{pmul}(b, c))$이며, 체 법칙은 정수를 자연수 쌍에서 만들 때처럼 이것과 `pmul`의 반환 법칙에서 나온다. 부호에 따른 경우 나눔은 `decompose`(그리고 `pmul_plus_part`)에서만 쓴다.
+- **역수:** `inv(x) = pinv(x) − pinv(−x)`(상수 명세)이다. $x \le 0$이면 `pinv(x) = 0`이므로 `inv(0) = 0`이고, `div(x, y) = x · inv(y)`이다 (유리수의 규약과 같다).
+- **고전 논리:** Theory는 `classical`을 가져온다. 순서의 전순서성(`le_total`), `lt_iff_le_ne`의 ← 방향, 절단의 경계 근방에 유리수가 있음(`approx`), $x + (-x) = 0$(`add_neg`)이 `classical.em`에 의존하고, 이를 쓰는 정리(덧셈군·체 법칙, `decompose`, 역수와 제곱근)가 의존을 물려받는다. `pinv`의 절단은 "양의 원소가 있는가"로 경우를 나누므로 `pinv_exists`도 `classical.em`을 쓴다. `pmul`의 법칙, 완비성, 절단 보조 정리, `of_rat_pmul`에는 `classical.em`이 없다. 선택 원리는 쓰지 않는다.
 
 ### 21.2. API
 
@@ -1829,27 +1834,35 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 | `mem(x, q)` | $q$가 $x$의 절단에 속함 ($q < x$) |
 | `le(x, y)` (축약) | $\forall q.\ \mathrm{mem}(x, q) \to \mathrm{mem}(y, q)$ |
 | `lt(x, y)` (축약) | $\exists q.\ \mathrm{mem}(y, q) \land \neg\mathrm{mem}(x, q)$ |
-| `of_rat`, `add`, `neg` (명세 상수), `sub`, `zero`, `one` | 위의 연산, $x - y = x + (-y)$, `of_rat(0)`, `of_rat(1)` |
+| `of_rat`, `add`, `neg`, `mul`, `inv`, `sqrt` (명세 상수), `sub`, `div`, `zero`, `one` | 위의 연산, $x - y = x + (-y)$, $x / y = x \cdot y^{-1}$, `of_rat(0)`, `of_rat(1)` |
+| `pmul`, `pinv` (명세 상수), `plus_part`, `minus_part` | 양의 부분의 곱과 역수, $x^+$, $x^-$ |
 | `is_upper(S, u)` | $u$가 집합 $S : \mathit{Real} \to \mathsf{Prop}$의 상계 |
+| `ring_eq(ctx, t, u)`, `linear(ctx, lhs, rhs, facts)` | 실수 원자 위의 가환환 항등식, 가설의 일차 결합으로 등식 (`num.rat`과 같은 정규화기) |
+| `group_eq(ctx, t, u)` | 덧셈군 항등식 (곱은 원자) |
 
 **완비성**은 정리 `lub_exists`로만 제공한다: 비어 있지 않고 위로 유계인 집합 $S$에 최소 상계가 있다. 상한은 절단들의 합집합 $\{q \mid \exists x.\ S\,x \land q \in x\}$이며, 이를 $k = 0$인 T4로 실수로 만든다. 선택과 `classical.em`을 쓰지 않는다. 전체 함수 `sup`은 두지 않는다 (필요하면 M12e에서 규약과 함께 명세한다).
 
-### 21.3. 정리 목록 (1단계)
+### 21.3. 정리 목록
 
 | 분류 | 정리 |
 | ---- | ---- |
-| 절단 | `cut_nonempty`, `cut_proper`, `cut_down`, `cut_open`, `below_of_out`, `ext` |
-| 순서 | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `lt_irrefl`, `le_of_lt`, `lt_iff_le_ne`, `add_le_add_left`, `zero_lt_one` |
-| 덧셈 | `add_comm`, `add_assoc`, `add_zero`, `add_neg`, `approx` |
-| 유리수 | `of_rat_lt` ($a < b \leftrightarrow$ `of_rat` a < `of_rat` b), `of_rat_inj`, `of_rat_add`, `rat_dense` (두 실수 사이의 유리수), `archimedean` (모든 실수는 어떤 자연수보다 작다) |
+| 절단 | `cut_nonempty`, `cut_proper`, `cut_down`, `cut_open`, `below_of_out`, `out_pos`, `ext` |
+| 순서 | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `lt_irrefl`, `le_of_lt`, `lt_iff_le_ne`, `add_le_add_left`, `add_nonneg`, `le_add_of_nonneg`, `neg_nonpos`, `neg_nonneg`, `zero_lt_one`, `zero_ne_one` |
+| 덧셈군 | `add_comm`, `add_assoc`, `add_zero`, `zero_add`, `add_right_comm`, `add_neg`, `approx`, `neg_unique`, `neg_neg`, `neg_zero`, `neg_add`, `add_right_cancel` |
+| 양의 부분의 곱 | `pmul_comm`, `pmul_assoc`, `pmul_add`, `pmul_add_left`, `pmul_one`, `pmul_zero` ($x \le 0$이면 0), `pmul_nonneg`, `pmul_mono`, `pmul_of_lt`, `pmul_plus_part`, `decompose` |
+| 곱셈 | `mul_rep`, `mul_comm`, `mul_assoc`, `mul_add`, `add_mul`, `mul_one`, `one_mul`, `mul_zero`, `zero_mul`, `mul_right_comm`, `mul_neg`, `neg_mul`, `neg_mul_neg`, `mul_of_nonneg` |
+| 순서체 | `mul_pos`, `mul_nonneg`, `mul_inv` ($x \ne 0 \to x \cdot x^{-1} = 1$), `inv_zero`, `pmul_pinv`, `pinv_zero`, `pinv_nonneg` |
+| 유리수 | `of_rat_lt` ($a < b \leftrightarrow$ `of_rat` a < `of_rat` b), `of_rat_inj`, `of_rat_add`, `of_rat_neg`, `of_rat_mul`, `of_rat_nonneg`, `of_rat_pmul`, `rat_dense` (두 실수 사이의 유리수), `archimedean` (모든 실수는 어떤 자연수보다 작다) |
 | 완비성 | `lub_exists` |
+| 제곱근 | `sqrt_nonneg`, `sqrt_mul_self` ($x \ge 0 \to \sqrt{x}\sqrt{x} = x$), `sqrt_unique` ($y \ge 0 \land y y = x \to y = \sqrt{x}$) |
 
-1단계를 위해 `num.rat`에 순서 보조 정리를 더하였다: `lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`, `lt_or_le`, `le_lt_or_eq`, `not_lt_of_le`, `add_lt_add_left`, `add_lt_add`, `add_pos`, `lt_add_pos`, `sub_pos`, `sub_lt_self`, `neg_lt_neg`, `mid_gt`·`mid_lt`(중점 `mid(a, b)` = (a + b)/2), `half_pos`, `half_add_half`, `mul_lt_mul_pos`, `archimedean`, `of_nat_succ`, `add_right_cancel`과 `linear`(가설의 일차 결합으로 등식을 증명).
+`num.rat`에 순서 보조 정리를 더하였다. 1단계: `lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`, `lt_or_le`, `le_lt_or_eq`, `not_lt_of_le`, `add_lt_add_left`, `add_lt_add`, `add_pos`, `lt_add_pos`, `sub_pos`, `sub_lt_self`, `neg_lt_neg`, `mid_gt`·`mid_lt`(중점 `mid(a, b)` = (a + b)/2), `half_pos`, `half_add_half`, `mul_lt_mul_pos`, `archimedean`, `of_nat_succ`, `add_right_cancel`과 `linear`(가설의 일차 결합으로 등식을 증명). 2단계: `mul_pos`, `add_pos_of_nonneg`, `inv_pos`, `mul_lt_mul`, `sq_lt`, `lt_mul_of_le`, `mul_approx`, `nonneg_split`, 그리고 역수와 제곱근의 추정 `fraction_exists`, `sq_open`, `inv_step`, `inv_approx`, `sq_step`, `sq_approx`.
 
-### 21.4. 결과 (1단계)
+### 21.4. 결과
 
 이 절은 비규범적이다 (2026-12-01).
 
-- `num.real`의 선언 38개(`typedef` 1, `spec` 3, 정리 34), 검사 약 5초, 인증서(가져온 Theory 포함, 압축 JSON) 약 10 MB. 그중 `num.real`의 선언은 약 1.3 MB이다.
-- **Lean 교차 검증** (Lean 4.36.0): `num.real` 인증서 전체가 약 24초에 검사되고 `#print axioms`가 커널과 일치한다. `Classical.choice`는 `classical.em`을 쓰는 정리(`le_total`, `lt_iff_le_ne`, `approx`, `add_neg`, 그리고 `classical.dne`, `classical.peirce`)에만 나타난다. Lean은 `Classical.em`을 `Classical.choice`로 증명하기 때문이며(interop-spec §3.6의 대응), AxiomWeave의 공리 의존에는 선택 원리가 없다.
-- **증명 크기:** 실수 증명에 필요한 유리수 항등식은 원자에 대한 ∀-보조 정리로 한 번 증명하고 인스턴스로 쓴다 (`gap_two`, `gap_neg`, `two_quarters`, `half_quarter`). 큰 항을 정규화하지 않으므로 증명이 작다 (예: `of_rat_add` 3.1 MB → 0.02 MB).
+- `num.real`의 선언 110개(`typedef` 1, `spec` 8, 정리 101), 가져온 Theory를 포함한 검사 약 10초, 인증서(압축 JSON) 약 18 MB. 그중 `num.real`은 약 5.8 MB, `num.rat`은 약 10 MB이다.
+- **Lean 교차 검증** (Lean 4.36.0): `num.real` 인증서 전체가 약 1분에 검사되고 `#print axioms`가 커널과 일치한다. `Classical.choice`는 `classical.em`을 쓰는 정리와 `classical.dne`, `classical.peirce`에만 나타난다. Lean은 `Classical.em`을 `Classical.choice`로 증명하기 때문이며(interop-spec §3.6의 대응), AxiomWeave의 공리 의존에는 선택 원리가 없다. 예외로 `mem_pinv`, `pinv_nonneg`, `pinv_zero`는 커널에서는 `classical.em`에 의존하지만 Lean에서는 `Classical.choice`가 없다: 명세 상수는 Lean에서 법칙과 함께 매개변수가 되므로(logic-spec §19.6), 법칙만 쓰는 정리는 존재 정리의 공리를 물려받지 않는다. 커널의 의존 집합이 더 보수적이다.
+- **증명 크기:** 실수 증명에 필요한 유리수 항등식은 원자에 대한 ∀-보조 정리로 한 번 증명하고 인스턴스로 쓴다 (`gap_two`, `gap_neg`, `two_quarters`, `half_quarter`). 역수와 제곱근의 ε 추정도 ε을 존재 정리 뒤에 감춘 유리수 보조 정리(`inv_approx`, `sq_approx`)로 둔다. 중점이나 ε 같은 합성 항을 그대로 두면 정규화기가 리터럴 1/2를 원자로 다루다가 대표에 의한 증명으로 물러나, 한 정리가 2 GB를 넘었다. 이런 값은 존재 명제에서 새 변수로 얻고 필요한 성질만 가설로 남긴다.
+- 덧셈군 정규화기(`group_eq`)는 `num.rat`의 정규화기를 곱셈 없이 쓰며, 곱셈 법칙을 증명한 뒤 같은 정규화기로 실수의 `ring_eq`를 만든다 (`dec_*` 보조 정리).

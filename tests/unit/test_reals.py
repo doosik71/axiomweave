@@ -13,9 +13,22 @@ from axiomweave.lib.numbers import real as RE
 from axiomweave.lib.numbers.rational import Rat
 from axiomweave.lib.numbers.real import Real
 
-# Only these theorems may use classical.em: the order is total, and x + (−x) = 0 needs
-# a rational close to the edge of a cut (`approx`).
-CLASSICAL = {"le_total", "lt_iff_le_ne", "approx", "add_neg"}
+# Only these theorems may use classical.em: the order is total, x + (−x) = 0 needs a
+# rational close to the edge of a cut (`approx`), and everything built on x + (−x) = 0
+# inherits it (the group and field laws, x = x⁺ − x⁻, the inverse and square roots).
+# The product of non-negative parts (`pmul`), completeness and the cut lemmas do not.
+CLASSICAL = {
+    "le_total", "lt_iff_le_ne", "approx", "add_neg",
+    "neg_unique", "neg_neg", "neg_zero", "neg_add", "add_right_cancel",
+    "dec_atom", "dec_add", "dec_neg", "dec_eq", "dec_mul",
+    "neg_nonpos", "neg_nonneg", "decompose", "pmul_plus_part",
+    "mul_sub", "mul_rep", "mul_comm", "mul_assoc", "mul_add", "mul_one",
+    "mul_zero", "zero_mul", "one_mul", "add_mul", "mul_right_comm",
+    "mul_neg", "neg_mul", "neg_mul_neg", "mul_of_nonneg", "mul_nonneg", "mul_pos",
+    "of_rat_neg", "of_rat_mul",
+    "pinv_exists", "mem_pinv", "pinv_nonneg", "pinv_zero", "pmul_pinv", "inv_zero", "mul_inv",
+    "sqrt_mul_self", "sqrt_unique",
+}  # fmt: skip
 
 
 @pytest.fixture(scope="module")
@@ -46,6 +59,18 @@ def test_the_reals_are_verified(report) -> None:  # type: ignore[no-untyped-def]
         "archimedean",
         "lub_exists",
         "zero_lt_one",
+        "pmul_assoc",
+        "pmul_add",
+        "mul_comm",
+        "mul_assoc",
+        "mul_add",
+        "mul_one",
+        "mul_pos",
+        "mul_inv",
+        "inv_zero",
+        "of_rat_mul",
+        "sqrt_mul_self",
+        "sqrt_unique",
     ):
         assert own[name].status.name == "VERIFIED", name
     classical = {name for name, r in own.items() if r.axioms and "classical.em" in r.axioms}
@@ -85,7 +110,10 @@ def test_lean_cross_check_of_the_reals(report, tmp_path: Path) -> None:  # type:
         for line in checked.stdout.splitlines()
         if "Classical.choice" in line
     }
-    assert with_choice == {f"num.real.{n}" for n in CLASSICAL} | {
+    # A spec constant is a Lean parameter with its law (logic-spec §19.6), so theorems that
+    # use only the law of `pinv` do not inherit the em of its existence proof in Lean.
+    spec_only = {"mem_pinv", "pinv_nonneg", "pinv_zero"}
+    assert with_choice == {f"num.real.{n}" for n in CLASSICAL - spec_only} | {
         "classical.dne",
         "classical.peirce",
     }

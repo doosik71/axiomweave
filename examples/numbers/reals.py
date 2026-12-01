@@ -4,12 +4,14 @@ Run: uv run axw check examples/numbers/reals.py --policy extensional
 
 `num.real` builds Real as the type of Dedekind cuts of rational numbers, with no new
 axiom. The order is total and x + (−x) = 0 only with classical.em, which the axiom
-dependencies show; completeness is the theorem `lub_exists`.
+dependencies show (and so do the field laws built on them); completeness is the theorem
+`lub_exists`, and every x ≥ 0 has a square root.
 """
 
 from axiomweave import Eq, Exists, ForAll, Lam, ProofContext, Prop, Theory, Var
 from axiomweave.lib.arithmetic.peano import numeral
 from axiomweave.lib.arithmetic.peano import zero as nzero
+from axiomweave.lib.numbers import integer as I
 from axiomweave.lib.numbers import rational as R
 from axiomweave.lib.numbers import real as RE
 from axiomweave.lib.numbers.rational import Rat
@@ -99,3 +101,63 @@ def _prove_sup_below_one(ctx: ProofContext) -> None:
         w0 = ctx.intro()
         ctx.exact(ctx.spec(ctx.thm(RE.le_of_lt), w0, RE.one))
     ctx.exact(ctx.mp(ctx.mp(lub, nonempty), bounded))
+
+
+two = RE.of_rat(Rat(2))
+
+
+@thy.theorem
+def sqrt_two() -> Prop:
+    """√2 · √2 = 2: the square root that the rationals lack."""
+    return Eq(RE.mul(RE.sqrt(two), RE.sqrt(two)), two)
+
+
+@thy.proof(sqrt_two)
+def _prove_sqrt_two(ctx: ProofContext) -> None:
+    rational = ctx.have(R.le(R.zero, Rat(2)))
+    with ctx.focus():
+        ctx.exists(numeral(2))
+        ctx.exists(nzero)
+        ctx.exact(R.ring_eq(ctx, R.add(R.zero, R.mk(I.of_nat(numeral(2)), nzero)), Rat(2)))
+    nonneg = ctx.mp(ctx.spec(ctx.thm(RE.of_rat_nonneg), Rat(2)), rational)
+    ctx.exact(ctx.mp(ctx.spec(ctx.thm(RE.sqrt_mul_self), two), nonneg))
+
+
+@thy.theorem
+def half_of_two() -> Prop:
+    """The embedding of the rationals preserves products: 1/2 · 2 = 1."""
+    return Eq(RE.mul(RE.of_rat(Rat(1, 2)), two), RE.one)
+
+
+@thy.proof(half_of_two)
+def _prove_half_of_two(ctx: ProofContext) -> None:
+    v = Var("_v", Rat)
+    to_product = ctx.symm(ctx.spec(ctx.thm(RE.of_rat_mul), Rat(1, 2), Rat(2)))
+    value = R.ring_eq(ctx, R.mul(Rat(1, 2), Rat(2)), R.one)
+    ctx.exact(ctx.trans(to_product, ctx.congr(value, (v, RE.of_rat(v)))))
+
+
+@thy.theorem
+def inverse() -> Prop:
+    """x ≠ 0 → x · x⁻¹ = 1, and x / x = 1."""
+    return ForAll(x, ~Eq(x, RE.zero) >> Eq(RE.div(x, x), RE.one))
+
+
+@thy.proof(inverse)
+def _prove_inverse(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    ctx.exact(ctx.spec(ctx.thm(RE.mul_inv), x0))
+
+
+@thy.theorem
+def difference_of_squares() -> Prop:
+    """A commutative ring identity, proved by `ring_eq` for reals."""
+    lhs = RE.mul(RE.add(x, w), RE.sub(x, w))
+    return ForAll([x, w], Eq(lhs, RE.sub(RE.mul(x, x), RE.mul(w, w))))
+
+
+@thy.proof(difference_of_squares)
+def _prove_difference_of_squares(ctx: ProofContext) -> None:
+    x0, w0 = ctx.intro(), ctx.intro()
+    lhs = RE.mul(RE.add(x0, w0), RE.sub(x0, w0))
+    ctx.exact(RE.ring_eq(ctx, lhs, RE.sub(RE.mul(x0, x0), RE.mul(w0, w0))))

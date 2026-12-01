@@ -485,3 +485,4 @@ def test_reals_example() -> None:
     result = axw("check", str(example), "--policy", "extensional")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERIFIED  examples.reals.sup_below_one" in result.stdout
+    assert "VERIFIED  examples.reals.sqrt_two" in result.stdout

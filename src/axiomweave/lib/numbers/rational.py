@@ -1888,3 +1888,523 @@ def _prove_half_quarter(ctx: ProofContext) -> None:
     ]
     quarter = half(half(x0))
     ctx.exact(linear(ctx, sub(x0, add(half(x0), quarter)), quarter, facts))
+
+
+# --- products and inverses in the order (used by the Dedekind reals, M12d step 2) ---------
+
+rq, ra, rb, rc, rd = (Var(name, Rat) for name in "qabcd")
+
+
+def pos_lt(ctx: ProofContext, lo: Term, hi: Term, gap: Term, pos: Fact, facts: Any = ()) -> Fact:
+    """lo < hi from pos : 0 < gap and the identity lo + gap = hi: a ring identity or, with
+    facts sₖ = tₖ and coefficients cₖ, a `linear` consequence of them."""
+    up = ctx.mp(ctx.spec(ctx.thm(lt_add_pos), lo, gap), pos)  # lo < lo + gap
+    total = add(lo, gap)
+    same = linear(ctx, total, hi, facts) if facts else ring_eq(ctx, total, hi)
+    return ctx.subst(same, up, (_w, lt(lo, _w)))
+
+
+def gap_pos(ctx: ProofContext, lo: Term, hi: Term, fact: Fact) -> Fact:
+    """0 < hi − lo from lo < hi."""
+    forward, _ = _iff(ctx, sub_pos, lo, hi)
+    return ctx.mp(forward, fact)
+
+
+def _use(ctx: ProofContext, handle: Any, terms: Any, *facts: Fact) -> Fact:
+    """Instantiate a theorem and discharge its hypotheses in order."""
+    result = ctx.spec(ctx.thm(handle), *terms)
+    for fact in facts:
+        result = ctx.mp(result, fact)
+    return result
+
+
+@rational.theorem
+def mul_pos() -> Prop:
+    return ForAll([x, y], lt(zero, x) >> (lt(zero, y) >> lt(zero, mul(x, y))))
+
+
+@rational.proof(mul_pos)
+def _prove_mul_pos(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    raised = _use(ctx, mul_lt_mul_pos, (zero, x0, y0), h1, h2)  # 0·y < x·y
+    ctx.exact(ctx.subst(ring_eq(ctx, mul(zero, y0), zero), raised, (_w, lt(_w, mul(x0, y0)))))
+
+
+@rational.theorem
+def add_pos_of_nonneg() -> Prop:
+    """0 ≤ x → 0 < y → 0 < x + y."""
+    return ForAll([x, y], le(zero, x) >> (lt(zero, y) >> lt(zero, add(x, y))))
+
+
+@rational.proof(add_pos_of_nonneg)
+def _prove_add_pos_of_nonneg(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    up = _use(ctx, lt_add_pos, (x0, y0), h2)
+    ctx.exact(_use(ctx, lt_of_le_of_lt, (zero, x0, add(x0, y0)), h1, up))
+
+
+@rational.theorem
+def inv_pos() -> Prop:
+    return ForAll(x, lt(zero, x) >> lt(zero, inv(x)))
+
+
+def _nonzero(ctx: ProofContext, t: Term, pos: Fact) -> Fact:
+    """t ≠ 0 from 0 < t."""
+    nonzero = ctx.have(~Eq(t, zero))
+    with ctx.focus():
+        same = ctx.intro()
+        ctx.exact(ctx.mp(_use(ctx, ne_of_lt, (zero, t), pos), ctx.symm(same)))
+    return nonzero
+
+
+@rational.proof(inv_pos)
+def _prove_inv_pos(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    h = ctx.intro()
+    one_is = _use(ctx, mul_inv, (x0,), _nonzero(ctx, x0, h))  # x·inv x = 1
+    positive, nonpos = ctx.cases(ctx.spec(ctx.thm(lt_or_le), zero, inv(x0)))
+    with ctx.focus():
+        ctx.exact(positive)
+    with ctx.focus():
+        ctx.exfalso()
+        smaller, same = ctx.cases(_use(ctx, le_lt_or_eq, (inv(x0), zero), nonpos))
+        with ctx.focus():
+            prod = _use(ctx, mul_lt_mul_pos, (inv(x0), zero, x0), smaller, h)
+            to_one = ctx.trans(ring_eq(ctx, mul(inv(x0), x0), mul(x0, inv(x0))), one_is)
+            moved = ctx.subst(to_one, prod, (_w, lt(_w, mul(zero, x0))))
+            moved = ctx.subst(ring_eq(ctx, mul(zero, x0), zero), moved, (_w, lt(one, _w)))
+            loop = _use(ctx, lt_trans, (zero, one, zero), ctx.thm(zero_lt_one), moved)
+            ctx.exact(ctx.mp(ctx.spec(ctx.thm(lt_irrefl), zero), loop))
+        with ctx.focus():
+            to_zero = chain(
+                ctx,
+                ctx.symm(ring_eq(ctx, mul(x0, zero), zero)),
+                ctx.symm(ctx.congr(same, (_w, mul(x0, _w)))),
+                one_is,
+            )
+            ctx.exact(ctx.mp(ctx.thm(zero_ne_one), to_zero))
+
+
+def inverse_facts(ctx: ProofContext, t: Term, pos: Fact) -> tuple[Fact, Fact]:
+    """0 < inv t and t·inv t = 1 from 0 < t."""
+    return _use(ctx, inv_pos, (t,), pos), _use(ctx, mul_inv, (t,), _nonzero(ctx, t, pos))
+
+
+@rational.theorem
+def mul_lt_mul() -> Prop:
+    """0 < a → a < c → 0 < b → b < d → a·b < c·d."""
+    conclusion = lt(mul(ra, rb), mul(rc, rd))
+    return ForAll(
+        [ra, rb, rc, rd],
+        lt(zero, ra) >> (lt(ra, rc) >> (lt(zero, rb) >> (lt(rb, rd) >> conclusion))),
+    )
+
+
+@rational.proof(mul_lt_mul)
+def _prove_mul_lt_mul(ctx: ProofContext) -> None:
+    a0, b0, c0, d0 = (ctx.intro() for _ in range(4))
+    pa, ac, pb, bd = (ctx.intro() for _ in range(4))
+    first = _use(ctx, mul_lt_mul_pos, (a0, c0, b0), ac, pb)  # ab < cb
+    pc = _use(ctx, lt_trans, (zero, a0, c0), pa, ac)
+    second = _use(ctx, mul_lt_mul_pos, (b0, d0, c0), bd, pc)  # bc < dc
+    second = ctx.subst(ring_eq(ctx, mul(b0, c0), mul(c0, b0)), second, (_w, lt(_w, mul(d0, c0))))
+    second = ctx.subst(ring_eq(ctx, mul(d0, c0), mul(c0, d0)), second, (_w, lt(mul(c0, b0), _w)))
+    ctx.exact(_use(ctx, lt_trans, (mul(a0, b0), mul(c0, b0), mul(c0, d0)), first, second))
+
+
+@rational.theorem
+def sq_lt() -> Prop:
+    """0 ≤ x → x < y → x·x < y·y."""
+    return ForAll([x, y], le(zero, x) >> (lt(x, y) >> lt(mul(x, x), mul(y, y))))
+
+
+@rational.proof(sq_lt)
+def _prove_sq_lt(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    positive, same = ctx.cases(_use(ctx, le_lt_or_eq, (zero, x0), h1))
+    with ctx.focus():
+        ctx.exact(_use(ctx, mul_lt_mul, (x0, x0, y0, y0), positive, h2, positive, h2))
+    with ctx.focus():
+        py = ctx.subst(ctx.symm(same), h2)  # 0 < y
+        square = _use(ctx, mul_pos, (y0, y0), py, py)
+        moved = ctx.subst(ring_eq(ctx, zero, mul(zero, zero)), square, (_w, lt(_w, mul(y0, y0))))
+        ctx.exact(ctx.subst(same, moved, (_w, lt(mul(_w, _w), mul(y0, y0)))))
+
+
+@rational.theorem
+def lt_mul_of_le() -> Prop:
+    """q < a·b → 0 < a → b ≤ c → q < a·c."""
+    return ForAll(
+        [rq, ra, rb, rc],
+        lt(rq, mul(ra, rb)) >> (lt(zero, ra) >> (le(rb, rc) >> lt(rq, mul(ra, rc)))),
+    )
+
+
+@rational.proof(lt_mul_of_le)
+def _prove_lt_mul_of_le(ctx: ProofContext) -> None:
+    q0, a0, b0, c0 = (ctx.intro() for _ in range(4))
+    below, pa, bc = ctx.intro(), ctx.intro(), ctx.intro()
+    smaller, same = ctx.cases(_use(ctx, le_lt_or_eq, (b0, c0), bc))
+    with ctx.focus():
+        raised = _use(ctx, mul_lt_mul_pos, (b0, c0, a0), smaller, pa)
+        raised = ctx.subst(
+            ring_eq(ctx, mul(b0, a0), mul(a0, b0)), raised, (_w, lt(_w, mul(c0, a0)))
+        )
+        raised = ctx.subst(
+            ring_eq(ctx, mul(c0, a0), mul(a0, c0)), raised, (_w, lt(mul(a0, b0), _w))
+        )
+        ctx.exact(_use(ctx, lt_trans, (q0, mul(a0, b0), mul(a0, c0)), below, raised))
+    with ctx.focus():
+        ctx.exact(ctx.subst(same, below, (_w, lt(q0, mul(a0, _w)))))
+
+
+def _between(
+    ctx: ProofContext, lo: Term, hi: Term, fact: Fact, name: str
+) -> tuple[Term, Fact, Fact]:
+    """A fresh r with lo < r < hi (the midpoint, kept opaque so identities stay small)."""
+    v = Var(name, Rat)
+    found = ctx.have(Exists(v, lt(lo, v) & lt(v, hi)))
+    with ctx.focus():
+        ctx.exists(mid(lo, hi))
+        ctx.exact(
+            ctx.and_intro(_use(ctx, mid_gt, (lo, hi), fact), _use(ctx, mid_lt, (lo, hi), fact))
+        )
+    r0, both = ctx.obtain(found)
+    return r0, ctx.and_left(both), ctx.and_right(both)
+
+
+re_ = Var("e", Rat)
+
+
+@rational.theorem
+def fraction_exists() -> Prop:
+    """For 0 < d and 0 < l some 0 < e < 1 has e·(l + d) = d (e = d/(l + d))."""
+    return ForAll(
+        [rb, rc],
+        lt(zero, rb)
+        >> (
+            lt(zero, rc)
+            >> Exists(re_, lt(zero, re_) & (lt(re_, one) & Eq(mul(re_, add(rc, rb)), rb)))
+        ),
+    )
+
+
+@rational.proof(fraction_exists)
+def _prove_fraction_exists(ctx: ProofContext) -> None:
+    d0, l0 = ctx.intro(), ctx.intro()
+    d_pos, l_pos = ctx.intro(), ctx.intro()
+    big = add(l0, d0)
+    big_pos = _use(ctx, add_pos, (l0, d0), l_pos, d_pos)
+    inv_big_pos, big_inv = inverse_facts(ctx, big, big_pos)
+    value = mul(d0, inv(big))
+    ctx.exists(value)
+    part = _use(ctx, mul_pos, (l0, inv(big)), l_pos, inv_big_pos)
+    below = pos_lt(ctx, value, one, mul(l0, inv(big)), part, [(big_inv, one)])
+    scale = linear(ctx, mul(value, big), d0, [(big_inv, d0)])
+    pos = _use(ctx, mul_pos, (d0, inv(big)), d_pos, inv_big_pos)
+    ctx.exact(ctx.and_intro(pos, ctx.and_intro(below, scale)))
+
+
+def _fraction(
+    ctx: ProofContext, d0: Term, l0: Term, d_pos: Fact, l_pos: Fact
+) -> tuple[Term, Fact, Fact, Fact]:
+    """(e, 0 < e, e < 1, e·(l + d) = d)."""
+    e0, rest = ctx.obtain(_use(ctx, fraction_exists, (d0, l0), d_pos, l_pos))
+    pos, rest = ctx.and_left(rest), ctx.and_right(rest)
+    return e0, pos, ctx.and_left(rest), ctx.and_right(rest)
+
+
+@rational.theorem
+def sq_open() -> Prop:
+    """0 ≤ p → p·p < t → some r > p has r·r < t."""
+    return ForAll(
+        [ra, rb],
+        le(zero, ra) >> (lt(mul(ra, ra), rb) >> Exists(rc, lt(ra, rc) & lt(mul(rc, rc), rb))),
+    )
+
+
+@rational.proof(sq_open)
+def _prove_sq_open(ctx: ProofContext) -> None:
+    p0, t0 = ctx.intro(), ctx.intro()
+    hp, ht = ctx.intro(), ctx.intro()
+    d0 = sub(t0, mul(p0, p0))
+    d_pos = gap_pos(ctx, mul(p0, p0), t0, ht)
+    one_pos = ctx.thm(zero_lt_one)
+    two = add(one, one)
+    two_pos = _use(ctx, add_pos, (one, one), one_pos, one_pos)
+    inner = _use(ctx, add_pos_of_nonneg, (p0, two), hp, two_pos)
+    lead = add(p0, add(p0, two))  # 2p + 2
+    lead_pos = _use(ctx, add_pos_of_nonneg, (p0, add(p0, two)), hp, inner)
+    eps, eps_pos, eps_one, scale = _fraction(ctx, d0, lead, d_pos, lead_pos)
+    rest_e = sub(one, eps)
+    rest_pos = gap_pos(ctx, eps, one, eps_one)
+    tail = add(one, d0)
+    tail_pos = _use(ctx, add_pos, (one, d0), one_pos, d_pos)
+    factor = add(rest_e, tail)
+    factor_pos = _use(ctx, add_pos, (rest_e, tail), rest_pos, tail_pos)
+    gap = mul(eps, factor)  # t − (p + ε)² = ε·((1 − ε) + (1 + d))
+    gap_fact = _use(ctx, mul_pos, (eps, factor), eps_pos, factor_pos)
+    r0 = add(p0, eps)
+    below = pos_lt(ctx, mul(r0, r0), t0, gap, gap_fact, [(scale, one)])
+    ctx.exists(r0)
+    ctx.exact(ctx.and_intro(_use(ctx, lt_add_pos, (p0, eps), eps_pos), below))
+
+
+@rational.theorem
+def mul_approx() -> Prop:
+    """For q < a·b with a, b > 0, some positive c < a and d < b still have q < c·d."""
+    parts = lt(zero, rc) & (lt(rc, ra) & (lt(zero, rd) & (lt(rd, rb) & lt(rq, mul(rc, rd)))))
+    return ForAll(
+        [rq, ra, rb],
+        lt(zero, ra) >> (lt(zero, rb) >> (lt(rq, mul(ra, rb)) >> Exists([rc, rd], parts))),
+    )
+
+
+def _halve_below(ctx: ProofContext, t: Term, pos: Fact) -> tuple[Fact, Fact]:
+    """0 < t/2 and t/2 < t from 0 < t."""
+    small = _use(ctx, half_pos, (t,), pos)
+    return small, pos_lt(ctx, half(t), t, half(t), small)
+
+
+def _positive_times(ctx: ProofContext, s: Term, t: Term, ps: Fact, pt: Fact) -> Fact:
+    return _use(ctx, mul_pos, (s, t), ps, pt)
+
+
+@rational.proof(mul_approx)
+def _prove_mul_approx(ctx: ProofContext) -> None:
+    q0, a0, b0 = ctx.intro(), ctx.intro(), ctx.intro()
+    pa, pb, below = ctx.intro(), ctx.intro(), ctx.intro()
+    negative, nonneg = ctx.cases(ctx.spec(ctx.thm(lt_or_le), q0, zero))
+
+    def finish(c0: Term, d0: Term, facts: list[Fact]) -> None:
+        ctx.exists(c0)
+        ctx.exists(d0)
+        result = facts[-1]
+        for fact in reversed(facts[:-1]):
+            result = ctx.and_intro(fact, result)
+        ctx.exact(result)
+
+    with ctx.focus():
+        c0, pc, ca = _between(ctx, zero, a0, pa, "c")
+        d0, pd, db = _between(ctx, zero, b0, pb, "d")
+        prod = _positive_times(ctx, c0, d0, pc, pd)
+        qcd = _use(ctx, lt_trans, (q0, zero, mul(c0, d0)), negative, prod)
+        finish(c0, d0, [pc, ca, pd, db, qcd])
+    with ctx.focus():
+        ab = mul(a0, b0)
+        r0, qr, rab = _between(ctx, q0, ab, below, "r")
+        pr = _use(ctx, lt_of_le_of_lt, (zero, q0, r0), nonneg, qr)
+        inv_b_pos, b_inv = inverse_facts(ctx, b0, pb)
+        s0 = mul(r0, inv(b0))  # r/b < a
+        ps = _positive_times(ctx, r0, inv(b0), pr, inv_b_pos)
+        pw = _positive_times(ctx, sub(ab, r0), inv(b0), gap_pos(ctx, r0, ab, rab), inv_b_pos)
+        sa = pos_lt(ctx, s0, a0, mul(sub(ab, r0), inv(b0)), pw, [(b_inv, a0)])
+        c0, sc, ca = _between(ctx, s0, a0, sa, "c")
+        pc = _use(ctx, lt_trans, (zero, s0, c0), ps, sc)
+        pw = _positive_times(ctx, sub(c0, s0), b0, gap_pos(ctx, s0, c0, sc), pb)
+        rcb = pos_lt(ctx, r0, mul(c0, b0), mul(sub(c0, s0), b0), pw, [(b_inv, neg(r0))])
+        qcb = _use(ctx, lt_trans, (q0, r0, mul(c0, b0)), qr, rcb)
+        inv_c_pos, c_inv = inverse_facts(ctx, c0, pc)
+        t0 = mul(q0, inv(c0))  # q/c < b
+        inv_c_nonneg = _use(ctx, le_of_lt, (zero, inv(c0)), inv_c_pos)
+        nonneg_t = _use(ctx, mul_nonneg, (q0, inv(c0)), nonneg, inv_c_nonneg)
+        top = sub(mul(c0, b0), q0)
+        pw = _positive_times(ctx, top, inv(c0), gap_pos(ctx, q0, mul(c0, b0), qcb), inv_c_pos)
+        tb = pos_lt(ctx, t0, b0, mul(top, inv(c0)), pw, [(c_inv, b0)])
+        d0, td, db = _between(ctx, t0, b0, tb, "d")
+        pd = _use(ctx, lt_of_le_of_lt, (zero, t0, d0), nonneg_t, td)
+        pw = _positive_times(ctx, c0, sub(d0, t0), pc, gap_pos(ctx, t0, d0, td))
+        qcd = pos_lt(ctx, q0, mul(c0, d0), mul(c0, sub(d0, t0)), pw, [(c_inv, neg(q0))])
+        finish(c0, d0, [pc, ca, pd, db, qcd])
+
+
+@rational.theorem
+def nonneg_split() -> Prop:
+    """Every rational number is a difference of two non-negative ones."""
+    return ForAll(ra, Exists([rb, rc], le(zero, rb) & (le(zero, rc) & Eq(ra, sub(rb, rc)))))
+
+
+@rational.proof(nonneg_split)
+def _prove_nonneg_split(ctx: ProofContext) -> None:
+    a0 = ctx.intro()
+    negative, nonneg = ctx.cases(ctx.spec(ctx.thm(lt_or_le), a0, zero))
+    refl_zero = ctx.spec(ctx.thm(le_refl), zero)
+    with ctx.focus():
+        ctx.exists(zero)
+        ctx.exists(neg(a0))
+        flipped = _use(ctx, neg_lt_neg, (a0, zero), negative)  # −0 < −a
+        flipped = ctx.subst(ring_eq(ctx, neg(zero), zero), flipped, (_w, lt(_w, neg(a0))))
+        upper = _use(ctx, le_of_lt, (zero, neg(a0)), flipped)
+        equal = ring_eq(ctx, a0, sub(zero, neg(a0)))
+        ctx.exact(ctx.and_intro(refl_zero, ctx.and_intro(upper, equal)))
+    with ctx.focus():
+        ctx.exists(a0)
+        ctx.exists(zero)
+        equal = ring_eq(ctx, a0, sub(a0, zero))
+        ctx.exact(ctx.and_intro(nonneg, ctx.and_intro(refl_zero, equal)))
+
+
+@rational.theorem
+def inv_step() -> Prop:
+    """0 ≤ q → 0 < u → q·u < a → some b > 0 has q < a·b and b·u < 1 (and a > 0)."""
+    found = lt(zero, ra) & (lt(zero, rc) & (lt(rq, mul(ra, rc)) & lt(mul(rc, rb), one)))
+    return ForAll(
+        [rq, ra, rb],
+        le(zero, rq) >> (lt(zero, rb) >> (lt(mul(rq, rb), ra) >> Exists(rc, found))),
+    )
+
+
+@rational.proof(inv_step)
+def _prove_inv_step(ctx: ProofContext) -> None:
+    q0, a0, u0 = ctx.intro(), ctx.intro(), ctx.intro()
+    nonneg, pu, key = ctx.intro(), ctx.intro(), ctx.intro()
+    qu = mul(q0, u0)
+    qu_nonneg = _use(ctx, mul_nonneg, (q0, u0), nonneg, _use(ctx, le_of_lt, (zero, u0), pu))
+    pa = _use(ctx, lt_of_le_of_lt, (zero, qu, a0), qu_nonneg, key)
+    inv_a_pos, a_inv = inverse_facts(ctx, a0, pa)
+    inv_u_pos, u_inv = inverse_facts(ctx, u0, pu)
+    s0 = mul(q0, inv(a0))  # q/a < 1/u
+    t0 = inv(u0)
+    factor = mul(inv(a0), t0)
+    part = _use(
+        ctx,
+        mul_pos,
+        (sub(a0, qu), factor),
+        gap_pos(ctx, qu, a0, key),
+        _use(ctx, mul_pos, (inv(a0), t0), inv_a_pos, inv_u_pos),
+    )
+    st = pos_lt(ctx, s0, t0, mul(sub(a0, qu), factor), part, [(a_inv, t0), (u_inv, neg(s0))])
+    b0 = mid(s0, t0)
+    sb = _use(ctx, mid_gt, (s0, t0), st)
+    bt = _use(ctx, mid_lt, (s0, t0), st)
+    inv_a_nonneg = _use(ctx, le_of_lt, (zero, inv(a0)), inv_a_pos)
+    s_nonneg = _use(ctx, mul_nonneg, (q0, inv(a0)), nonneg, inv_a_nonneg)
+    pb = _use(ctx, lt_of_le_of_lt, (zero, s0, b0), s_nonneg, sb)
+    part = _use(ctx, mul_pos, (a0, sub(b0, s0)), pa, gap_pos(ctx, s0, b0, sb))
+    q_ab = pos_lt(ctx, q0, mul(a0, b0), mul(a0, sub(b0, s0)), part, [(a_inv, neg(q0))])
+    part = _use(ctx, mul_pos, (sub(t0, b0), u0), gap_pos(ctx, b0, t0, bt), pu)
+    bu = pos_lt(ctx, mul(b0, u0), one, mul(sub(t0, b0), u0), part, [(u_inv, one)])
+    ctx.exists(b0)
+    ctx.exact(ctx.and_intro(pa, ctx.and_intro(pb, ctx.and_intro(q_ab, bu))))
+
+
+@rational.theorem
+def inv_approx() -> Prop:
+    """For 0 ≤ q < 1 and p > 0 there is e > 0 such that whenever p < a + e, some b > 0 has
+    q < a·b and b·(a + e) < 1 (and a > 0): the estimate behind 1/x for reals."""
+    u = add(ra, re_)
+    found = lt(zero, ra) & (lt(zero, rc) & (lt(rq, mul(ra, rc)) & lt(mul(rc, u), one)))
+    inner = ForAll(ra, lt(rb, u) >> Exists(rc, found))
+    return ForAll(
+        [rq, rb],
+        le(zero, rq) >> (lt(rq, one) >> (lt(zero, rb) >> Exists(re_, lt(zero, re_) & inner))),
+    )
+
+
+@rational.proof(inv_approx)
+def _prove_inv_approx(ctx: ProofContext) -> None:
+    q0, p0 = ctx.intro(), ctx.intro()
+    nonneg, q_one, pp = ctx.intro(), ctx.intro(), ctx.intro()
+    rest_q = sub(one, q0)
+    rest_pos = gap_pos(ctx, q0, one, q_one)
+    total = mul(p0, rest_q)
+    v = Var("e", Rat)
+    found = ctx.have(Exists(v, lt(zero, v) & Eq(add(v, v), total)))
+    with ctx.focus():
+        ctx.exists(half(total))
+        positive = _use(ctx, half_pos, (total,), _use(ctx, mul_pos, (p0, rest_q), pp, rest_pos))
+        ctx.exact(ctx.and_intro(positive, _use(ctx, half_add_half, (total,))))
+    e0, rest = ctx.obtain(found)
+    e_pos, halves = ctx.and_left(rest), ctx.and_right(rest)
+    ctx.exists(e0)
+    ctx.split()
+    ctx.exact(e_pos)
+    a0 = ctx.intro()
+    pu_ = ctx.intro()  # p < a + e
+    u0 = add(a0, e0)
+    pu = _use(ctx, lt_trans, (zero, p0, u0), pp, pu_)
+    room = sub(u0, p0)  # a − q·u = (u − p)(1 − q) + e
+    gap = add(mul(room, rest_q), e0)
+    gap_fact = _use(
+        ctx,
+        add_pos,
+        (mul(room, rest_q), e0),
+        _use(ctx, mul_pos, (room, rest_q), gap_pos(ctx, p0, u0, pu_), rest_pos),
+        e_pos,
+    )
+    key = pos_lt(ctx, mul(q0, u0), a0, gap, gap_fact, [(halves, one)])
+    ctx.exact(_use(ctx, inv_step, (q0, a0, u0), nonneg, pu, key))
+
+
+@rational.theorem
+def sq_step() -> Prop:
+    """For 0 < e < 1 with e·(2v + 1 + (t − q)) = t − q: every 0 ≤ a < v with t < (a + e)²
+    has q < a²."""
+    d = sub(rb, rq)
+    scale = Eq(mul(re_, add(add(add(rc, rc), one), d)), d)
+    b_ = add(ra, re_)
+    tail = le(zero, ra) >> (lt(ra, rc) >> (lt(rb, mul(b_, b_)) >> lt(rq, mul(ra, ra))))
+    return ForAll(
+        [rq, rb, rc, re_, ra],
+        lt(rq, rb) >> (lt(zero, re_) >> (lt(re_, one) >> (scale >> tail))),
+    )
+
+
+@rational.proof(sq_step)
+def _prove_sq_step(ctx: ProofContext) -> None:
+    q0, t0, v0, e0, a0 = (ctx.intro() for _ in range(5))
+    qt, e_pos, e_one, scale = (ctx.intro() for _ in range(4))
+    _, av, t_bb = ctx.intro(), ctx.intro(), ctx.intro()
+    d0 = sub(t0, q0)
+    d_pos = gap_pos(ctx, q0, t0, qt)
+    b0 = add(a0, e0)
+    room = gap_pos(ctx, a0, v0, av)  # 0 < v − a
+    rest_e = sub(one, e0)
+    rest_pos = gap_pos(ctx, e0, one, e_one)
+    inner = add(add(sub(v0, a0), sub(v0, a0)), add(rest_e, d0))
+    inner_pos = _use(
+        ctx,
+        add_pos,
+        (add(sub(v0, a0), sub(v0, a0)), add(rest_e, d0)),
+        _use(ctx, add_pos, (sub(v0, a0), sub(v0, a0)), room, room),
+        _use(ctx, add_pos, (rest_e, d0), rest_pos, d_pos),
+    )
+    excess = sub(mul(b0, b0), t0)
+    gap = add(excess, mul(e0, inner))
+    gap_fact = _use(
+        ctx,
+        add_pos,
+        (excess, mul(e0, inner)),
+        gap_pos(ctx, t0, mul(b0, b0), t_bb),
+        _use(ctx, mul_pos, (e0, inner), e_pos, inner_pos),
+    )
+    ctx.exact(pos_lt(ctx, q0, mul(a0, a0), gap, gap_fact, [(scale, one)]))
+
+
+@rational.theorem
+def sq_approx() -> Prop:
+    """For q < t and v > 0 there is e > 0 such that every 0 ≤ a < v with t < (a + e)² has
+    q < a²: the estimate behind √x for reals."""
+    b_ = add(ra, re_)
+    inner = ForAll(ra, le(zero, ra) >> (lt(ra, rc) >> (lt(rb, mul(b_, b_)) >> lt(rq, mul(ra, ra)))))
+    return ForAll([rq, rb, rc], lt(rq, rb) >> (lt(zero, rc) >> Exists(re_, lt(zero, re_) & inner)))
+
+
+@rational.proof(sq_approx)
+def _prove_sq_approx(ctx: ProofContext) -> None:
+    q0, t0, v0 = ctx.intro(), ctx.intro(), ctx.intro()
+    qt, pv = ctx.intro(), ctx.intro()
+    d0 = sub(t0, q0)
+    d_pos = gap_pos(ctx, q0, t0, qt)
+    lead = add(add(v0, v0), one)  # 2v + 1
+    two_v = _use(ctx, add_pos, (v0, v0), pv, pv)
+    lead_pos = _use(ctx, add_pos, (add(v0, v0), one), two_v, ctx.thm(zero_lt_one))
+    e0, e_pos, e_one, scale = _fraction(ctx, d0, lead, d_pos, lead_pos)
+    ctx.exists(e0)
+    ctx.split()
+    ctx.exact(e_pos)
+    a0 = ctx.intro()
+    ctx.exact(_use(ctx, sq_step, (q0, t0, v0, e0, a0), qt, e_pos, e_one, scale))
