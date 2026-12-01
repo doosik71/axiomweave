@@ -203,7 +203,18 @@ def _base(ctx: ProofContext, r: Any, s: Any) -> Fact:
     return I.ring_eq(ctx, I.mul(r[0], S(s[1])), I.mul(s[0], S(r[1])))
 
 
-Q = Quotient(rational, Rat, mk, (Int, Nat), mk_surj, mk_eq, _base)
+def _direct(ctx: ProofContext, r: Any, s: Any) -> Fact | None:
+    """mk(p, n) = mk(q, m) from p = q and n = m when the denominators agree as Nat
+    polynomials: much smaller than cross-multiplying."""
+    try:
+        same_den = ctx.ring_eq(r[1], s[1])
+        same_num = I.ring_eq(ctx, r[0], s[0])
+    except TacticError:
+        return None
+    return congr_args(ctx, mk, tuple(r), (same_num, same_den))
+
+
+Q = Quotient(rational, Rat, mk, (Int, Nat), mk_surj, mk_eq, _base, _direct)
 
 
 def ring_eq(ctx: ProofContext, t: Term, u: Term) -> Fact:

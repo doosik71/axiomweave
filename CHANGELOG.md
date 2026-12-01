@@ -11,6 +11,7 @@
 - 리터럴 `Int(3)`, `Int(-2)`, `Rat(1, 2)` (분모 0은 거부). `TypeDef`는 `T.literal`이 있으면 `T(…)`로 리터럴을 만든다.
 - 항등식 증명 `num.int.ring_eq`, `num.rat.ring_eq`. `language.ring`의 정규화기가 `Algebra`를 받아 Nat 밖의 가환 반환에도 쓰인다 (Nat의 동작과 증명은 그대로).
 - 예제 `examples/numbers/rationals.py`: 부호, 같은 분수, 약분, 0과 역수, 나눗셈, 순서, 결정 가능성.
+- 증명 크기 축소(M12d 준비): 분모가 같은 분수의 분자 비교, `ring_eq`의 지연 분해, 음수 없는 `linear`. `num.rat` 인증서 약 19 MB → 5.1 MB.
 - **바뀐 동작:** `thy.export`가 들여쓴 JSON 대신 압축 JSON을 쓴다. 해시와 검증 결과는 같고 파일이 작아진다 (`num.rat` 기반 인증서는 들여쓰면 64 MiB 한도를 넘는다).
 
 ### 타입 정의와 상수 명세 (M12b)

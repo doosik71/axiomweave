@@ -221,4 +221,4 @@ M11 이후의 네 이정표는 아래 순서로 진행한다. 각 이정표는 M
 ## 4. 알려진 작은 과제
 
 - **L2D 원시 재귀 정의의 보존성 근거:** [logic-spec §17.3](logic-spec.md#173-메타-성질)의 근거(괴델 β 함수)는 결과 종이 `Nat`인 경우의 결과이다. 결과 종이 다른 종인 원시 재귀(예: $f : \mathit{Nat} \to U$)의 보존성 근거를 확인하고, 필요하면 주장의 범위나 허용 범위를 고친다 ([logic-spec §19.6](logic-spec.md#196-보존성의-근거)에서 발견).
-- **인증서 크기:** (M12c에서 일부 해결) `thy.export`는 압축 JSON을 쓴다. 들여쓴 JSON은 깊은 증명에서 30–60배 컸고, `num.rat`의 인증서는 약 340 MB로 `axw verify`의 한도 64 MiB([kernel-spec §8.5](kernel-spec.md#85-자원-제한))를 넘었다. 압축 JSON에서도 `num.rat`을 가져오는 인증서가 약 19 MB이므로, 실수(M12d) 전에 증명 크기를 줄이는 방법을 검토한다 ([language-spec §20.5](language-spec.md#205-결과)).
+- **인증서 크기:** (M12c에서 일부 해결) `thy.export`는 압축 JSON을 쓴다. 들여쓴 JSON은 깊은 증명에서 30–60배 컸고, `num.rat`의 인증서는 약 340 MB로 `axw verify`의 한도 64 MiB([kernel-spec §8.5](kernel-spec.md#85-자원-제한))를 넘었다. M12d를 시작하며 정수·유리수 증명을 줄여 `num.rat`의 인증서가 약 19 MB에서 5.1 MB가 되었다 ([language-spec §20.5](language-spec.md#205-결과)). 실수 이후에도 크기를 계속 측정한다.

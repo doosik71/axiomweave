@@ -24,10 +24,10 @@ from axiomweave.language.ring import Algebra
 from axiomweave.language.ring import classify as nat_classify
 from axiomweave.lib.arithmetic.divisibility import (
     add_eq_zero_left,
-    add_right_cancel,
     divisibility,
     mul_left_cancel,
 )
+from axiomweave.lib.arithmetic.divisibility import add_right_cancel as nat_add_right_cancel
 from axiomweave.lib.arithmetic.order import le as nat_le
 from axiomweave.lib.arithmetic.order import le_lt_or_eq as nat_le_lt_or_eq
 from axiomweave.lib.arithmetic.order import le_total as nat_le_total
@@ -43,6 +43,7 @@ from axiomweave.lib.numbers.quotient import (
     Fresh,
     Quotient,
     Ring,
+    Split,
     app_of,
     as_prop,
     chain,
@@ -108,7 +109,7 @@ def nat_linear(
     identity = ctx.ring_eq(nadd(lhs, t_sum), nadd(rhs, s_sum))
     z = _fresh(Nat, rhs, s_sum, t_sum)
     both = ctx.trans(identity, ctx.congr(sums, (z, nadd(rhs, z))))
-    return ctx.mp(ctx.spec(ctx.thm(add_right_cancel), t_sum, lhs, rhs), both)
+    return ctx.mp(ctx.spec(ctx.thm(nat_add_right_cancel), t_sum, lhs, rhs), both)
 
 
 # --- the type and its constructor ----------------------------------------------------
@@ -530,20 +531,20 @@ def _succ_factor(ctx: ProofContext, x0: Term) -> tuple[Term, Fact] | None:
     return None
 
 
-def _expand_factored(ctx: ProofContext, t: Term) -> tuple[Term, Term, Fact] | None:
+def _expand_factored(ctx: ProofContext, t: Term) -> Split | None:
     """Like `_expand`, but of_nat(S x) is a product of atoms of_nat(S n) when it can be
     (the denominators of `num.rat` stay products instead of polynomials)."""
     return _expand(ctx, t, True)
 
 
-def _expand(ctx: ProofContext, t: Term, factored: bool = False) -> tuple[Term, Term, Fact] | None:
+def _expand(ctx: ProofContext, t: Term, factored: bool = False) -> Split | None:
     args = app_of(t, mk)
     if args is None:
         return None
     p, q = args
     if q == nzero:
         e, fe = _of_nat_expand(ctx, p, factored)
-        return e, zero, chain(ctx, fe, ctx.spec(ctx.thm(dec_atom), e))
+        return e, None, fe
     split = ctx.spec(ctx.thm(mk_split), p, q)
     ep, fp = _of_nat_expand(ctx, p, factored)
     eq, fq = _of_nat_expand(ctx, q, factored)
@@ -597,6 +598,22 @@ def _prove_add_left_cancel(ctx: ProofContext) -> None:
     moved = ctx.congr(h, (z, add(neg(i0), z)))
     first = ring_eq(ctx, j0, add(neg(i0), add(i0, j0)))
     last = ring_eq(ctx, add(neg(i0), add(i0, k0)), k0)
+    ctx.exact(chain(ctx, first, moved, last))
+
+
+@integer.theorem
+def add_right_cancel() -> Prop:
+    return ForAll([k, i, j], Eq(add(i, k), add(j, k)) >> Eq(i, j))
+
+
+@integer.proof(add_right_cancel)
+def _prove_add_right_cancel(ctx: ProofContext) -> None:
+    k0, i0, j0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h = ctx.intro()
+    z = Var("_z", Int)
+    moved = ctx.congr(h, (z, add(z, neg(k0))))
+    first = ring_eq(ctx, i0, add(add(i0, k0), neg(k0)))
+    last = ring_eq(ctx, add(add(j0, k0), neg(k0)), j0)
     ctx.exact(chain(ctx, first, moved, last))
 
 

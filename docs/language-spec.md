@@ -1772,6 +1772,7 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 ### 20.3. 항등식 증명 `ring_eq`
 
 - `num.int.ring_eq(ctx, t, u)`는 정수 항의 가환환 항등식을 증명한다. 항을 $t = t^{+} + (-t^{-})$(뺄셈 없는 두 항)로 분해하고(`dec_atom`, `dec_add`, `dec_mul`, `dec_neg`), 반환 항등식 $t^{+} + u^{-} = u^{+} + t^{-}$를 `language.ring`의 정규화기로 증명한 뒤 `dec_eq`로 되돌린다. `of_nat(n)` 꼴의 항은 자연수 다항식으로 펼친다. 이때 $\mathrm{of\_nat}(S(m\,n + m + n))$은 $\mathrm{of\_nat}(S\,m) \cdot \mathrm{of\_nat}(S\,n)$으로 인수분해한 꼴을 먼저 시도한다 (`succ_prod`, `Rat`의 분모가 곱으로 남아 다항식이 작다). 실패하면 완전히 펼친 꼴로 다시 시도한다.
+- 음수가 없는 부분항은 분해하지 않는다 ($t^{-}$가 없음). 양쪽 모두 음수가 없으면 $t = u$를 반환 항등식으로 바로 증명한다. 가설을 쓰는 등식 `linear(ctx, lhs, rhs, [(사실, 계수), …])`(lhs − rhs = Σ계수·(sₖ − tₖ))는 음수를 만들지 않도록 lhs + Σcₖtₖ = rhs + Σcₖsₖ를 증명한 뒤 `add_right_cancel`로 소거한다.
 - `num.rat.ring_eq`는 같은 방법을 유리수 원자에 대해 먼저 쓰고, 실패하면 대표로 내려가(`Quotient.reduce_eq`) 분모를 곱한 정수 항등식으로 증명한다. 뒤의 방법은 `1/2 + 1/3 = 5/6` 같은 분수 계산을 처리하며, 원자마다 현재 목표에 대표를 추가한다.
 - `language.ring`의 정규화기는 `Algebra`(상수와 보조 정리 이름의 묶음)를 받아 Nat 밖의 가환 반환에도 쓸 수 있다. 자연수에 대한 동작과 증명은 바뀌지 않는다. 정수에서는 인수분해한 분모가 원자 곱이 되므로 차수 한도를 16으로 둔다 (단위 단항식 한도 40은 같다).
 - 크기 한도를 넘는 항등식은 `TacticError`이다. 일반 대수 구조의 `ring` 전술과 `ctx.ring`의 확장은 M12f·M13의 과제이다.
@@ -1781,7 +1782,7 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 | 분류 | `num.int` | `num.rat` |
 | ---- | --------- | --------- |
 | 표현 | `mk_eq`, `mk_surj`, `<op>_respects`, `<op>_mk` | 같음, `mk_zero`, `inv_mk_pos`·`inv_mk_zero`·`inv_mk_neg` |
-| 환·체 법칙 | `add_zero`, `zero_add`, `add_comm`, `add_assoc`, `add_neg`, `neg_neg`, `mul_one`, `one_mul`, `mul_comm`, `mul_assoc`, `mul_add`, `add_mul`, `mul_zero`, `zero_mul`, `add_left_cancel` | 같음 및 `mul_inv`, `inv_zero`, `zero_ne_one`, `neg_add`, `neg_mul`, `mul_neg`, `neg_mul_neg` |
+| 환·체 법칙 | `add_zero`, `zero_add`, `add_comm`, `add_assoc`, `add_neg`, `neg_neg`, `mul_one`, `one_mul`, `mul_comm`, `mul_assoc`, `mul_add`, `add_mul`, `mul_zero`, `zero_mul`, `add_left_cancel`, `add_right_cancel` | 같음 및 `mul_inv`, `inv_zero`, `zero_ne_one`, `neg_add`, `neg_mul`, `mul_neg`, `neg_mul_neg` |
 | 순서 | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `add_le_add_left`, `mul_nonneg`, `mul_pos`, `zero_lt_one`, `lt_irrefl`, `lt_iff_le_ne`, `of_nat_succ_pos`, `pos_ne_zero` | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `add_le_add_left`, `mul_nonneg`, `zero_lt_one`, `lt_irrefl`, `lt_iff_le_ne` |
 | 결정 가능성 | `eq_dec`, `le_dec`, `lt_dec`, `sign_cases` | `eq_dec`, `le_dec`, `lt_dec` |
 | 정역·소거 | `mul_eq_zero`, `mul_right_cancel`, `mul_succ_cancel`, `of_nat_ne_neg` | — |
@@ -1795,10 +1796,10 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 | 항목 | `num.int` | `num.rat` (가져온 `num.int` 포함) | 예제 (`examples.numbers`) |
 | ---- | --------- | --------------------------------- | ------------------------- |
-| 이 Theory의 선언 | 72 (`typedef` 1, `spec` 4, 정리 67) | 81 (`typedef` 1, `spec` 5, 정리 75) | 16 |
-| 검사 시간 (`check()`) | 약 1.5초 | 약 9초 | 약 15초 (`axw check`) |
-| 인증서 (압축 JSON, 가져온 Theory 포함) | 약 2.5 MB | 약 19 MB | 약 23 MB |
+| 이 Theory의 선언 | 73 (`typedef` 1, `spec` 4, 정리 68) | 81 (`typedef` 1, `spec` 5, 정리 75) | 16 |
+| 검사 시간 (`check()`) | 약 1.5초 | 약 3초 | 약 4초 (`axw check`) |
+| 인증서 (압축 JSON, 가져온 Theory 포함) | 약 2.1 MB | 약 5.1 MB | 약 7.0 MB |
 | 공리 의존 | `arith` 공리 일부, `hol.funext`, `hol.propext` | 같음 | 같음 |
 
-- **Lean 교차 검증** (Lean 4.36.0): 예제 인증서 전체(`num.int`, `num.rat`, 예제)를 내보낸 32 MB의 Lean 파일이 약 36초에 검사된다. 정리 226개의 `#print axioms`가 커널의 공리 의존과 일치하며(`propext`, `Quot.sound`. 후자는 Lean에서 `funext`의 근거이다), `Classical.choice`는 나타나지 않는다.
-- **인증서 크기:** `thy.export`는 M12c부터 압축 JSON을 쓴다 (§8). 들여쓴 JSON으로는 `num.rat`의 인증서가 약 340 MB로 `axw verify`의 한도 64 MiB를 넘는다. 압축 JSON에서도 `num.rat`을 가져오는 인증서는 약 19 MB에서 시작하므로, M12d(실수)에서는 증명 크기를 줄이는 방법(정수 항등식의 보조 정리화 등)을 함께 검토한다.
+- **Lean 교차 검증** (Lean 4.36.0): 예제 인증서 전체(`num.int`, `num.rat`, 예제)를 내보낸 11 MB의 Lean 파일이 약 13초에 검사된다. 정리 227개의 `#print axioms`가 커널의 공리 의존과 일치하며(`propext`, `Quot.sound`. 후자는 Lean에서 `funext`의 근거이다), `Classical.choice`는 나타나지 않는다.
+- **인증서 크기:** `thy.export`는 M12c부터 압축 JSON을 쓴다 (§8). 들여쓴 JSON으로는 `num.rat`의 인증서가 약 340 MB로 `axw verify`의 한도 64 MiB를 넘는다. M12d를 시작하며 증명 크기를 줄였다: 분모가 같은 분수는 분자만 비교하고(`Quotient`의 `direct`), `ring_eq`가 음수 없는 부분항을 분해하지 않으며, `linear`가 음수를 만들지 않는다. `num.rat`의 인증서가 약 19 MB에서 5.1 MB로, 검사 시간이 약 9초에서 3초로 줄었다.

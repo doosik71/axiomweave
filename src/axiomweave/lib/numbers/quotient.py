@@ -114,7 +114,8 @@ def chain(ctx: ProofContext, *facts: Fact) -> Fact:
 class Quotient:
     """A type definition T with mk : S₁ → … → Sₘ → T, `surj` (∀x. ∃r̄. x = mk r̄) and
     `mk_eq` (∀r̄ s̄. mk r̄ = mk s̄ ↔ R(r̄, s̄)); `base` proves R(r̄, s̄) for given
-    representatives (it may fail)."""
+    representatives (it may fail). `direct`, if given, may prove mk r̄ = mk s̄ more
+    cheaply (or return None), e.g. componentwise when the representatives are equal."""
 
     def __init__(
         self,
@@ -125,6 +126,7 @@ class Quotient:
         surj: Theorem,
         mk_eq: Theorem,
         base: Callable[[ProofContext, Sequence[Term], Sequence[Term]], Fact],
+        direct: Callable[[ProofContext, Sequence[Term], Sequence[Term]], Fact | None] | None = None,
     ) -> None:
         self.thy = thy
         self.typedef = typedef
@@ -133,6 +135,7 @@ class Quotient:
         self.surj = surj
         self.mk_eq = mk_eq
         self.base = base
+        self.direct = direct
         self.ops: dict[str, tuple[Any, Theorem, Callable[..., tuple[Term, ...]]]] = {}
 
     # --- representatives -------------------------------------------------------------
@@ -313,8 +316,12 @@ class Quotient:
         cache: dict[Term, tuple[Fact, tuple[Term, ...]]] = {}
         fl, r = self.mk_form(ctx, lhs, cache)
         fr, s = self.mk_form(ctx, rhs, cache)
-        prove = self.base if base is None else base
-        middle = self.mk_eq_of(ctx, r, s, prove(ctx, r, s))
+        middle = None
+        if base is None and self.direct is not None:
+            middle = self.direct(ctx, r, s)
+        if middle is None:
+            prove = self.base if base is None else base
+            middle = self.mk_eq_of(ctx, r, s, prove(ctx, r, s))
         return chain(ctx, fl, middle, ctx.symm(fr))
 
 
@@ -327,6 +334,9 @@ def _domain(typedef: TypeDef) -> tuple[Sort, ...]:
     return tuple(domain)
 
 
+Split = tuple[Term, Term | None, Fact]  # (t⁺, t⁻ or None, fact)
+
+
 class Ring:
     """Commutative ring identities over a number type (`ring_eq`).
 
@@ -334,7 +344,9 @@ class Ring:
     theorems `dec_atom`, `dec_add`, `dec_neg`, `dec_mul` of the theory and an
     `expand` function for terms the type treats specially (an embedding of another
     number type). Then t = u follows from the semiring identity t⁺ + u⁻ = u⁺ + t⁻ and
-    `dec_eq`. Several `expands` are tried in order until the normal forms agree."""
+    `dec_eq`. Subterms without negation are not decomposed (t⁻ is absent, written
+    None), and when neither side has one, t = u is the semiring identity t⁺ = u⁺.
+    Several `expands` are tried in order until the normal forms agree."""
 
     def __init__(
         self,
@@ -343,23 +355,29 @@ class Ring:
         add: Any,
         neg: Any,
         mul: Any,
-        expands: Sequence[Callable[[ProofContext, Term], tuple[Term, Term, Fact] | None]] = (),
+        expands: Sequence[Callable[[ProofContext, Term], Split | None]] = (),
     ) -> None:
         self.prefix = prefix
         self.algebra = algebra
         self.add, self.neg, self.mul = add, neg, mul
         self.expands = tuple(expands)
-        self.expand: Callable[[ProofContext, Term], tuple[Term, Term, Fact] | None] | None = None
+        self.expand: Callable[[ProofContext, Term], Split | None] | None = None
 
     def lemma(self, ctx: ProofContext, name: str, *terms: Term) -> Fact:
         fact = ctx._instance(ctx._resolve(f"{self.prefix}.{name}"), None)
         return ctx.spec(fact, *terms) if terms else fact
 
-    def split(self, ctx: ProofContext, t: Term) -> tuple[Term, Term, Fact]:
-        """(t⁺, t⁻, t = t⁺ + −t⁻)."""
-        zero, one = self.algebra.zero, self.algebra.one
-        if t == zero or t == one:
-            return t, zero, self.lemma(ctx, "dec_atom", t)
+    def _signed(self, ctx: ProofContext, part: Split) -> tuple[Term, Term, Fact]:
+        """(t⁺, t⁻, t = t⁺ + −t⁻), adding t⁻ = 0 to a part without negation."""
+        plus, minus, fact = part
+        if minus is not None:
+            return plus, minus, fact
+        return plus, self.algebra.zero, chain(ctx, fact, self.lemma(ctx, "dec_atom", plus))
+
+    def split(self, ctx: ProofContext, t: Term) -> Split:
+        """(t⁺, t⁻, fact): t = t⁺ + −t⁻, or t = t⁺ when t⁻ is None."""
+        if t == self.algebra.zero or t == self.algebra.one:
+            return t, None, ctx.refl(t)
         if self.expand is not None:
             expanded = self.expand(ctx, t)
             if expanded is not None:
@@ -367,8 +385,12 @@ class Ring:
         node = t._node
         if node[0] == "app" and node[1].name in (self.add.name, self.mul.name):
             a, b = node[2]
-            pa, na, fa = self.split(ctx, a)
-            pb, nb, fb = self.split(ctx, b)
+            left, right = self.split(ctx, a), self.split(ctx, b)
+            if left[1] is None and right[1] is None:
+                plus = node[1](left[0], right[0])
+                return plus, None, congr_args(ctx, node[1], (a, b), (left[2], right[2]))
+            pa, na, fa = self._signed(ctx, left)
+            pb, nb, fb = self._signed(ctx, right)
             moved = congr_args(ctx, node[1], (a, b), (fa, fb))
             name = "dec_add" if node[1].name == self.add.name else "dec_mul"
             law = self.lemma(ctx, name, pa, na, pb, nb)
@@ -376,11 +398,11 @@ class Ring:
             return plus, minus._node[2][0], chain(ctx, moved, law)
         if node[0] == "app" and node[1].name == self.neg.name:
             (a,) = node[2]
-            pa, na, fa = self.split(ctx, a)
+            pa, na, fa = self._signed(ctx, self.split(ctx, a))
             moved = congr_args(ctx, self.neg, (a,), (fa,))
             law = self.lemma(ctx, "dec_neg", pa, na)  # −(a + −b) = b + −a
             return na, pa, chain(ctx, moved, law)
-        return t, zero, self.lemma(ctx, "dec_atom", t)
+        return t, None, ctx.refl(t)
 
     def ring_eq(self, ctx: ProofContext, t: Term, u: Term) -> Fact:
         """t = u for a commutative ring identity."""
@@ -388,8 +410,12 @@ class Ring:
         for expand in self.expands or (None,):
             self.expand = expand
             try:
-                pt, nt, ft = self.split(ctx, t)
-                pu, nu, fu = self.split(ctx, u)
+                left, right = self.split(ctx, t), self.split(ctx, u)
+                if left[1] is None and right[1] is None:
+                    semiring = prove_equal(ctx, left[0], right[0], self.algebra)
+                    return chain(ctx, left[2], semiring, ctx.symm(right[2]))
+                pt, nt, ft = self._signed(ctx, left)
+                pu, nu, fu = self._signed(ctx, right)
                 semiring = prove_equal(ctx, self.add(pt, nu), self.add(pu, nt), self.algebra)
             except TacticError as exc:
                 error = exc
@@ -403,25 +429,19 @@ class Ring:
     def linear(
         self, ctx: ProofContext, lhs: Term, rhs: Term, facts: Sequence[tuple[Fact, Term]]
     ) -> Fact:
-        """lhs = rhs from facts sₖ = tₖ when lhs − rhs = Σ cₖ·(sₖ − tₖ) is a ring identity."""
-        sides = [fact.prop.sides for fact, _ in facts]
-        coeffs = [c for _, c in facts]
-        mentioned = [lhs, rhs, *coeffs, *[x for pair in sides for x in pair]]
-        zs: list[Term] = []
-        for s, _ in sides:
-            zs.append(_fresh(s.sort, *mentioned, *zs))
-
-        def build(values: Sequence[Term]) -> Term:
-            acc = rhs
-            for c, value, (_, t) in zip(coeffs, values, sides, strict=True):
-                acc = self.add(acc, self.mul(c, self.add(value, self.neg(t))))
-            return acc
-
-        current = [s for s, _ in sides]
-        steps = [self.ring_eq(ctx, lhs, build(current))]
-        for index, (fact, _) in enumerate(facts):
-            context = build([*current[:index], zs[index], *current[index + 1 :]])
-            steps.append(ctx.congr(fact, (zs[index], context)))
-            current[index] = sides[index][1]
-        steps.append(self.ring_eq(ctx, build(current), rhs))
-        return chain(ctx, *steps)
+        """lhs = rhs from facts sₖ = tₖ when lhs − rhs = Σ cₖ·(sₖ − tₖ) is a ring identity:
+        lhs + Σcₖtₖ = rhs + Σcₖsₖ by `ring_eq`, then `add_right_cancel` of the theory."""
+        scaled: list[Fact] = []
+        for fact, coeff in facts:
+            s, t = fact.prop.sides
+            z = _fresh(s.sort, coeff, s, t)
+            scaled.append(ctx.congr(fact, (z, self.mul(coeff, z))))
+        sums = scaled[0]
+        for fact in scaled[1:]:
+            (s0, _), (s1, _) = sums.prop.sides, fact.prop.sides
+            sums = congr_args(ctx, self.add, (s0, s1), (sums, fact))
+        s_sum, t_sum = sums.prop.sides
+        identity = self.ring_eq(ctx, self.add(lhs, t_sum), self.add(rhs, s_sum))
+        z = _fresh(lhs.sort, rhs, s_sum, t_sum)
+        both = ctx.trans(identity, ctx.congr(sums, (z, self.add(rhs, z))))
+        return ctx.mp(self.lemma(ctx, "add_right_cancel", t_sum, lhs, rhs), both)
