@@ -516,6 +516,8 @@ def _succ_factor(ctx: ProofContext, x0: Term) -> tuple[Term, Fact] | None:
         return one, ctx.refl(one)
     if kind == "atom":
         return of_nat(succ(x0)), ctx.refl(of_nat(succ(x0)))
+    if kind == "succ" and not x0.free_vars():  # a numeral: 1 + … + 1
+        return _of_nat_expand(ctx, succ(x0))
     if kind == "add":
         left, n0 = args
         if nat_classify(left)[0] == "add":

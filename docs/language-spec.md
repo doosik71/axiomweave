@@ -1803,3 +1803,53 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 - **Lean 교차 검증** (Lean 4.36.0): 예제 인증서 전체(`num.int`, `num.rat`, 예제)를 내보낸 11 MB의 Lean 파일이 약 13초에 검사된다. 정리 227개의 `#print axioms`가 커널의 공리 의존과 일치하며(`propext`, `Quot.sound`. 후자는 Lean에서 `funext`의 근거이다), `Classical.choice`는 나타나지 않는다.
 - **인증서 크기:** `thy.export`는 M12c부터 압축 JSON을 쓴다 (§8). 들여쓴 JSON으로는 `num.rat`의 인증서가 약 340 MB로 `axw verify`의 한도 64 MiB를 넘는다. M12d를 시작하며 증명 크기를 줄였다: 분모가 같은 분수는 분자만 비교하고(`Quotient`의 `direct`), `ring_eq`가 음수 없는 부분항을 분해하지 않으며, `linear`가 음수를 만들지 않는다. `num.rat`의 인증서가 약 19 MB에서 5.1 MB로, 검사 시간이 약 9초에서 3초로 줄었다.
+
+## 21. 실수 라이브러리 (M12d)
+
+> **상태:** 1단계 구현됨 (`axiomweave.lib.numbers.real`, M12d): 타입, 순서, 덧셈과 부호, 유리수 매장과 조밀성, 아르키메데스 성질, 최소 상계. 곱셈·역수·순서체 법칙·제곱근은 2단계에서 더한다. 예제: [examples/numbers/reals.py](../examples/numbers/reals.py). 구성 경로는 [logic-spec.md §19.8](logic-spec.md#198-수-체계의-구성-경로)을 따른다. 단편 `L4T`, 외연 정책(`--policy extensional`, `classical.em` 포함)으로 검증한다.
+
+### 21.1. 구성
+
+- `num.real`의 `Real`은 $\mathit{Rat} \to \mathsf{Prop}$ 위의 `typedef`이며, 술어는 데데킨트 하절단의 네 조건이다: 비어 있지 않음 $\exists q.\, C\,q$, 진부분집합 $\exists q.\, \neg C\,q$, 아래로 닫힘 $\forall q\, r.\ C\,r \to q < r \to C\,q$, 최대 원소 없음 $\forall q.\ C\,q \to \exists r.\ C\,r \land q < r$.
+- 원소가 곧 절단이므로 정수·유리수와 달리 대표와 대표자 독립성 정리가 없다. 연산은 결과 절단을 직접 쓰고, 그것이 절단임(닫힘)을 보인 뒤 T4와 상수 명세로 도입한다. 각 연산의 소속 정리 `mem_<op>`가 $q \in \mathrm{op}(\bar x) \leftrightarrow \ldots$를 준다.
+
+| 연산 | 결과 절단 |
+| ---- | --------- |
+| `of_rat(a)` | $\{q \mid q < a\}$ |
+| `add(x, y)` | $\{q \mid \exists a\, b.\ a \in x \land b \in y \land q < a + b\}$ |
+| `neg(x)` | $\{q \mid \exists r.\ 0 < r \land -q - r \notin x\}$ |
+
+- 같은 절단의 실수는 같다 (`ext`, T2와 `hol.funext`, `hol.propext`).
+- **고전 논리:** Theory는 `classical`을 가져온다. 순서의 전순서성(`le_total`), `lt_iff_le_ne`의 ← 방향, 절단의 경계 근방에 유리수가 있음(`approx`), 그리고 이를 쓰는 $x + (-x) = 0$(`add_neg`)만 `classical.em`에 의존한다. 나머지 정리의 공리 의존에는 `classical.em`이 없다.
+
+### 21.2. API
+
+| 이름 | 의미 |
+| ---- | ---- |
+| `mem(x, q)` | $q$가 $x$의 절단에 속함 ($q < x$) |
+| `le(x, y)` (축약) | $\forall q.\ \mathrm{mem}(x, q) \to \mathrm{mem}(y, q)$ |
+| `lt(x, y)` (축약) | $\exists q.\ \mathrm{mem}(y, q) \land \neg\mathrm{mem}(x, q)$ |
+| `of_rat`, `add`, `neg` (명세 상수), `sub`, `zero`, `one` | 위의 연산, $x - y = x + (-y)$, `of_rat(0)`, `of_rat(1)` |
+| `is_upper(S, u)` | $u$가 집합 $S : \mathit{Real} \to \mathsf{Prop}$의 상계 |
+
+**완비성**은 정리 `lub_exists`로만 제공한다: 비어 있지 않고 위로 유계인 집합 $S$에 최소 상계가 있다. 상한은 절단들의 합집합 $\{q \mid \exists x.\ S\,x \land q \in x\}$이며, 이를 $k = 0$인 T4로 실수로 만든다. 선택과 `classical.em`을 쓰지 않는다. 전체 함수 `sup`은 두지 않는다 (필요하면 M12e에서 규약과 함께 명세한다).
+
+### 21.3. 정리 목록 (1단계)
+
+| 분류 | 정리 |
+| ---- | ---- |
+| 절단 | `cut_nonempty`, `cut_proper`, `cut_down`, `cut_open`, `below_of_out`, `ext` |
+| 순서 | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `lt_irrefl`, `le_of_lt`, `lt_iff_le_ne`, `add_le_add_left`, `zero_lt_one` |
+| 덧셈 | `add_comm`, `add_assoc`, `add_zero`, `add_neg`, `approx` |
+| 유리수 | `of_rat_lt` ($a < b \leftrightarrow$ `of_rat` a < `of_rat` b), `of_rat_inj`, `of_rat_add`, `rat_dense` (두 실수 사이의 유리수), `archimedean` (모든 실수는 어떤 자연수보다 작다) |
+| 완비성 | `lub_exists` |
+
+1단계를 위해 `num.rat`에 순서 보조 정리를 더하였다: `lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`, `lt_or_le`, `le_lt_or_eq`, `not_lt_of_le`, `add_lt_add_left`, `add_lt_add`, `add_pos`, `lt_add_pos`, `sub_pos`, `sub_lt_self`, `neg_lt_neg`, `mid_gt`·`mid_lt`(중점 `mid(a, b)` = (a + b)/2), `half_pos`, `half_add_half`, `mul_lt_mul_pos`, `archimedean`, `of_nat_succ`, `add_right_cancel`과 `linear`(가설의 일차 결합으로 등식을 증명).
+
+### 21.4. 결과 (1단계)
+
+이 절은 비규범적이다 (2026-12-01).
+
+- `num.real`의 선언 38개(`typedef` 1, `spec` 3, 정리 34), 검사 약 5초, 인증서(가져온 Theory 포함, 압축 JSON) 약 10 MB. 그중 `num.real`의 선언은 약 1.3 MB이다.
+- **Lean 교차 검증** (Lean 4.36.0): `num.real` 인증서 전체가 약 24초에 검사되고 `#print axioms`가 커널과 일치한다. `Classical.choice`는 `classical.em`을 쓰는 정리(`le_total`, `lt_iff_le_ne`, `approx`, `add_neg`, 그리고 `classical.dne`, `classical.peirce`)에만 나타난다. Lean은 `Classical.em`을 `Classical.choice`로 증명하기 때문이며(interop-spec §3.6의 대응), AxiomWeave의 공리 의존에는 선택 원리가 없다.
+- **증명 크기:** 실수 증명에 필요한 유리수 항등식은 원자에 대한 ∀-보조 정리로 한 번 증명하고 인스턴스로 쓴다 (`gap_two`, `gap_neg`, `two_quarters`, `half_quarter`). 큰 항을 정규화하지 않으므로 증명이 작다 (예: `of_rat_add` 3.1 MB → 0.02 MB).

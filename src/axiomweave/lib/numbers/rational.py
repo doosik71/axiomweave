@@ -1419,3 +1419,472 @@ def _prove_of_nat_le(ctx: ProofContext) -> None:
     with ctx.focus():
         h = ctx.intro()
         ctx.exact(ctx.mp(ctx.and_right(to_int), ctx.mp(ctx.and_right(to_rat), h)))
+
+
+# --- more order lemmas (used by the Dedekind reals, M12d) --------------------------------
+
+
+def half(t: Term) -> Term:
+    """t / 2, written t · (1/2)."""
+    return mul(t, literal(1, 2))
+
+
+def mid(a: Term, b: Term) -> Term:
+    """The midpoint (a + b) / 2."""
+    return half(add(a, b))
+
+
+def _iff(ctx: ProofContext, handle: Any, *terms: Term) -> tuple[Fact, Fact]:
+    both = ctx.spec(ctx.thm(handle), *terms)
+    return ctx.and_left(both), ctx.and_right(both)
+
+
+@rational.theorem
+def le_of_lt() -> Prop:
+    return ForAll([x, y], lt(x, y) >> le(x, y))
+
+
+@rational.proof(le_of_lt)
+def _prove_le_of_lt(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    forward, _ = _iff(ctx, lt_iff_le_ne, x0, y0)
+    ctx.exact(ctx.and_left(ctx.mp(forward, ctx.intro())))
+
+
+@rational.theorem
+def ne_of_lt() -> Prop:
+    return ForAll([x, y], lt(x, y) >> ~Eq(x, y))
+
+
+@rational.proof(ne_of_lt)
+def _prove_ne_of_lt(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    forward, _ = _iff(ctx, lt_iff_le_ne, x0, y0)
+    ctx.exact(ctx.and_right(ctx.mp(forward, ctx.intro())))
+
+
+def _lt_of(ctx: ProofContext, x0: Term, y0: Term, below: Fact, different: Fact) -> Fact:
+    _, backward = _iff(ctx, lt_iff_le_ne, x0, y0)
+    return ctx.mp(backward, ctx.and_intro(below, different))
+
+
+@rational.theorem
+def lt_of_lt_of_le() -> Prop:
+    return ForAll([x, y, z], lt(x, y) >> (le(y, z) >> lt(x, z)))
+
+
+@rational.proof(lt_of_lt_of_le)
+def _prove_lt_of_lt_of_le(ctx: ProofContext) -> None:
+    x0, y0, z0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    below = ctx.mp(ctx.spec(ctx.thm(le_of_lt), x0, y0), h1)
+    total = ctx.mp(ctx.mp(ctx.spec(ctx.thm(le_trans), x0, y0, z0), below), h2)
+    different = ctx.have(~Eq(x0, z0))
+    with ctx.focus():
+        same = ctx.intro()
+        back = ctx.subst(ctx.symm(same), h2)  # le y x
+        equal = ctx.mp(ctx.mp(ctx.spec(ctx.thm(le_antisymm), x0, y0), below), back)
+        ctx.exact(ctx.mp(ctx.mp(ctx.spec(ctx.thm(ne_of_lt), x0, y0), h1), equal))
+    ctx.exact(_lt_of(ctx, x0, z0, total, different))
+
+
+@rational.theorem
+def lt_of_le_of_lt() -> Prop:
+    return ForAll([x, y, z], le(x, y) >> (lt(y, z) >> lt(x, z)))
+
+
+@rational.proof(lt_of_le_of_lt)
+def _prove_lt_of_le_of_lt(ctx: ProofContext) -> None:
+    x0, y0, z0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    above = ctx.mp(ctx.spec(ctx.thm(le_of_lt), y0, z0), h2)
+    total = ctx.mp(ctx.mp(ctx.spec(ctx.thm(le_trans), x0, y0, z0), h1), above)
+    different = ctx.have(~Eq(x0, z0))
+    with ctx.focus():
+        same = ctx.intro()
+        back = ctx.subst(same, h1)  # le z y
+        equal = ctx.mp(ctx.mp(ctx.spec(ctx.thm(le_antisymm), y0, z0), above), back)
+        ctx.exact(ctx.mp(ctx.mp(ctx.spec(ctx.thm(ne_of_lt), y0, z0), h2), equal))
+    ctx.exact(_lt_of(ctx, x0, z0, total, different))
+
+
+@rational.theorem
+def lt_trans() -> Prop:
+    return ForAll([x, y, z], lt(x, y) >> (lt(y, z) >> lt(x, z)))
+
+
+@rational.proof(lt_trans)
+def _prove_lt_trans(ctx: ProofContext) -> None:
+    x0, y0, z0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    above = ctx.mp(ctx.spec(ctx.thm(le_of_lt), y0, z0), h2)
+    ctx.exact(ctx.mp(ctx.mp(ctx.spec(ctx.thm(lt_of_lt_of_le), x0, y0, z0), h1), above))
+
+
+@rational.theorem
+def lt_or_le() -> Prop:
+    """x < y or y ≤ x (without classical.em)."""
+    return ForAll([x, y], lt(x, y) | le(y, x))
+
+
+@rational.proof(lt_or_le)
+def _prove_lt_or_le(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    below, above = ctx.cases(ctx.spec(ctx.thm(le_total), x0, y0))
+    with ctx.focus():
+        same, different = ctx.cases(ctx.spec(ctx.thm(eq_dec), x0, y0))
+        with ctx.focus():
+            ctx.right()
+            ctx.rewrite(same)
+            ctx.exact(ctx.spec(ctx.thm(le_refl), y0))
+        with ctx.focus():
+            ctx.left()
+            ctx.exact(_lt_of(ctx, x0, y0, below, different))
+    with ctx.focus():
+        ctx.right()
+        ctx.exact(above)
+
+
+@rational.theorem
+def not_lt_of_le() -> Prop:
+    return ForAll([x, y], le(x, y) >> ~lt(y, x))
+
+
+@rational.proof(not_lt_of_le)
+def _prove_not_lt_of_le(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    loop = ctx.mp(ctx.mp(ctx.spec(ctx.thm(lt_of_le_of_lt), x0, y0, x0), h1), h2)
+    ctx.exact(ctx.mp(ctx.spec(ctx.thm(lt_irrefl), x0), loop))
+
+
+@rational.theorem
+def add_lt_add_left() -> Prop:
+    return ForAll([x, y, z], lt(x, y) >> lt(add(z, x), add(z, y)))
+
+
+@rational.proof(add_lt_add_left)
+def _prove_add_lt_add_left(ctx: ProofContext) -> None:
+    x0, _, z0 = ctx.intro(), ctx.intro(), ctx.intro()
+    m0, n0, e = _obtain2(ctx, ctx.intro())
+    ctx.exists(m0)
+    ctx.exists(n0)
+    part = mk(S(m0), n0)
+    w = Var("_w", Rat)
+    step = ring_eq(ctx, add(add(z0, x0), part), add(z0, add(x0, part)))
+    ctx.exact(ctx.trans(step, ctx.congr(e, (w, add(z0, w)))))
+
+
+@rational.theorem
+def lt_add_pos() -> Prop:
+    """0 < e → x < x + e."""
+    return ForAll([x, y], lt(zero, y) >> lt(x, add(x, y)))
+
+
+@rational.proof(lt_add_pos)
+def _prove_lt_add_pos(ctx: ProofContext) -> None:
+    x0, _ = ctx.intro(), ctx.intro()
+    m0, n0, f = _obtain2(ctx, ctx.intro())  # 0 + δ = e
+    ctx.exists(m0)
+    ctx.exists(n0)
+    part = mk(S(m0), n0)
+    w = Var("_w", Rat)
+    step = ring_eq(ctx, add(x0, part), add(x0, add(zero, part)))
+    ctx.exact(ctx.trans(step, ctx.congr(f, (w, add(x0, w)))))
+
+
+@rational.theorem
+def sub_pos() -> Prop:
+    """x < y ↔ 0 < y − x."""
+    return ForAll([x, y], Iff(lt(x, y), lt(zero, sub(y, x))))
+
+
+@rational.proof(sub_pos)
+def _prove_sub_pos(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    w = Var("_w", Rat)
+    ctx.split()
+    with ctx.focus():
+        m0, n0, e = _obtain2(ctx, ctx.intro())  # x + δ = y
+        ctx.exists(m0)
+        ctx.exists(n0)
+        part = mk(S(m0), n0)
+        step = ring_eq(ctx, add(zero, part), sub(add(x0, part), x0))
+        ctx.exact(ctx.trans(step, ctx.congr(e, (w, sub(w, x0)))))
+    with ctx.focus():
+        m0, n0, f = _obtain2(ctx, ctx.intro())  # 0 + δ = y − x
+        ctx.exists(m0)
+        ctx.exists(n0)
+        part = mk(S(m0), n0)
+        ctx.exact(
+            chain(
+                ctx,
+                ring_eq(ctx, add(x0, part), add(x0, add(zero, part))),
+                ctx.congr(f, (w, add(x0, w))),
+                ring_eq(ctx, add(x0, sub(y0, x0)), y0),
+            )
+        )
+
+
+@rational.theorem
+def neg_lt_neg() -> Prop:
+    return ForAll([x, y], lt(x, y) >> lt(neg(y), neg(x)))
+
+
+@rational.proof(neg_lt_neg)
+def _prove_neg_lt_neg(ctx: ProofContext) -> None:
+    x0, _ = ctx.intro(), ctx.intro()
+    m0, n0, e = _obtain2(ctx, ctx.intro())  # x + δ = y
+    ctx.exists(m0)
+    ctx.exists(n0)
+    part = mk(S(m0), n0)
+    w = Var("_w", Rat)
+    moved = ctx.symm(ctx.congr(e, (w, add(neg(w), part))))  # −y + δ = −(x + δ) + δ
+    ctx.exact(ctx.trans(moved, ring_eq(ctx, add(neg(add(x0, part)), part), neg(x0))))
+
+
+@rational.theorem
+def mid_gt() -> Prop:
+    """x < y → x < (x + y)/2."""
+    return ForAll([x, y], lt(x, y) >> lt(x, mid(x, y)))
+
+
+@rational.theorem
+def mid_lt() -> Prop:
+    """x < y → (x + y)/2 < y."""
+    return ForAll([x, y], lt(x, y) >> lt(mid(x, y), y))
+
+
+def _prove_mid(ctx: ProofContext, upper: bool) -> None:
+    x0, _ = ctx.intro(), ctx.intro()
+    m0, n0, e = _obtain2(ctx, ctx.intro())  # x + δ = y
+    part = mk(S(m0), n0)
+    small = mk(S(m0), den(n0, numeral(1)))  # δ/2
+    ctx.exists(m0)
+    ctx.exists(den(n0, numeral(1)))
+    w = Var("_w", Rat)
+    expanded = add(x0, part)
+    if not upper:  # x + δ/2 = (x + y)/2
+        step = ring_eq(ctx, add(x0, small), mid(x0, expanded))
+        ctx.exact(ctx.trans(step, ctx.congr(e, (w, mid(x0, w)))))
+    else:  # (x + y)/2 + δ/2 = y
+        ctx.exact(
+            chain(
+                ctx,
+                ctx.symm(ctx.congr(e, (w, add(mid(x0, w), small)))),
+                ring_eq(ctx, add(mid(x0, expanded), small), expanded),
+                e,
+            )
+        )
+
+
+rational.proof(mid_gt)(lambda ctx: _prove_mid(ctx, False))
+rational.proof(mid_lt)(lambda ctx: _prove_mid(ctx, True))
+
+
+@rational.theorem
+def half_pos() -> Prop:
+    return ForAll(x, lt(zero, x) >> lt(zero, half(x)))
+
+
+@rational.proof(half_pos)
+def _prove_half_pos(ctx: ProofContext) -> None:
+    ctx.intro()
+    m0, n0, f = _obtain2(ctx, ctx.intro())  # 0 + δ = x
+    ctx.exists(m0)
+    ctx.exists(den(n0, numeral(1)))
+    w = Var("_w", Rat)
+    small = mk(S(m0), den(n0, numeral(1)))
+    step = ring_eq(ctx, add(zero, small), half(add(zero, mk(S(m0), n0))))
+    ctx.exact(ctx.trans(step, ctx.congr(f, (w, half(w)))))
+
+
+@rational.theorem
+def mul_lt_mul_pos() -> Prop:
+    """x < y → 0 < z → x·z < y·z."""
+    return ForAll([x, y, z], lt(x, y) >> (lt(zero, z) >> lt(mul(x, z), mul(y, z))))
+
+
+@rational.proof(mul_lt_mul_pos)
+def _prove_mul_lt_mul_pos(ctx: ProofContext) -> None:
+    x0, _, _ = ctx.intro(), ctx.intro(), ctx.intro()
+    m1, n1, e1 = _obtain2(ctx, ctx.intro())  # x + δ1 = y
+    m2, n2, e2 = _obtain2(ctx, ctx.intro())  # 0 + δ2 = z
+    ctx.exists(den(m1, m2))
+    ctx.exists(den(n1, n2))
+    ctx.rewrite(e1, reverse=True)
+    ctx.rewrite(e2, reverse=True)
+    first, second = mk(S(m1), n1), add(zero, mk(S(m2), n2))
+    lhs = add(mul(x0, second), mk(S(den(m1, m2)), den(n1, n2)))
+    ctx.exact(ring_eq(ctx, lhs, mul(add(x0, first), second)))
+
+
+@rational.theorem
+def archimedean() -> Prop:
+    """Every rational number is below a natural number."""
+    k_ = Var("k", Nat)
+    return ForAll(x, Exists(k_, lt(x, of_nat(k_))))
+
+
+@rational.proof(archimedean)
+def _prove_archimedean(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    (p0, n0), ex = Q.obtain(ctx, x0)
+    (a0, b0), ep = I.Q.obtain(ctx, p0)
+    ctx.rewrite(ex)
+    ctx.rewrite(ep)
+    ctx.exists(succ(a0))
+    top = nadd(nadd(nmul(a0, n0), n0), b0)
+    ctx.exists(top)
+    ctx.exists(n0)
+    value = mk(I.mk(a0, b0), n0)
+    ctx.exact(ring_eq(ctx, add(value, mk(S(top), n0)), of_nat(succ(a0))))
+
+
+@rational.theorem
+def le_lt_or_eq() -> Prop:
+    return ForAll([x, y], le(x, y) >> (lt(x, y) | Eq(x, y)))
+
+
+@rational.proof(le_lt_or_eq)
+def _prove_le_lt_or_eq(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    below = ctx.intro()
+    same, different = ctx.cases(ctx.spec(ctx.thm(eq_dec), x0, y0))
+    with ctx.focus():
+        ctx.right()
+        ctx.exact(same)
+    with ctx.focus():
+        ctx.left()
+        ctx.exact(_lt_of(ctx, x0, y0, below, different))
+
+
+@rational.theorem
+def add_lt_add() -> Prop:
+    a, b, c, d = (Var(name, Rat) for name in "abcd")
+    return ForAll([a, b, c, d], lt(a, b) >> (lt(c, d) >> lt(add(a, c), add(b, d))))
+
+
+@rational.proof(add_lt_add)
+def _prove_add_lt_add(ctx: ProofContext) -> None:
+    a0, b0, c0, d0 = (ctx.intro() for _ in range(4))
+    h1, h2 = ctx.intro(), ctx.intro()
+    first = ctx.mp(ctx.spec(ctx.thm(add_lt_add_left), c0, d0, a0), h2)  # a + c < a + d
+    shifted = ctx.mp(ctx.spec(ctx.thm(add_lt_add_left), a0, b0, d0), h1)  # d + a < d + b
+    w = Var("_w", Rat)
+    turned = ctx.subst(ring_eq(ctx, add(d0, a0), add(a0, d0)), shifted, (w, lt(w, add(d0, b0))))
+    second = ctx.subst(ring_eq(ctx, add(d0, b0), add(b0, d0)), turned, (w, lt(add(a0, d0), w)))
+    ctx.exact(
+        ctx.mp(
+            ctx.mp(ctx.spec(ctx.thm(lt_trans), add(a0, c0), add(a0, d0), add(b0, d0)), first),
+            second,
+        )
+    )
+
+
+@rational.theorem
+def add_pos() -> Prop:
+    return ForAll([x, y], lt(zero, x) >> (lt(zero, y) >> lt(zero, add(x, y))))
+
+
+@rational.proof(add_pos)
+def _prove_add_pos(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    both = ctx.mp(ctx.mp(ctx.spec(ctx.thm(add_lt_add), zero, x0, zero, y0), h1), h2)
+    w = Var("_w", Rat)
+    ctx.exact(ctx.subst(ring_eq(ctx, add(zero, zero), zero), both, (w, lt(w, add(x0, y0)))))
+
+
+@rational.theorem
+def sub_lt_self() -> Prop:
+    """0 < y → x − y < x."""
+    return ForAll([x, y], lt(zero, y) >> lt(sub(x, y), x))
+
+
+@rational.proof(sub_lt_self)
+def _prove_sub_lt_self(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    up = ctx.mp(ctx.spec(ctx.thm(lt_add_pos), sub(x0, y0), y0), ctx.intro())
+    w = Var("_w", Rat)
+    back = ring_eq(ctx, add(sub(x0, y0), y0), x0)
+    ctx.exact(ctx.subst(back, up, (w, lt(sub(x0, y0), w))))
+
+
+@rational.theorem
+def half_add_half() -> Prop:
+    return ForAll(x, Eq(add(half(x), half(x)), x))
+
+
+@rational.proof(half_add_half)
+def _prove_half_add_half(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    ctx.exact(ring_eq(ctx, add(half(x0), half(x0)), x0))
+
+
+@rational.theorem
+def add_right_cancel() -> Prop:
+    return ForAll([z, x, y], Eq(add(x, z), add(y, z)) >> Eq(x, y))
+
+
+@rational.proof(add_right_cancel)
+def _prove_add_right_cancel(ctx: ProofContext) -> None:
+    z0, x0, y0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h = ctx.intro()
+    w = Var("_w", Rat)
+    first = ring_eq(ctx, x0, add(add(x0, z0), neg(z0)))
+    last = ring_eq(ctx, add(add(y0, z0), neg(z0)), y0)
+    ctx.exact(chain(ctx, first, ctx.congr(h, (w, add(w, neg(z0)))), last))
+
+
+def linear(ctx: ProofContext, lhs: Term, rhs: Term, facts: Any) -> Fact:
+    """lhs = rhs from facts sₖ = tₖ and coefficients cₖ when lhs − rhs = Σcₖ(sₖ − tₖ) is a
+    ring identity over Rat atoms."""
+    return RING.linear(ctx, lhs, rhs, facts)
+
+
+@rational.theorem
+def of_nat_succ() -> Prop:
+    return ForAll(n, Eq(of_nat(succ(n)), add(of_nat(n), one)))
+
+
+@rational.proof(of_nat_succ)
+def _prove_of_nat_succ(ctx: ProofContext) -> None:
+    n0 = ctx.intro()
+    ctx.exact(Q.reduce_eq(ctx, of_nat(succ(n0)), add(of_nat(n0), one)))
+
+
+@rational.theorem
+def two_quarters() -> Prop:
+    """t − (t/4 + t/4) = t/2."""
+    quarter = half(half(x))
+    return ForAll(x, Eq(sub(x, add(quarter, quarter)), half(x)))
+
+
+@rational.proof(two_quarters)
+def _prove_two_quarters(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    facts = [
+        (ctx.spec(ctx.thm(half_add_half), x0), neg(one)),
+        (ctx.spec(ctx.thm(half_add_half), half(x0)), neg(one)),
+    ]
+    quarter = half(half(x0))
+    ctx.exact(linear(ctx, sub(x0, add(quarter, quarter)), half(x0), facts))
+
+
+@rational.theorem
+def half_quarter() -> Prop:
+    """t − (t/2 + t/4) = t/4."""
+    quarter = half(half(x))
+    return ForAll(x, Eq(sub(x, add(half(x), quarter)), quarter))
+
+
+@rational.proof(half_quarter)
+def _prove_half_quarter(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    facts = [
+        (ctx.spec(ctx.thm(half_add_half), x0), neg(one)),
+        (ctx.spec(ctx.thm(half_add_half), half(x0)), neg(one)),
+    ]
+    quarter = half(half(x0))
+    ctx.exact(linear(ctx, sub(x0, add(half(x0), quarter)), quarter, facts))

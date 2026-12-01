@@ -4,6 +4,13 @@
 
 ## 미배포 (Unreleased)
 
+### 데데킨트 실수 1단계 (M12d)
+
+- 라이브러리 `num.real` ([language-spec §21](docs/language-spec.md#21-실수-라이브러리-m12d)): 유리수의 데데킨트 하절단 위의 `typedef` `Real`, T4와 상수 명세로 정의한 `of_rat`, `add`, `neg`. 순서(`le`, `lt` 축약)와 전순서성, 덧셈의 가환군 법칙, 유리수 매장의 순서·덧셈 보존과 단사성, 조밀성, 아르키메데스 성질, 최소 상계의 존재 `lub_exists`.
+- `classical.em`은 `le_total`, `lt_iff_le_ne`, `approx`, `add_neg`에서만 쓰이며 공리 의존에 나타난다. 선택 원리는 쓰지 않는다 (Lean 교차 검증에서는 `Classical.em`을 통해서만 `Classical.choice`가 보인다).
+- `num.rat`에 순서 보조 정리(추이, 비교, 중점, 반, 양수 곱, 아르키메데스 성질 등)와 `linear`를 더하였다.
+- 예제 `examples/numbers/reals.py`.
+
 ### 정수와 유리수 (M12c)
 
 - 라이브러리 `axiomweave.lib.numbers` ([language-spec §20](docs/language-spec.md#20-정수와-유리수-라이브러리-m12c)): 정수 `num.int`(자연수 쌍의 동치류)와 유리수 `num.rat`(분모가 양수인 정수 분수의 동치류). 새 공리 없이 `typedef`, T4, 상수 명세로 구성하며, 공리 의존은 `arith`의 공리와 `hol.funext`, `hol.propext`뿐이다.

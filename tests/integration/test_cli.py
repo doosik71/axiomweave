@@ -478,3 +478,10 @@ def test_numbers_example() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERIFIED  examples.numbers.zero_or_inverse" in result.stdout
     assert "VERIFIED  num.rat.mul_inv" in result.stdout
+
+
+def test_reals_example() -> None:
+    example = ROOT / "examples" / "numbers" / "reals.py"
+    result = axw("check", str(example), "--policy", "extensional")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  examples.reals.sup_below_one" in result.stdout
