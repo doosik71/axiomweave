@@ -1052,6 +1052,14 @@ class ProofContext:
             raise TacticError(f"ring: not a polynomial identity: lhs - rhs = {check.difference}")
         return prove_equal(self, t, u)
 
+    def linarith(self, using: Sequence[Fact] = ()) -> None:
+        """Close a goal a < b, a ≤ b, a = b or ⊥ of a number sort (Int, Rat, Real) that
+        follows linearly from the comparisons among the hypotheses and `using`
+        (language-spec §23.4)."""
+        from axiomweave.language.linarith import linarith
+
+        linarith(self, using)
+
     def _number_ring(self, t: Term, u: Term) -> Fact:
         """ring over a registered number sort: an optional SymPy pre-check, then the
         library's prover, whose proof the kernel checks (language-spec §23)."""

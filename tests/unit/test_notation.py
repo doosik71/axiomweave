@@ -58,8 +58,9 @@ def test_int_literals_take_the_sort_of_the_term() -> None:
     assert 1 + x == RE.add(RE.one, x)
     assert 2 - x == RE.sub(RE.add(RE.one, RE.one), x)
     assert (0 <= x) == RE.le(RE.zero, x)
-    assert i * 3 == I.mul(i, Int(3))
-    assert p + 2 == R.add(p, Rat(2))
+    # notation ints are binary numerals of 0 and 1 in every sort; Int(n), Rat(n) stay as they are
+    assert i * 3 == I.mul(i, I.add(I.add(I.one, I.one), I.one))
+    assert p + 2 == R.add(p, R.add(R.one, R.one))
     assert m + 2 == PE.add(m, PE.numeral(2))
     assert Real(0) == RE.zero
     assert Real(-1) == RE.neg(RE.one)

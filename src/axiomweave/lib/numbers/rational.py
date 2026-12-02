@@ -20,7 +20,9 @@ from typing import Any
 from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Term, Theory, Var
 from axiomweave.core.expressions import _fresh_name
 from axiomweave.errors import AxwTypeError, TacticError
-from axiomweave.language.notation import register, view_of
+from axiomweave.language.linarith import LinearLaws, rule
+from axiomweave.language.linform import declare_identities
+from axiomweave.language.notation import binary_literal, register, view_of
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.language.ring import Algebra, prove_equal
 from axiomweave.lib.arithmetic.divisibility import add_eq_zero_left
@@ -2433,6 +2435,11 @@ def _constant(term: Term) -> Fraction | None:
     return None
 
 
+def _binary(value: int) -> Term:
+    """A Python int in the notation: a binary numeral of 0 and 1 (`Int(n)` stays unary)."""
+    return binary_literal(value, zero, one, add, mul, neg)
+
+
 register(
     Rat,
     __name__,
@@ -2441,7 +2448,71 @@ register(
     neg=neg,
     le=le,
     lt=lt,
-    literal=literal,
+    literal=_binary,
     ring=ring_eq,
     view=view_of(add, mul, neg, _constant),
+)
+
+
+# --- order laws for linarith (M12f, language-spec §23.4) ---------------------------------------
+
+
+@rational.theorem
+def sub_nonneg() -> Prop:
+    return ForAll([x, y], le(x, y) >> le(zero, sub(y, x)))
+
+
+@rational.proof(sub_nonneg)
+def _prove_sub_nonneg(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    m0, rest = ctx.obtain(ctx.intro())
+    n0, e = ctx.obtain(rest)  # x + m/(n + 1) = y
+    ctx.exists(m0)
+    ctx.exists(n0)
+    ctx.exact(linear(ctx, add(zero, mk(I.of_nat(m0), n0)), sub(y0, x0), [(e, one)]))
+
+
+@rational.theorem
+def add_nonneg() -> Prop:
+    return ForAll([x, y], le(zero, x) >> (le(zero, y) >> le(zero, add(x, y))))
+
+
+@rational.proof(add_nonneg)
+def _prove_add_nonneg(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    hx, hy = ctx.intro(), ctx.intro()
+    w = Var("_w", Rat)
+    pos_x, zero_x = ctx.cases(_use(ctx, le_lt_or_eq, (zero, x0), hx))
+    with ctx.focus():
+        pos_y, zero_y = ctx.cases(_use(ctx, le_lt_or_eq, (zero, y0), hy))
+        with ctx.focus():
+            both = _use(ctx, add_pos, (x0, y0), pos_x, pos_y)
+            ctx.exact(_use(ctx, le_of_lt, (zero, add(x0, y0)), both))
+        with ctx.focus():
+            same = linear(ctx, x0, add(x0, y0), [(zero_y, one)])  # y = 0
+            ctx.exact(ctx.subst(same, hx, (w, le(zero, w))))
+    with ctx.focus():
+        same = linear(ctx, y0, add(x0, y0), [(zero_x, one)])  # x = 0
+        ctx.exact(ctx.subst(same, hy, (w, le(zero, w))))
+
+
+register(
+    Rat,
+    __name__,
+    linarith=LinearLaws(
+        zero_lt_one=rule(zero_lt_one),
+        lt_irrefl=rule(lt_irrefl),
+        le_refl=rule(le_refl),
+        le_of_lt=rule(le_of_lt),
+        lt_or_le=rule(lt_or_le),
+        le_antisymm=rule(le_antisymm),
+        sub_pos=rule(sub_pos, iff="left"),
+        sub_nonneg=rule(sub_nonneg),
+        add_pos=rule(add_pos),
+        add_pos_of_nonneg=rule(add_pos_of_nonneg),
+        add_nonneg=rule(add_nonneg),
+        mul_pos=rule(mul_pos),
+        mul_nonneg=rule(mul_nonneg),
+        identities=declare_identities(rational, Rat, add, mul, neg, zero, one, ring_eq),
+    ),
 )

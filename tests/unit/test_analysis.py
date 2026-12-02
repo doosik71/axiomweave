@@ -20,6 +20,8 @@ from axiomweave.lib.numbers.real import Real
 NO_EM = {
     "abs_exists", "eventually_and", "lt_trans", "lt_of_lt_of_le", "lt_of_le_of_lt",
     "continuous_id", "continuous_comp", "continuous_on_of_at", "tends_comp",
+    # identities of linarith's normalizer that only use the additive group laws (M12f)
+    "lin_add_zero", "lin_assoc", "lin_comm", "lin_swap", "lin_zero_add",
 }  # fmt: skip
 
 

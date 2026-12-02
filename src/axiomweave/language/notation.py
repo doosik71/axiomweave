@@ -36,6 +36,7 @@ class NumberSystem:
     literal: Callable[[int], Term] | None = None
     ring: "Callable[[ProofContext, Term, Term], Fact] | None" = None
     view: View | None = field(default=None)
+    linarith: Any = None  # LinearLaws of axiomweave.language.linarith
 
 
 _SYSTEMS: dict[Sort, NumberSystem] = {}
@@ -113,6 +114,28 @@ def view_of(add: Any, mul: Any, neg: Any, constant: Callable[[Term], Any]) -> Vi
         return None
 
     return view
+
+
+def binary_literal(
+    value: int,
+    zero: Term,
+    one: Term,
+    add: Callable[..., Any],
+    mul: Callable[..., Any],
+    neg: Callable[..., Any],
+) -> Term:
+    """The integer `value` built from 0 and 1 in binary (2 = 1 + 1, 2k, 2k + 1), so that the
+    proofs of ring and linarith grow with its digits."""
+    if type(value) is not int:
+        raise AxwTypeError(f"a literal expects an int, got {value!r}")
+    if value < 0:
+        return neg(binary_literal(-value, zero, one, add, mul, neg))  # type: ignore[no-any-return]
+    if value <= 1:
+        return zero if value == 0 else one
+    two = add(one, one)
+    half, rest = divmod(value, 2)
+    doubled = two if half == 1 else mul(two, binary_literal(half, zero, one, add, mul, neg))
+    return add(doubled, one) if rest else doubled  # type: ignore[no-any-return]
 
 
 def power(base: Term, exponent: object) -> Any:

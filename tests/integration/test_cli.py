@@ -504,3 +504,4 @@ def test_notation_example() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERIFIED  examples.notation.square_nonnegative" in result.stdout
     assert "VERIFIED  examples.notation.binomial" in result.stdout
+    assert "VERIFIED  examples.notation.two_constraints" in result.stdout

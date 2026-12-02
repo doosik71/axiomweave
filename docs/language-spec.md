@@ -246,21 +246,21 @@ report = thy.check(allowed_axioms=None)
 
 ### 6.3. 목표 전술
 
-| 전술                       | 현재 목표 ($\Gamma \vdash \cdot$)                   | 결과                                                                                                               |
-| -------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `ctx.intro(name=None)`     | $A \to B$                                           | 목표를 $\Gamma, h : A \vdash B$로 바꾸고 가정 $h$의 `Fact`를 반환                                                  |
-| `ctx.split()`              | $A \land B$                                         | 목표를 $\Gamma \vdash A$, $\Gamma \vdash B$ 두 개로 바꿈 (이 순서)                                                 |
-| `ctx.left()`               | $A \lor B$                                          | 목표를 $\Gamma \vdash A$로 바꿈                                                                                    |
-| `ctx.right()`              | $A \lor B$                                          | 목표를 $\Gamma \vdash B$로 바꿈                                                                                    |
-| `ctx.cases(f, names=None)` | 임의의 $C$, $f : A \lor B$                          | 목표를 $\Gamma, h_1 : A \vdash C$, $\Gamma, h_2 : B \vdash C$ 두 개로 바꾸고 ($h_1$의 `Fact`, $h_2$의 `Fact`) 반환 |
-| `ctx.exfalso()`            | 임의의 $A$                                          | 목표를 $\Gamma \vdash \bot$로 바꿈                                                                                 |
-| `ctx.apply(f)`             | $B$, $f : A_1 \to \ldots \to A_n \to B$ ($n \ge 1$) | 목표를 $\Gamma \vdash A_1$, …, $\Gamma \vdash A_n$로 바꿈                                                          |
-| `ctx.exact(f)`             | $A$, `f.prop == A`                                  | 현재 목표를 닫음                                                                                                   |
-| `ctx.assumption()`         | $A$                                                 | $\Gamma$에 $A$와 같은 가정이 있으면 가장 최근의 것으로 목표를 닫음                                                 |
-| `ctx.have(A, name=None)`   | 임의의 $B$                                          | 목표를 $\Gamma \vdash A$, $\Gamma, h : A \vdash B$ 두 개로 바꾸고 가정 $h$의 `Fact`를 반환                         |
-| `ctx.prove(lemmas=None, induction_depth=None, max_plans=None)` | 임의의 $A$ | `intro`, `induction`, `auto`, `ring`의 계획을 시험 문맥에서 찾아 목표를 닫고 계획을 돌려줌 ([ai-spec.md §7](ai-spec.md#7-증명-탐색-루프)) |
-| `ctx.search(limit=None)` | 임의의 $A$ | 목표를 바꾸지 않고, 결론이 $A$와 맞는 환경의 정리를 찾아 돌려줌 ([ai-spec.md §4](ai-spec.md#4-정리-검색)) |
-| `ctx.auto(using=(), limit=None, depth=None, first_order=True)` | 임의의 $A$ | $\Gamma$와 `using`에서 직관주의 추론으로 $A$를 찾아 목표를 닫음. 명제 부분은 완전, 양화사·등식은 `depth` 안에서 탐색 ([ai-spec.md §3](ai-spec.md#3-명제-논리-결정-절차), [§6](ai-spec.md#6-일차-확장)) |
+| 전술                                                           | 현재 목표 ($\Gamma \vdash \cdot$)                   | 결과                                                                                                                                                                                                   |
+| -------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ctx.intro(name=None)`                                         | $A \to B$                                           | 목표를 $\Gamma, h : A \vdash B$로 바꾸고 가정 $h$의 `Fact`를 반환                                                                                                                                      |
+| `ctx.split()`                                                  | $A \land B$                                         | 목표를 $\Gamma \vdash A$, $\Gamma \vdash B$ 두 개로 바꿈 (이 순서)                                                                                                                                     |
+| `ctx.left()`                                                   | $A \lor B$                                          | 목표를 $\Gamma \vdash A$로 바꿈                                                                                                                                                                        |
+| `ctx.right()`                                                  | $A \lor B$                                          | 목표를 $\Gamma \vdash B$로 바꿈                                                                                                                                                                        |
+| `ctx.cases(f, names=None)`                                     | 임의의 $C$, $f : A \lor B$                          | 목표를 $\Gamma, h_1 : A \vdash C$, $\Gamma, h_2 : B \vdash C$ 두 개로 바꾸고 ($h_1$의 `Fact`, $h_2$의 `Fact`) 반환                                                                                     |
+| `ctx.exfalso()`                                                | 임의의 $A$                                          | 목표를 $\Gamma \vdash \bot$로 바꿈                                                                                                                                                                     |
+| `ctx.apply(f)`                                                 | $B$, $f : A_1 \to \ldots \to A_n \to B$ ($n \ge 1$) | 목표를 $\Gamma \vdash A_1$, …, $\Gamma \vdash A_n$로 바꿈                                                                                                                                              |
+| `ctx.exact(f)`                                                 | $A$, `f.prop == A`                                  | 현재 목표를 닫음                                                                                                                                                                                       |
+| `ctx.assumption()`                                             | $A$                                                 | $\Gamma$에 $A$와 같은 가정이 있으면 가장 최근의 것으로 목표를 닫음                                                                                                                                     |
+| `ctx.have(A, name=None)`                                       | 임의의 $B$                                          | 목표를 $\Gamma \vdash A$, $\Gamma, h : A \vdash B$ 두 개로 바꾸고 가정 $h$의 `Fact`를 반환                                                                                                             |
+| `ctx.prove(lemmas=None, induction_depth=None, max_plans=None)` | 임의의 $A$                                          | `intro`, `induction`, `auto`, `ring`의 계획을 시험 문맥에서 찾아 목표를 닫고 계획을 돌려줌 ([ai-spec.md §7](ai-spec.md#7-증명-탐색-루프))                                                              |
+| `ctx.search(limit=None)`                                       | 임의의 $A$                                          | 목표를 바꾸지 않고, 결론이 $A$와 맞는 환경의 정리를 찾아 돌려줌 ([ai-spec.md §4](ai-spec.md#4-정리-검색))                                                                                              |
+| `ctx.auto(using=(), limit=None, depth=None, first_order=True)` | 임의의 $A$                                          | $\Gamma$와 `using`에서 직관주의 추론으로 $A$를 찾아 목표를 닫음. 명제 부분은 완전, 양화사·등식은 `depth` 안에서 탐색 ([ai-spec.md §3](ai-spec.md#3-명제-논리-결정-절차), [§6](ai-spec.md#6-일차-확장)) |
 
 - 현재 목표의 형태가 표의 조건과 맞지 않으면 `TacticError`를 일으켜야 한다.
 - `apply`는 `f.prop`을 오른쪽으로 펼쳐 결론이 현재 목표와 같아지는 가장 짧은 $n$을 사용한다. 그런 $n$이 없으면 `TacticError`를 일으켜야 한다.
@@ -299,10 +299,10 @@ with ctx.focus():
 
 ### 6.6. 증명 상태 조회
 
-| API         | 의미                                                        |
-| ----------- | ----------------------------------------------------------- |
-| `ctx.goals` | 현재 목표 목록 (각 목표의 문맥과 명제를 읽기 전용으로 제공) |
-| `str(ctx)`  | 목표 목록의 사람이 읽을 수 있는 표시                        |
+| API                                             | 의미                                                                                                            |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `ctx.goals`                                     | 현재 목표 목록 (각 목표의 문맥과 명제를 읽기 전용으로 제공)                                                     |
+| `str(ctx)`                                      | 목표 목록의 사람이 읽을 수 있는 표시                                                                            |
 | `ctx.counterexample(using=(), timeout_ms=5000)` | 현재 목표의 고전 반례 탐색. 목표와 도출을 바꾸지 않는다 ([interop-spec.md §4](interop-spec.md#4-smt-반례-탐색)) |
 
 `str(ctx)`의 형식은 다음을 권장한다.
@@ -360,14 +360,14 @@ Elaboration은 증명 함수의 실행 기록을 [logic-spec.md §8](logic-spec.
 
 ## 9. 예외와 진단
 
-| 예외               | 기반 클래스             | 발생 상황                                              |
-| ------------------ | ----------------------- | ------------------------------------------------------ |
-| `AxwError`         | `Exception`             | 모든 AxiomWeave 오류의 기반                            |
-| `AxwTypeError`     | `AxwError`, `TypeError` | 잘못된 명제 구성, `Prop`의 진릿값 변환                 |
-| `DeclarationError` | `AxwError`              | 잘못된 선언, 이름 중복, 증명 중복 등록, 선언 순서 위반 |
-| `TacticError`      | `AxwError`              | 목표 형태 불일치, 가정 이름 중복, 닫히지 않은 `focus`  |
-| `ScopeError`       | `AxwError`              | 범위를 벗어난 `Fact` 사용                              |
-| `BackendUnavailableError` | `AxwError`       | 선택적 외부 도구(Z3 등)가 설치되지 않음                |
+| 예외                      | 기반 클래스             | 발생 상황                                              |
+| ------------------------- | ----------------------- | ------------------------------------------------------ |
+| `AxwError`                | `Exception`             | 모든 AxiomWeave 오류의 기반                            |
+| `AxwTypeError`            | `AxwError`, `TypeError` | 잘못된 명제 구성, `Prop`의 진릿값 변환                 |
+| `DeclarationError`        | `AxwError`              | 잘못된 선언, 이름 중복, 증명 중복 등록, 선언 순서 위반 |
+| `TacticError`             | `AxwError`              | 목표 형태 불일치, 가정 이름 중복, 닫히지 않은 `focus`  |
+| `ScopeError`              | `AxwError`              | 범위를 벗어난 `Fact` 사용                              |
+| `BackendUnavailableError` | `AxwError`              | 선택적 외부 도구(Z3 등)가 설치되지 않음                |
 
 진단 정보는 최소한 다음을 포함해야 한다.
 
@@ -462,21 +462,21 @@ from axiomweave.lib.logic.predicate import predicate, A, B, eq_symm, eq_trans, a
 - 모든 정리는 종 매개변수 `A`(두 종을 잇는 법칙은 `A`, `B`)를 가진다. 스키마 술어 변수는 `P`, `Q : A → Prop`, `R : A → B → Prop`이다. 구체적인 종에서는 `ctx.thm(eq_symm, sorts={A: U})`로 쓰거나 종을 추론하게 한다 ([§15.6](#156-종-인자-추론)).
 - 고전 원리가 필요한 법칙(예: $\lnot\forall x.\, P(x) \to \exists x.\, \lnot P(x)$, 술꾼 역설)은 이 Theory에 넣어서는 안 된다.
 
-| 분류   | 핸들          | 명제 (`x`, `y`, `z : A`, `w : B`)                                  |
-| ------ | ------------- | ------------------------------------------------------------------ |
-| 등식   | `eq_refl`     | `ForAll(x, Eq(x, x))`                                              |
-|        | `eq_symm`     | `ForAll([x, y], Eq(x, y) >> Eq(y, x))`                             |
-|        | `eq_trans`    | `ForAll([x, y, z], Implies(Eq(x, y), Eq(y, z), Eq(x, z)))`         |
-|        | `eq_subst`    | `ForAll([x, y], Implies(Eq(x, y), P(x), P(y)))`                     |
-| 양화사 | `all_and`     | `Iff(ForAll(x, P(x) & Q(x)), ForAll(x, P(x)) & ForAll(x, Q(x)))`   |
-|        | `ex_or`       | `Iff(Exists(x, P(x) \| Q(x)), Exists(x, P(x)) \| Exists(x, Q(x)))` |
+| 분류   | 핸들          | 명제 (`x`, `y`, `z : A`, `w : B`)                                    |
+| ------ | ------------- | -------------------------------------------------------------------- |
+| 등식   | `eq_refl`     | `ForAll(x, Eq(x, x))`                                                |
+|        | `eq_symm`     | `ForAll([x, y], Eq(x, y) >> Eq(y, x))`                               |
+|        | `eq_trans`    | `ForAll([x, y, z], Implies(Eq(x, y), Eq(y, z), Eq(x, z)))`           |
+|        | `eq_subst`    | `ForAll([x, y], Implies(Eq(x, y), P(x), P(y)))`                      |
+| 양화사 | `all_and`     | `Iff(ForAll(x, P(x) & Q(x)), ForAll(x, P(x)) & ForAll(x, Q(x)))`     |
+|        | `ex_or`       | `Iff(Exists(x, P(x) \| Q(x)), Exists(x, P(x)) \| Exists(x, Q(x)))`   |
 |        | `all_imp`     | `Implies(ForAll(x, P(x) >> Q(x)), ForAll(x, P(x)), ForAll(x, Q(x)))` |
 |        | `ex_imp`      | `Implies(ForAll(x, P(x) >> Q(x)), Exists(x, P(x)), Exists(x, Q(x)))` |
-|        | `all_comm`    | `ForAll(x, ForAll(w, R(x, w))) >> ForAll(w, ForAll(x, R(x, w)))`   |
-|        | `ex_comm`     | `Exists(x, Exists(w, R(x, w))) >> Exists(w, Exists(x, R(x, w)))`   |
-|        | `ex_all_comm` | `Exists(x, ForAll(w, R(x, w))) >> ForAll(w, Exists(x, R(x, w)))`   |
-|        | `not_ex`      | `Iff(~Exists(x, P(x)), ForAll(x, ~P(x)))`                          |
-|        | `ex_not`      | `Exists(x, ~P(x)) >> ~ForAll(x, P(x))`                             |
+|        | `all_comm`    | `ForAll(x, ForAll(w, R(x, w))) >> ForAll(w, ForAll(x, R(x, w)))`     |
+|        | `ex_comm`     | `Exists(x, Exists(w, R(x, w))) >> Exists(w, Exists(x, R(x, w)))`     |
+|        | `ex_all_comm` | `Exists(x, ForAll(w, R(x, w))) >> ForAll(w, Exists(x, R(x, w)))`     |
+|        | `not_ex`      | `Iff(~Exists(x, P(x)), ForAll(x, ~P(x)))`                            |
+|        | `ex_not`      | `Exists(x, ~P(x)) >> ~ForAll(x, P(x))`                               |
 
 - 양화사 법칙의 증명은 `ctx.auto()`(일차 확장, [ai-spec.md §6](ai-spec.md#6-일차-확장))로 한다.
 
@@ -633,7 +633,7 @@ report = cthy.check()  # dne_again.axioms == {"classical.em"}
 | 양화사           | `ForAll(x, A)`, `Exists(x, A)`. 여러 변수는 `ForAll([x, y], A)`로 쓴다 (`ForAll(x, ForAll(y, A))`와 같다).        |
 | 스키마 술어 변수 | `Prop.symbol(name, *sorts)`. 인자 종이 없으면 기존 L0 원자이다.                                                   |
 | 명제의 `==`      | α-동치이다. 속박 변수 이름만 다른 두 명제는 같다.                                                                 |
-| 정리 매개변수    | L1에서는 도입하지 않는다. 정리 선언 함수는 계속 매개변수 없이 닫힌 명제를 반환한다.                        |
+| 정리 매개변수    | L1에서는 도입하지 않는다. 정리 선언 함수는 계속 매개변수 없이 닫힌 명제를 반환한다.                               |
 
 README §4.2의 `Symbol(name, Real)` 표기는 비규범적 예시이다. L1은 스키마 변수인 `Prop.symbol`과의 혼동을 피하기 위해 개체 변수를 `Var`로 쓴다.
 
@@ -815,14 +815,14 @@ def _(ctx):
 
 ### 13.1. 설계 결정 요약
 
-| 항목                 | 결정                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------ |
-| 등식 생성            | `Eq(t, u)`. 두 인자는 같은 종의 `Term`이어야 한다.                                                     |
-| `Term`의 `==`        | 구조적 동일성(`bool`)을 유지한다. 수학적 등식은 `Eq()`로만 만든다 (§2의 `Prop`의 `==`와 같은 원칙).     |
-| 연산자               | `Term`에 `==`/`!=` 외의 비교 연산자를 정의하지 않는다. `Ne(t, u)`는 `~Eq(t, u)`의 축약이다.            |
-| 전술                 | 목표 전술 `rfl`, `rewrite`와 전방 추론 연산 `refl`, `symm`, `trans`, `congr`, `subst`를 둔다.         |
-| 생성되는 규칙        | 모든 전술은 $=\mathrm{I}$와 $=\mathrm{E}$(그리고 기존 규칙)만 생성한다. 대칭 등은 [logic-spec.md §13.5](logic-spec.md#135-파생-규칙)처럼 전개한다. |
-| 출현 위치            | `rewrite`, `subst`는 항 $t$의 모든 자유 출현을 바꾼다. 일부만 바꾸려면 `subst`에 동기를 직접 준다.      |
+| 항목          | 결정                                                                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 등식 생성     | `Eq(t, u)`. 두 인자는 같은 종의 `Term`이어야 한다.                                                                                                 |
+| `Term`의 `==` | 구조적 동일성(`bool`)을 유지한다. 수학적 등식은 `Eq()`로만 만든다 (§2의 `Prop`의 `==`와 같은 원칙).                                                |
+| 연산자        | `Term`에 `==`/`!=` 외의 비교 연산자를 정의하지 않는다. `Ne(t, u)`는 `~Eq(t, u)`의 축약이다.                                                        |
+| 전술          | 목표 전술 `rfl`, `rewrite`와 전방 추론 연산 `refl`, `symm`, `trans`, `congr`, `subst`를 둔다.                                                      |
+| 생성되는 규칙 | 모든 전술은 $=\mathrm{I}$와 $=\mathrm{E}$(그리고 기존 규칙)만 생성한다. 대칭 등은 [logic-spec.md §13.5](logic-spec.md#135-파생-규칙)처럼 전개한다. |
+| 출현 위치     | `rewrite`, `subst`는 항 $t$의 모든 자유 출현을 바꾼다. 일부만 바꾸려면 `subst`에 동기를 직접 준다.                                                 |
 
 ### 13.2. 등식 명제
 
@@ -837,10 +837,10 @@ x, y = Var("x", U), Var("y", U)
 ForAll([x, y], Eq(x, y) >> Eq(f(x), f(y)))
 ```
 
-| API          | 의미                                           |
-| ------------ | ---------------------------------------------- |
-| `Eq(t, u)`   | $t = u$. `t.sort != u.sort`이면 `AxwTypeError` |
-| `Ne(t, u)`   | $\lnot(t = u)$, 즉 $(t = u) \to \bot$          |
+| API        | 의미                                           |
+| ---------- | ---------------------------------------------- |
+| `Eq(t, u)` | $t = u$. `t.sort != u.sort`이면 `AxwTypeError` |
+| `Ne(t, u)` | $\lnot(t = u)$, 즉 $(t = u) \to \bot$          |
 
 - `str(Eq(t, u))`는 `t = u`이다. `=`의 우선순위는 술어 적용과 같다 (괄호가 필요 없다).
 - `Eq`의 인자가 `Term`이 아니면 (예: `Prop`) `AxwTypeError`를 일으켜야 한다.
@@ -849,23 +849,23 @@ ForAll([x, y], Eq(x, y) >> Eq(f(x), f(y)))
 
 **목표 전술**
 
-| 전술                              | 현재 목표          | 결과                                                                                       |
-| --------------------------------- | ------------------ | ------------------------------------------------------------------------------------------ |
-| `ctx.rfl()`                       | $t = t$            | 목표를 닫음                                                                                |
-| `ctx.rewrite(f, reverse=False)`   | 임의의 $G$, $f : t = u$ | $G$의 $t$의 자유 출현을 모두 $u$로 바꾼 목표 $G'$로 바꿈. `reverse=True`이면 $u$를 $t$로 바꿈 |
+| 전술                            | 현재 목표               | 결과                                                                                          |
+| ------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------- |
+| `ctx.rfl()`                     | $t = t$                 | 목표를 닫음                                                                                   |
+| `ctx.rewrite(f, reverse=False)` | 임의의 $G$, $f : t = u$ | $G$의 $t$의 자유 출현을 모두 $u$로 바꾼 목표 $G'$로 바꿈. `reverse=True`이면 $u$를 $t$로 바꿈 |
 
 - `rewrite`할 항이 목표에 자유롭게 나타나지 않으면 `TacticError`를 일으켜야 한다.
 - `rewrite`는 새 목표 $G'$의 증명으로부터 $G$를 얻으므로, 방향을 맞추기 위해 대칭을 한 번 전개한다 ([13.4](#134-elaboration)).
 
 **전방 추론 연산**
 
-| 연산                                    | 인자                                           | 결과                         |
-| --------------------------------------- | ---------------------------------------------- | ---------------------------- |
-| `ctx.refl(t)`                           | 항 $t$                                         | $t = t$                      |
-| `ctx.symm(f)`                           | $f : t = u$                                    | $u = t$                      |
-| `ctx.trans(f, g)`                       | $f : t = u$, $g : u = v$                       | $t = v$                      |
-| `ctx.congr(f, (x, s))`                  | $f : t = u$, 변수 $x$와 항 $s$                 | $s[t/x] = s[u/x]$            |
-| `ctx.subst(f, g, motive=None)`          | $f : t = u$, $g : A$                           | $A$의 $t$를 $u$로 바꾼 명제   |
+| 연산                           | 인자                           | 결과                        |
+| ------------------------------ | ------------------------------ | --------------------------- |
+| `ctx.refl(t)`                  | 항 $t$                         | $t = t$                     |
+| `ctx.symm(f)`                  | $f : t = u$                    | $u = t$                     |
+| `ctx.trans(f, g)`              | $f : t = u$, $g : u = v$       | $t = v$                     |
+| `ctx.congr(f, (x, s))`         | $f : t = u$, 변수 $x$와 항 $s$ | $s[t/x] = s[u/x]$           |
+| `ctx.subst(f, g, motive=None)` | $f : t = u$, $g : A$           | $A$의 $t$를 $u$로 바꾼 명제 |
 
 - `subst`에 `motive=(x, A)`를 주면 $g$는 $A[t/x]$를 증명해야 하며, 결과는 $A[u/x]$이다. 주지 않으면 $g$의 명제에서 $t$의 모든 자유 출현을 새 변수로 추상한 것을 동기로 쓴다.
 - `trans`에서 $f$의 오른쪽과 $g$의 왼쪽이 같지 않으면, `congr`에서 `x`가 변수가 아니거나 `s`와 종이 맞지 않으면 `TacticError`를 일으켜야 한다.
@@ -877,14 +877,14 @@ ForAll([x, y], Eq(x, y) >> Eq(f(x), f(y)))
 
 [12.6](#126-elaboration)에 다음을 더한다.
 
-| DSL 연산        | 생성되는 규칙 적용                                                                           |
-| --------------- | -------------------------------------------------------------------------------------------- |
-| `rfl`, `refl`   | $=\mathrm{I}$                                                                                |
-| `symm`          | $=\mathrm{E}$ (동기 $\lambda z.\, z = t$, $f$, $=\mathrm{I}\ t$)                           |
-| `trans`         | $=\mathrm{E}$ (동기 $\lambda z.\, t = z$, $g$, $f$)                                         |
-| `congr`         | $=\mathrm{E}$ (동기 $\lambda z.\, s[t/x] = s[z/x]$, $f$, $=\mathrm{I}\ s[t/x]$)            |
-| `subst`         | $=\mathrm{E}$ (동기, $f$, $g$)                                                               |
-| `rewrite`       | $=\mathrm{E}$ (동기 $G$의 추상, `symm` $f$, 새 목표). `reverse=True`이면 `symm` 없이 $f$     |
+| DSL 연산      | 생성되는 규칙 적용                                                                       |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `rfl`, `refl` | $=\mathrm{I}$                                                                            |
+| `symm`        | $=\mathrm{E}$ (동기 $\lambda z.\, z = t$, $f$, $=\mathrm{I}\ t$)                         |
+| `trans`       | $=\mathrm{E}$ (동기 $\lambda z.\, t = z$, $g$, $f$)                                      |
+| `congr`       | $=\mathrm{E}$ (동기 $\lambda z.\, s[t/x] = s[z/x]$, $f$, $=\mathrm{I}\ s[t/x]$)          |
+| `subst`       | $=\mathrm{E}$ (동기, $f$, $g$)                                                           |
+| `rewrite`     | $=\mathrm{E}$ (동기 $G$의 추상, `symm` $f$, 새 목표). `reverse=True`이면 `symm` 없이 $f$ |
 
 - 번들의 `fragment`는 환경의 명제나 도출에 등식(`eq`, `eq_refl`, `eq_e`)이 하나라도 있으면 `"L2"`이고, 그렇지 않으면 [12.6](#126-elaboration)의 규칙을 따른다. 따라서 등식을 쓰지 않는 L1 Theory의 인증서는 바뀌지 않는다.
 
@@ -943,13 +943,13 @@ def _(ctx):
     ctx.exact(ctx.trans(h1, h2))
 ```
 
-| 오류 예                                              | 결과                                             |
-| ---------------------------------------------------- | ------------------------------------------------ |
-| 종이 다른 두 항으로 `Eq(a, b)`                       | `AxwTypeError`                                   |
-| `Eq(Prop.symbol("P"), Prop.symbol("Q"))`             | `AxwTypeError`                                   |
-| 목표가 $f(a) = a$일 때 `ctx.rfl()`                   | `TacticError`                                    |
-| 목표에 없는 항으로 `ctx.rewrite(h)`                   | `TacticError`                                    |
-| `ctx.trans(f, g)`에서 가운데 항이 다름               | `TacticError`                                    |
+| 오류 예                                  | 결과           |
+| ---------------------------------------- | -------------- |
+| 종이 다른 두 항으로 `Eq(a, b)`           | `AxwTypeError` |
+| `Eq(Prop.symbol("P"), Prop.symbol("Q"))` | `AxwTypeError` |
+| 목표가 $f(a) = a$일 때 `ctx.rfl()`       | `TacticError`  |
+| 목표에 없는 항으로 `ctx.rewrite(h)`      | `TacticError`  |
+| `ctx.trans(f, g)`에서 가운데 항이 다름   | `TacticError`  |
 
 ## 14. 단계 L3 DSL: 자연수
 
@@ -957,13 +957,13 @@ def _(ctx):
 
 ### 14.1. 설계 결정 요약
 
-| 항목            | 결정                                                                                                   |
-| --------------- | ------------------------------------------------------------------------------------------------------ |
+| 항목            | 결정                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------- |
 | 제공 위치       | 표준 Theory `arith`를 `axiomweave.lib.arithmetic.peano` 모듈로 제공한다 (§10의 표준 Theory와 같은 방식). |
-| 산술 표기       | 연산자를 오버로드하지 않는다. `add(m, n)`, `mul(m, n)`, `succ(n)`, `zero`를 쓴다.                       |
-| 수 표기         | `numeral(k)`는 $S^k(0)$을 만든다. 커널에는 수 리터럴이 없다.                                           |
+| 산술 표기       | 연산자를 오버로드하지 않는다. `add(m, n)`, `mul(m, n)`, `succ(n)`, `zero`를 쓴다.                        |
+| 수 표기         | `numeral(k)`는 $S^k(0)$을 만든다. 커널에는 수 리터럴이 없다.                                             |
 | 귀납 전술       | `ctx.induction()`은 `arith.induction` 공리의 인스턴스로 Elaboration된다. 새 커널 규칙을 만들지 않는다.   |
-| 라이브러리 정리 | `arith`는 공리 외에 덧셈의 기본 정리를 증명하여 제공한다 ([14.3](#143-표준-theory-arith)).              |
+| 라이브러리 정리 | `arith`는 공리 외에 덧셈의 기본 정리를 증명하여 제공한다 ([14.3](#143-표준-theory-arith)).               |
 
 ### 14.2. 사용
 
@@ -989,17 +989,17 @@ def zero_add_example() -> Prop:
 from axiomweave.lib.arithmetic.peano import arith, Nat, zero, succ, add, mul, numeral
 ```
 
-| 핸들           | 종류      | 정규 이름              | 내용                                    |
-| -------------- | --------- | ---------------------- | --------------------------------------- |
-| `Nat`          | `Sort`    | `arith.Nat`            |                                         |
-| `zero`         | `Term`    | `arith.zero`           | $0$                                     |
-| `succ`         | `Const`   | `arith.succ`           | $S$                                     |
-| `add`, `mul`   | `Const`   | `arith.add`, `arith.mul` | $+$, $\times$                         |
-| `succ_ne_zero` 등 7개 | `Axiom` | `arith.succ_ne_zero` 등 | [logic-spec.md §14.3](logic-spec.md#143-표준-선언)의 공리 |
-| `zero_add`     | `Theorem` | `arith.zero_add`       | $\forall n.\, 0 + n = n$                |
-| `succ_add`     | `Theorem` | `arith.succ_add`       | $\forall m\, n.\, S(m) + n = S(m + n)$  |
-| `add_comm`     | `Theorem` | `arith.add_comm`       | $\forall m\, n.\, m + n = n + m$        |
-| `add_assoc`    | `Theorem` | `arith.add_assoc`      | $\forall k\, m\, n.\, (k + m) + n = k + (m + n)$ |
+| 핸들                                                                                                                                               | 종류      | 정규 이름                 | 내용                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------- | ------------------------------------------------------------------ |
+| `Nat`                                                                                                                                              | `Sort`    | `arith.Nat`               |                                                                    |
+| `zero`                                                                                                                                             | `Term`    | `arith.zero`              | $0$                                                                |
+| `succ`                                                                                                                                             | `Const`   | `arith.succ`              | $S$                                                                |
+| `add`, `mul`                                                                                                                                       | `Const`   | `arith.add`, `arith.mul`  | $+$, $\times$                                                      |
+| `succ_ne_zero` 등 7개                                                                                                                              | `Axiom`   | `arith.succ_ne_zero` 등   | [logic-spec.md §14.3](logic-spec.md#143-표준-선언)의 공리          |
+| `zero_add`                                                                                                                                         | `Theorem` | `arith.zero_add`          | $\forall n.\, 0 + n = n$                                           |
+| `succ_add`                                                                                                                                         | `Theorem` | `arith.succ_add`          | $\forall m\, n.\, S(m) + n = S(m + n)$                             |
+| `add_comm`                                                                                                                                         | `Theorem` | `arith.add_comm`          | $\forall m\, n.\, m + n = n + m$                                   |
+| `add_assoc`                                                                                                                                        | `Theorem` | `arith.add_assoc`         | $\forall k\, m\, n.\, (k + m) + n = k + (m + n)$                   |
 | `add_right_comm`, `succ_eq_add_one`, `zero_mul`, `mul_one`, `succ_mul`, `one_mul`, `mul_comm`, `mul_add`, `add_mul`, `mul_assoc`, `mul_right_comm` | `Theorem` | `arith.add_right_comm` 등 | 가환 반환 법칙 ([interop-spec.md §5.5](interop-spec.md#55-재구성)) |
 
 - 선언 순서는 표의 순서(종, 상수, 공리, 정리)이다. 종, 상수, 공리의 이름과 명제는 kernel-spec §15의 표준 해시와 정확히 일치해야 한다.
@@ -1007,9 +1007,9 @@ from axiomweave.lib.arithmetic.peano import arith, Nat, zero, succ, add, mul, nu
 
 ### 14.4. 귀납 전술
 
-| 전술                            | 현재 목표                         | 결과                                                                                      |
-| ------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
-| `ctx.induction()`               | $\forall n{:}\mathit{Nat}.\, A$    | 목표를 $A[0/n]$와 $\forall n{:}\mathit{Nat}.\, A \to A[S(n)/n]$ 두 개로 바꿈 (이 순서)    |
+| 전술                              | 현재 목표                                                                         | 결과                                                                                       |
+| --------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `ctx.induction()`                 | $\forall n{:}\mathit{Nat}.\, A$                                                   | 목표를 $A[0/n]$와 $\forall n{:}\mathit{Nat}.\, A \to A[S(n)/n]$ 두 개로 바꿈 (이 순서)     |
 | `ctx.ring()`, `ctx.ring_eq(t, u)` | $t =_{\mathit{Nat}} u$ (다항식 항등식), 또는 `Int`·`Rat`·`Real`의 환 항등식 (§23) | 목표를 닫음 / $t = u$인 `Fact` ([interop-spec.md §5](interop-spec.md#5-sympy-산술-정규화)) |
 
 - 목표가 종 `arith.Nat`에 대한 전칭이 아니면 `TacticError`를 일으켜야 한다.
@@ -1036,11 +1036,11 @@ def _(ctx):
         ctx.rfl()
 ```
 
-| 오류 예                                            | 결과                 |
-| -------------------------------------------------- | -------------------- |
-| 목표가 $\forall x{:}U.\, A$ ($U \ne \mathit{Nat}$)일 때 `ctx.induction()` | `TacticError` |
-| `arith`를 가져오지 않은 Theory에서 `ctx.induction()` | `DeclarationError` (증명 상태 `REJECTED`) |
-| `numeral(-1)`, `numeral(True)`                     | `AxwTypeError`       |
+| 오류 예                                                                   | 결과                                      |
+| ------------------------------------------------------------------------- | ----------------------------------------- |
+| 목표가 $\forall x{:}U.\, A$ ($U \ne \mathit{Nat}$)일 때 `ctx.induction()` | `TacticError`                             |
+| `arith`를 가져오지 않은 Theory에서 `ctx.induction()`                      | `DeclarationError` (증명 상태 `REJECTED`) |
+| `numeral(-1)`, `numeral(True)`                                            | `AxwTypeError`                            |
 
 ### 14.6. 순서
 
@@ -1050,28 +1050,28 @@ def _(ctx):
 from axiomweave.lib.arithmetic.order import order, le, lt, le_trans, le_antisymm
 ```
 
-| 표기        | 원시 명제                     | 비고                                                        |
-| ----------- | ----------------------------- | ----------------------------------------------------------- |
-| `le(m, n)`  | $\exists k{:}\mathit{Nat}.\, m + k = n$ | 바인더 이름은 `m`, `n`의 자유 변수와 겹치지 않게 고른다 (`k`, `k1`, …) |
-| `lt(m, n)`  | `le(S(m), n)`                 |                                                             |
+| 표기       | 원시 명제                               | 비고                                                                   |
+| ---------- | --------------------------------------- | ---------------------------------------------------------------------- |
+| `le(m, n)` | $\exists k{:}\mathit{Nat}.\, m + k = n$ | 바인더 이름은 `m`, `n`의 자유 변수와 겹치지 않게 고른다 (`k`, `k1`, …) |
+| `lt(m, n)` | `le(S(m), n)`                           |                                                                        |
 
 - 인자의 종이 `arith.Nat`이 아니면 `AxwTypeError`이다. 표시(`str`)와 인증서에는 원시 명제가 나타난다.
 - 순서 정리는 Theory `arith.order`(`arith`를 가져옴)에 있다. 공리를 선언하지 않으며, 정리의 의존 공리는 표준 `arith.*` 공리뿐이다.
 
-| 분류      | 핸들                                   | 명제                                                        |
-| --------- | -------------------------------------- | ----------------------------------------------------------- |
-| 보조 산술 | `add_left_cancel`                      | $a + m = a + n \to m = n$                                  |
-|           | `add_eq_self`, `add_eq_zero_right`     | $m + n = m \to n = 0$, $m + n = 0 \to n = 0$              |
-| 순서      | `le_refl`, `le_zero`, `le_succ`, `le_add` | $n \le n$, $0 \le n$, $n \le S(n)$, $m \le m + n$     |
-|           | `le_trans`, `le_antisymm`              | 추이, 반대칭                                                |
+| 분류      | 핸들                                                  | 명제                                                              |
+| --------- | ----------------------------------------------------- | ----------------------------------------------------------------- |
+| 보조 산술 | `add_left_cancel`                                     | $a + m = a + n \to m = n$                                         |
+|           | `add_eq_self`, `add_eq_zero_right`                    | $m + n = m \to n = 0$, $m + n = 0 \to n = 0$                      |
+| 순서      | `le_refl`, `le_zero`, `le_succ`, `le_add`             | $n \le n$, $0 \le n$, $n \le S(n)$, $m \le m + n$                 |
+|           | `le_trans`, `le_antisymm`                             | 추이, 반대칭                                                      |
 |           | `succ_le_succ`, `le_of_succ_le_succ`, `le_succ_of_le` | $m \le n \leftrightarrow S(m) \le S(n)$, $m \le n \to m \le S(n)$ |
-|           | `not_succ_le_zero`                     | $\lnot\, S(n) \le 0$                                       |
-| 엄격 순서 | `lt_irrefl`, `lt_succ`, `not_lt_zero`  | $\lnot\, n < n$, $n < S(n)$, $\lnot\, n < 0$                |
-|           | `le_of_lt`, `lt_trans`                 | $m < n \to m \le n$, 추이                                   |
-|           | `lt_of_lt_of_le`, `lt_of_le_of_lt`     | $a < b \to b \le c \to a < c$, $a \le b \to b < c \to a < c$ |
-| 덧셈      | `add_le_add_left`, `add_le_add_right`  | $m \le n \to c + m \le c + n$, $m \le n \to m + c \le n + c$ |
-| 전순서    | `le_total`                             | $m \le n \lor n \le m$ (이중 귀납)                          |
-|           | `le_lt_or_eq`, `lt_or_ge`              | $m \le n \to m < n \lor m = n$, $m < n \lor n \le m$         |
+|           | `not_succ_le_zero`                                    | $\lnot\, S(n) \le 0$                                              |
+| 엄격 순서 | `lt_irrefl`, `lt_succ`, `not_lt_zero`                 | $\lnot\, n < n$, $n < S(n)$, $\lnot\, n < 0$                      |
+|           | `le_of_lt`, `lt_trans`                                | $m < n \to m \le n$, 추이                                         |
+|           | `lt_of_lt_of_le`, `lt_of_le_of_lt`                    | $a < b \to b \le c \to a < c$, $a \le b \to b < c \to a < c$      |
+| 덧셈      | `add_le_add_left`, `add_le_add_right`                 | $m \le n \to c + m \le c + n$, $m \le n \to m + c \le n + c$      |
+| 전순서    | `le_total`                                            | $m \le n \lor n \le m$ (이중 귀납)                                |
+|           | `le_lt_or_eq`, `lt_or_ge`                             | $m \le n \to m < n \lor m = n$, $m < n \lor n \le m$              |
 
 - 예제 [examples/arithmetic/order.py](../examples/arithmetic/order.py)는 덧셈의 단조성, 삼분법과 `ctx.prove()`로 찾는 순서 명제를 보여 준다.
 - 모든 정리는 직접 쓴 증명으로 검증된다. `le_refl`, `le_succ`처럼 증인(0, 1)이 목표에 나타나지 않는 정리는 자동화로 찾기 어렵다 ([ai-spec.md §6.3](ai-spec.md#63-규칙)의 항 세계).
@@ -1084,30 +1084,30 @@ from axiomweave.lib.arithmetic.order import order, le, lt, le_trans, le_antisymm
 from axiomweave.lib.arithmetic.divisibility import divisibility, dvd, dvd_trans, exists_div_mod
 ```
 
-| 표기        | 원시 명제                                       | 비고                                         |
-| ----------- | ----------------------------------------------- | -------------------------------------------- |
-| `dvd(m, n)` | $\exists k{:}\mathit{Nat}.\, m \cdot k = n$     | 바인더 이름은 `le`와 같이 고른다 (`k`, `k1`, …) |
+| 표기        | 원시 명제                                   | 비고                                            |
+| ----------- | ------------------------------------------- | ----------------------------------------------- |
+| `dvd(m, n)` | $\exists k{:}\mathit{Nat}.\, m \cdot k = n$ | 바인더 이름은 `le`와 같이 고른다 (`k`, `k1`, …) |
 
 - 인자의 종이 `arith.Nat`이 아니면 `AxwTypeError`이다. $0 \mid n$은 $n = 0$일 때만 성립하고, $m \mid 0$은 항상 성립한다.
 - 정리는 Theory `arith.divisibility`(`arith.order`를 가져옴)에 있다. 공리를 선언하지 않으며, 정리의 의존 공리는 표준 `arith.*` 공리뿐이다. 증명은 `ring()`(선택 의존성 SymPy)을 쓰지 않는다.
 
-| 분류        | 핸들                                              | 명제                                                              |
-| ----------- | ------------------------------------------------- | ----------------------------------------------------------------- |
-| 보조 산술   | `add_eq_zero_left`, `add_right_cancel`            | $m + n = 0 \to m = 0$, $m + a = n + a \to m = n$                 |
-|             | `mul_eq_zero`                                     | $m \cdot n = 0 \to m = 0 \lor n = 0$                              |
-|             | `mul_left_cancel`                                 | $a \ne 0 \to a \cdot m = a \cdot n \to m = n$                     |
-|             | `eq_one_of_mul_eq_one`, `pos_of_ne_zero`          | $m \cdot n = 1 \to m = 1$, $n \ne 0 \to 0 < n$                    |
-| 곱셈과 순서 | `le_mul_succ`, `mul_le_mul_left`                  | $m \le m \cdot S(n)$, $m \le n \to c \cdot m \le c \cdot n$       |
-|             | `le_of_mul_le_mul_left`                           | $c \ne 0 \to c \cdot m \le c \cdot n \to m \le n$                 |
-| 나누어떨어짐 | `dvd_refl`, `dvd_zero`, `one_dvd`                | $n \mid n$, $n \mid 0$, $1 \mid n$                                |
-|             | `eq_zero_of_zero_dvd`                             | $0 \mid n \to n = 0$                                              |
-|             | `dvd_mul_right`, `dvd_mul_left`, `dvd_mul_of_dvd` | $a \mid a \cdot b$, $a \mid b \cdot a$, $a \mid b \to a \mid b \cdot c$ |
-|             | `dvd_trans`, `dvd_antisymm`                       | 추이, 반대칭                                                      |
-|             | `dvd_add`, `dvd_add_right`                        | $a \mid m \to a \mid n \to a \mid m + n$, $a \mid m \to a \mid m + n \to a \mid n$ |
-|             | `le_of_dvd`                                       | $n \ne 0 \to m \mid n \to m \le n$                                |
-| 나눗셈      | `exists_div_mod`                                  | $d \ne 0 \to \exists q\, r.\, d \cdot q + r = n \land r < d$ (변수 순서 $\forall n\, d$) |
-|             | `div_mod_unique`                                  | $r_1 < d \to r_2 < d \to d q_1 + r_1 = d q_2 + r_2 \to q_1 = q_2 \land r_1 = r_2$ |
-|             | `quot_le_of_mul_add_eq`                           | $r_2 < d \to d q_1 + r_1 = d q_2 + r_2 \to q_1 \le q_2$ (유일성의 보조 정리) |
+| 분류         | 핸들                                              | 명제                                                                                     |
+| ------------ | ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 보조 산술    | `add_eq_zero_left`, `add_right_cancel`            | $m + n = 0 \to m = 0$, $m + a = n + a \to m = n$                                         |
+|              | `mul_eq_zero`                                     | $m \cdot n = 0 \to m = 0 \lor n = 0$                                                     |
+|              | `mul_left_cancel`                                 | $a \ne 0 \to a \cdot m = a \cdot n \to m = n$                                            |
+|              | `eq_one_of_mul_eq_one`, `pos_of_ne_zero`          | $m \cdot n = 1 \to m = 1$, $n \ne 0 \to 0 < n$                                           |
+| 곱셈과 순서  | `le_mul_succ`, `mul_le_mul_left`                  | $m \le m \cdot S(n)$, $m \le n \to c \cdot m \le c \cdot n$                              |
+|              | `le_of_mul_le_mul_left`                           | $c \ne 0 \to c \cdot m \le c \cdot n \to m \le n$                                        |
+| 나누어떨어짐 | `dvd_refl`, `dvd_zero`, `one_dvd`                 | $n \mid n$, $n \mid 0$, $1 \mid n$                                                       |
+|              | `eq_zero_of_zero_dvd`                             | $0 \mid n \to n = 0$                                                                     |
+|              | `dvd_mul_right`, `dvd_mul_left`, `dvd_mul_of_dvd` | $a \mid a \cdot b$, $a \mid b \cdot a$, $a \mid b \to a \mid b \cdot c$                  |
+|              | `dvd_trans`, `dvd_antisymm`                       | 추이, 반대칭                                                                             |
+|              | `dvd_add`, `dvd_add_right`                        | $a \mid m \to a \mid n \to a \mid m + n$, $a \mid m \to a \mid m + n \to a \mid n$       |
+|              | `le_of_dvd`                                       | $n \ne 0 \to m \mid n \to m \le n$                                                       |
+| 나눗셈       | `exists_div_mod`                                  | $d \ne 0 \to \exists q\, r.\, d \cdot q + r = n \land r < d$ (변수 순서 $\forall n\, d$) |
+|              | `div_mod_unique`                                  | $r_1 < d \to r_2 < d \to d q_1 + r_1 = d q_2 + r_2 \to q_1 = q_2 \land r_1 = r_2$        |
+|              | `quot_le_of_mul_add_eq`                           | $r_2 < d \to d q_1 + r_1 = d q_2 + r_2 \to q_1 \le q_2$ (유일성의 보조 정리)             |
 
 - `dvd_add_right`, `dvd_antisymm`은 나누는 수가 0인 경우와 $S(x)$인 경우로 나누어(귀납을 경우 분석으로 사용) 증명한다. 0이 아닌 경우에는 곱셈 소거(`mul_left_cancel`, `le_of_mul_le_mul_left`)를 쓴다.
 - 예제 [examples/arithmetic/divisibility.py](../examples/arithmetic/divisibility.py)는 일차 결합의 나누어떨어짐, $n \mid 1 \to n = 1$, 2로 나눈 몫과 나머지의 존재를 보여 준다.
@@ -1120,29 +1120,29 @@ from axiomweave.lib.arithmetic.divisibility import divisibility, dvd, dvd_trans,
 from axiomweave.lib.arithmetic.prime import prime_theory, is_gcd, prime, exists_gcd, prime_dvd_mul
 ```
 
-| 표기             | 원시 명제                                                                       |
-| ---------------- | ------------------------------------------------------------------------------- |
+| 표기              | 원시 명제                                                                         |
+| ----------------- | --------------------------------------------------------------------------------- |
 | `is_gcd(g, a, b)` | $g \mid a \land (g \mid b \land \forall d.\, d \mid a \to d \mid b \to d \mid g)$ |
-| `prime(p)`       | $2 \le p \land \forall m.\, m \mid p \to m = 1 \lor m = p$                       |
+| `prime(p)`        | $2 \le p \land \forall m.\, m \mid p \to m = 1 \lor m = p$                        |
 
 - 바인더 이름은 인자의 자유 변수와 겹치지 않게 고른다 (`d`, `m`, …). 인자의 종이 `arith.Nat`이 아니면 `AxwTypeError`이다.
 - 정리는 Theory `arith.prime`(`arith.divisibility`를 가져옴)에 있다. 공리를 선언하지 않으며, 정리의 의존 공리는 표준 `arith.*` 공리뿐이다.
 
-| 분류         | 핸들                                       | 명제                                                                        |
-| ------------ | ------------------------------------------ | --------------------------------------------------------------------------- |
-| 강한 귀납    | `strong_induction`                         | $(\forall n.\, (\forall m.\, m < n \to P(m)) \to P(n)) \to \forall n.\, P(n)$ (술어 변수 $P$의 스키마, `ctx.thm(strong_induction, {P: ((x,), A)})`로 인스턴스화) |
-| 결정 가능성  | `dvd_or_not_dvd`                           | $m \mid n \lor \lnot\, m \mid n$ (나머지로 결정, 배중률 없음)                |
-|              | `exists_divisor_or_none`                   | $(\exists m.\, m < k \land 2 \le m \land m \mid n) \lor \forall m.\, m < k \to 2 \le m \to \lnot\, m \mid n$ |
-|              | `lt_two_cases`                             | $m < 2 \to m = 0 \lor m = 1$                                                |
-| 최대공약수   | `is_gcd_zero`, `is_gcd_comm`, `is_gcd_unique` | $\gcd(a, 0) = a$, 대칭, 유일성                                          |
-|              | `is_gcd_of_mul_add`, `is_gcd_rem`          | $b q + r = a$일 때 $\gcd(b, r) = g \leftrightarrow \gcd(a, b) = g$ (두 방향)  |
-|              | `exists_gcd`                               | $\forall a\, b.\, \exists g.\, \mathrm{is\_gcd}(g, a, b)$                    |
-|              | `is_gcd_mul_right`                         | $\mathrm{is\_gcd}(g, a, b) \to \mathrm{is\_gcd}(g k, a k, b k)$             |
-| 소수         | `not_prime_zero`, `not_prime_one`, `prime_two` | $0$과 $1$은 소수가 아니고 $2$는 소수이다                               |
-|              | `exists_prime_dvd`                         | $2 \le n \to \exists p.\, \mathrm{prime}(p) \land p \mid n$                  |
-|              | `prime_dvd_mul`                            | 유클리드 보조정리: $\mathrm{prime}(p) \to p \mid a b \to p \mid a \lor p \mid b$ |
-| 무한성       | `exists_common_multiple`                   | $\exists k.\, k \ne 0 \land \forall m.\, 1 \le m \to m \le n \to m \mid k$ ($n!$ 대신) |
-|              | `exists_prime_gt`                          | $\forall n.\, \exists p.\, n < p \land \mathrm{prime}(p)$                     |
+| 분류        | 핸들                                           | 명제                                                                                                                                                             |
+| ----------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 강한 귀납   | `strong_induction`                             | $(\forall n.\, (\forall m.\, m < n \to P(m)) \to P(n)) \to \forall n.\, P(n)$ (술어 변수 $P$의 스키마, `ctx.thm(strong_induction, {P: ((x,), A)})`로 인스턴스화) |
+| 결정 가능성 | `dvd_or_not_dvd`                               | $m \mid n \lor \lnot\, m \mid n$ (나머지로 결정, 배중률 없음)                                                                                                    |
+|             | `exists_divisor_or_none`                       | $(\exists m.\, m < k \land 2 \le m \land m \mid n) \lor \forall m.\, m < k \to 2 \le m \to \lnot\, m \mid n$                                                     |
+|             | `lt_two_cases`                                 | $m < 2 \to m = 0 \lor m = 1$                                                                                                                                     |
+| 최대공약수  | `is_gcd_zero`, `is_gcd_comm`, `is_gcd_unique`  | $\gcd(a, 0) = a$, 대칭, 유일성                                                                                                                                   |
+|             | `is_gcd_of_mul_add`, `is_gcd_rem`              | $b q + r = a$일 때 $\gcd(b, r) = g \leftrightarrow \gcd(a, b) = g$ (두 방향)                                                                                     |
+|             | `exists_gcd`                                   | $\forall a\, b.\, \exists g.\, \mathrm{is\_gcd}(g, a, b)$                                                                                                        |
+|             | `is_gcd_mul_right`                             | $\mathrm{is\_gcd}(g, a, b) \to \mathrm{is\_gcd}(g k, a k, b k)$                                                                                                  |
+| 소수        | `not_prime_zero`, `not_prime_one`, `prime_two` | $0$과 $1$은 소수가 아니고 $2$는 소수이다                                                                                                                         |
+|             | `exists_prime_dvd`                             | $2 \le n \to \exists p.\, \mathrm{prime}(p) \land p \mid n$                                                                                                      |
+|             | `prime_dvd_mul`                                | 유클리드 보조정리: $\mathrm{prime}(p) \to p \mid a b \to p \mid a \lor p \mid b$                                                                                 |
+| 무한성      | `exists_common_multiple`                       | $\exists k.\, k \ne 0 \land \forall m.\, 1 \le m \to m \le n \to m \mid k$ ($n!$ 대신)                                                                           |
+|             | `exists_prime_gt`                              | $\forall n.\, \exists p.\, n < p \land \mathrm{prime}(p)$                                                                                                        |
 
 - **배중률을 쓰지 않는다.** "n이 소수이거나 진약수가 있다"는 `dvd_or_not_dvd`와 유계 탐색 `exists_divisor_or_none`으로 결정한다.
 - **유클리드 보조정리는 베주 항등식 없이 증명한다.** 자연수에는 뺄셈이 없어 베주 항등식이 $p x = a y + 1$ 또는 $a y = p x + 1$의 두 꼴로 갈라지므로, 대신 $\gcd(p, a)$가 $1$ 또는 $p$임과 `is_gcd_mul_right`($\gcd(p b, a b) = b$)를 쓴다.
@@ -1161,12 +1161,12 @@ $$D ::= \bot \mid t = u \mid D \land D \mid D \lor D \mid D \to D \mid \exists k
 
 - $\lnot D$, $t \ne u$, $\top$은 $\to$의 경우이다. 마지막 두 꼴은 축약 표기 `le(a, b)`, `lt(a, b)`(§14.6)와 `dvd(a, b)`(§14.7)이다. 진릿값은 값으로 정한다: $a \le b$는 $v(a) \le v(b)$, $a \mid b$는 $v(b)$가 $v(a)$의 배수(0은 0만 나눈다)일 때 참이다.
 
-| 전술 | 동작 |
-| ---- | ---- |
-| `ctx.eval_num(t)` | 닫힌 항 $t$에 대해 $t = \underline{v(t)}$를 증명한 Fact를 돌려준다. |
-| `ctx.norm_num()` | 목표 $t = u$ 또는 $t \ne u$($t, u$ 닫힌 항)가 참이면 닫는다. |
-| `ctx.decide()` | 목표가 $D$에 속하고 참이면 닫는다. 그렇지 않으면 문맥에서 $D$에 속하고 거짓인 가정을 찾아 그것을 반박하여 닫는다. |
-| `ctx.interval_cases(h)` | 아래 참조. |
+| 전술                    | 동작                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `ctx.eval_num(t)`       | 닫힌 항 $t$에 대해 $t = \underline{v(t)}$를 증명한 Fact를 돌려준다.                                               |
+| `ctx.norm_num()`        | 목표 $t = u$ 또는 $t \ne u$($t, u$ 닫힌 항)가 참이면 닫는다.                                                      |
+| `ctx.decide()`          | 목표가 $D$에 속하고 참이면 닫는다. 그렇지 않으면 문맥에서 $D$에 속하고 거짓인 가정을 찾아 그것을 반박하여 닫는다. |
+| `ctx.interval_cases(h)` | 아래 참조.                                                                                                        |
 
 - `norm_num`과 `decide`는 실패하면(거짓, $D$ 밖, 한도 초과) `TacticError`를 내며 증명 상태를 바꾸지 않는다.
 - **값 한도:** 계산 중 나타나는 모든 값은 `MAX_NUMERAL` = 32 이하여야 한다. 도출의 크기와 깊이는 값에 따라 커진다. 값 63의 반박은 압축 JSON으로 약 0.3 MB, 중첩 깊이 약 200이었으나 들여쓴 JSON(M12b까지의 `thy.export`)으로는 약 20 MB였고, 32에서는 약 3 MB였다. 어느 경우나 커널의 중첩 깊이 한도([kernel-spec.md §8.5](kernel-spec.md#85-자원-제한), 512) 안에 있다.
@@ -1203,18 +1203,18 @@ Theory `arith.function`(`arith.prime`을 가져옴)은 §17의 원시 재귀 정
 from axiomweave.lib.arithmetic.functions import function, fact, power, dvd_fact, exists_prime_gt_fact
 ```
 
-| 정의 | 정의 등식 |
-| ---- | --------- |
-| `fact(n)` | $0! = 1$, $(n + 1)! = (n + 1) \cdot n!$ |
-| `power(m, n)` (커널 이름 `arith.function.pow`) | $m^0 = 1$, $m^{n+1} = m^n \cdot m$ |
+| 정의                                           | 정의 등식                               |
+| ---------------------------------------------- | --------------------------------------- |
+| `fact(n)`                                      | $0! = 1$, $(n + 1)! = (n + 1) \cdot n!$ |
+| `power(m, n)` (커널 이름 `arith.function.pow`) | $m^0 = 1$, $m^{n+1} = m^n \cdot m$      |
 
-| 분류 | 핸들 | 명제 |
-| ---- | ---- | ---- |
-| 정의 등식 | `fact_zero`, `fact_succ`, `pow_zero`, `pow_succ` | 위 표의 등식을 정리로 다시 쓴 것 |
-| 팩토리얼 | `fact_ne_zero` | $n! \ne 0$ |
-| | `dvd_fact` | $1 \le m \to m \le n \to m \mid n!$ |
-| | `exists_prime_gt_fact` | $\forall n.\, \exists p.\, n < p \land \mathrm{prime}(p)$ ($n! + 1$의 소인수, §14.8의 `exists_prime_gt`와 같은 명제) |
-| 거듭제곱 | `pow_one`, `pow_add` | $m^1 = m$, $m^{a+b} = m^a \cdot m^b$ |
+| 분류      | 핸들                                             | 명제                                                                                                                 |
+| --------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| 정의 등식 | `fact_zero`, `fact_succ`, `pow_zero`, `pow_succ` | 위 표의 등식을 정리로 다시 쓴 것                                                                                     |
+| 팩토리얼  | `fact_ne_zero`                                   | $n! \ne 0$                                                                                                           |
+|           | `dvd_fact`                                       | $1 \le m \to m \le n \to m \mid n!$                                                                                  |
+|           | `exists_prime_gt_fact`                           | $\forall n.\, \exists p.\, n < p \land \mathrm{prime}(p)$ ($n! + 1$의 소인수, §14.8의 `exists_prime_gt`와 같은 명제) |
+| 거듭제곱  | `pow_one`, `pow_add`                             | $m^1 = m$, $m^{a+b} = m^a \cdot m^b$                                                                                 |
 
 - 예제 [examples/arithmetic/functions.py](../examples/arithmetic/functions.py)는 정의 등식으로 $3! = 6$과 $2^3 = 8$을 계산한다.
 
@@ -1226,32 +1226,32 @@ Theory `arith.mod`(`arith.divisibility`를 가져옴)는 조건에 따라 값을
 from axiomweave.lib.arithmetic.modular import mod_theory, sub, ite, mod, div, div_mod_spec
 ```
 
-| 정의 | 정의 등식 | 뜻 |
-| ---- | --------- | -- |
-| `pred(n)` | $\mathrm{pred}(0) = 0$, $\mathrm{pred}(S n) = n$ | 앞수 |
-| `sub(m, n)` | $m \mathbin{\dot-} 0 = m$, $m \mathbin{\dot-} S n = \mathrm{pred}(m \mathbin{\dot-} n)$ | 절단 뺄셈 ($m < n$이면 0) |
-| `sg(n)` | $\mathrm{sg}(0) = 0$, $\mathrm{sg}(S n) = 1$ | 부호 |
-| `ite(c, x, y)` | $\mathrm{sg}(c) \cdot x + (1 \mathbin{\dot-} \mathrm{sg}(c)) \cdot y$ | $c \ne 0$이면 $x$, 아니면 $y$ |
-| `dist(x, y)` | $(x \mathbin{\dot-} y) + (y \mathbin{\dot-} x)$ | 거리 |
-| `eqb(x, y)` | $1 \mathbin{\dot-} \mathrm{sg}(\mathrm{dist}(x, y))$ | 같으면 1, 다르면 0 |
-| `modr(b, n)`, `divr(b, n)` | $n$에 대한 재귀: 나머지를 하나씩 늘리다 $b$에 닿으면 0으로 돌리고 몫을 하나 늘린다 | 보조 정의 |
-| `mod(n, b)`, `div(n, b)` | `modr(b, n)`, `divr(b, n)` (인자 순서를 바꾼 명시 정의) | 나머지, 몫 ($b = 0$이면 $n$과 0) |
-| `dvdb(d, a)` | $\mathrm{eqb}(a \bmod d, 0)$ | $d \mid a$이면 1, 아니면 0 |
+| 정의                       | 정의 등식                                                                               | 뜻                               |
+| -------------------------- | --------------------------------------------------------------------------------------- | -------------------------------- |
+| `pred(n)`                  | $\mathrm{pred}(0) = 0$, $\mathrm{pred}(S n) = n$                                        | 앞수                             |
+| `sub(m, n)`                | $m \mathbin{\dot-} 0 = m$, $m \mathbin{\dot-} S n = \mathrm{pred}(m \mathbin{\dot-} n)$ | 절단 뺄셈 ($m < n$이면 0)        |
+| `sg(n)`                    | $\mathrm{sg}(0) = 0$, $\mathrm{sg}(S n) = 1$                                            | 부호                             |
+| `ite(c, x, y)`             | $\mathrm{sg}(c) \cdot x + (1 \mathbin{\dot-} \mathrm{sg}(c)) \cdot y$                   | $c \ne 0$이면 $x$, 아니면 $y$    |
+| `dist(x, y)`               | $(x \mathbin{\dot-} y) + (y \mathbin{\dot-} x)$                                         | 거리                             |
+| `eqb(x, y)`                | $1 \mathbin{\dot-} \mathrm{sg}(\mathrm{dist}(x, y))$                                    | 같으면 1, 다르면 0               |
+| `modr(b, n)`, `divr(b, n)` | $n$에 대한 재귀: 나머지를 하나씩 늘리다 $b$에 닿으면 0으로 돌리고 몫을 하나 늘린다      | 보조 정의                        |
+| `mod(n, b)`, `div(n, b)`   | `modr(b, n)`, `divr(b, n)` (인자 순서를 바꾼 명시 정의)                                 | 나머지, 몫 ($b = 0$이면 $n$과 0) |
+| `dvdb(d, a)`               | $\mathrm{eqb}(a \bmod d, 0)$                                                            | $d \mid a$이면 1, 아니면 0       |
 
-| 분류 | 핸들 | 명제 |
-| ---- | ---- | ---- |
-| 정의 등식 | `pred_zero`, `pred_succ`, `sub_zero`, `sub_succ`, `sg_zero`, `sg_succ`, `modr_zero`, `modr_succ`, `divr_zero`, `divr_succ` | 원시 재귀 정의의 등식 |
-| 뺄셈 | `zero_sub`, `succ_sub_succ`, `sub_self`, `add_sub_cancel`, `add_sub_cancel_left`, `sub_self_add` | $0 \mathbin{\dot-} n = 0$, $S m \mathbin{\dot-} S n = m \mathbin{\dot-} n$, $n \mathbin{\dot-} n = 0$, $(m + n) \mathbin{\dot-} n = m$ 등 |
-| | `sub_add_cancel`, `sub_eq_zero_of_le`, `le_of_sub_eq_zero`, `sub_le` | $n \le m \to (m \mathbin{\dot-} n) + n = m$, $m \le n \leftrightarrow m \mathbin{\dot-} n = 0$, $m \mathbin{\dot-} n \le m$ |
-| 경우와 판정 | `ite_zero`, `ite_succ`, `ite_of_ne_zero` | $\mathrm{ite}(0, x, y) = y$, $c \ne 0 \to \mathrm{ite}(c, x, y) = x$ |
-| | `dist_self`, `eq_of_dist_eq_zero`, `eqb_self`, `eqb_of_eq`, `eqb_of_ne` | $x = y \to \mathrm{eqb}(x, y) = 1$, $x \ne y \to \mathrm{eqb}(x, y) = 0$ |
-| 나머지와 몫 | `div_step`, `divr_modr_spec` | 나눗셈의 귀납 단계와 보조 정의의 성질 |
-| | `div_mod_spec`, `div_add_mod`, `mod_lt` | $b \ne 0 \to b \cdot (n \operatorname{div} b) + n \bmod b = n \land n \bmod b < b$ |
-| | `mod_unique` | $r < b \to b q + r = n \to n \bmod b = r \land n \operatorname{div} b = q$ |
-| | `mod_zero_right`, `div_zero_right`, `mod_zero_left`, `mod_of_lt`, `mod_self`, `mod_add_mul` | $n \bmod 0 = n$, $n < b \to n \bmod b = n$, $(a + b k) \bmod b = a \bmod b$ 등 |
-| | `eq_zero_or_pos` | $n = 0 \lor 0 < n$ |
-| 나누어떨어짐 | `dvd_of_mod_eq_zero`, `mod_eq_zero_of_dvd` | $d \mid a \leftrightarrow a \bmod d = 0$ ($d = 0$ 포함) |
-| | `dvdb_of_dvd`, `dvdb_of_not_dvd` | $d \mid a \to \mathrm{dvdb}(d, a) = 1$, $\lnot\, d \mid a \to \mathrm{dvdb}(d, a) = 0$ |
+| 분류         | 핸들                                                                                                                       | 명제                                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 정의 등식    | `pred_zero`, `pred_succ`, `sub_zero`, `sub_succ`, `sg_zero`, `sg_succ`, `modr_zero`, `modr_succ`, `divr_zero`, `divr_succ` | 원시 재귀 정의의 등식                                                                                                                     |
+| 뺄셈         | `zero_sub`, `succ_sub_succ`, `sub_self`, `add_sub_cancel`, `add_sub_cancel_left`, `sub_self_add`                           | $0 \mathbin{\dot-} n = 0$, $S m \mathbin{\dot-} S n = m \mathbin{\dot-} n$, $n \mathbin{\dot-} n = 0$, $(m + n) \mathbin{\dot-} n = m$ 등 |
+|              | `sub_add_cancel`, `sub_eq_zero_of_le`, `le_of_sub_eq_zero`, `sub_le`                                                       | $n \le m \to (m \mathbin{\dot-} n) + n = m$, $m \le n \leftrightarrow m \mathbin{\dot-} n = 0$, $m \mathbin{\dot-} n \le m$               |
+| 경우와 판정  | `ite_zero`, `ite_succ`, `ite_of_ne_zero`                                                                                   | $\mathrm{ite}(0, x, y) = y$, $c \ne 0 \to \mathrm{ite}(c, x, y) = x$                                                                      |
+|              | `dist_self`, `eq_of_dist_eq_zero`, `eqb_self`, `eqb_of_eq`, `eqb_of_ne`                                                    | $x = y \to \mathrm{eqb}(x, y) = 1$, $x \ne y \to \mathrm{eqb}(x, y) = 0$                                                                  |
+| 나머지와 몫  | `div_step`, `divr_modr_spec`                                                                                               | 나눗셈의 귀납 단계와 보조 정의의 성질                                                                                                     |
+|              | `div_mod_spec`, `div_add_mod`, `mod_lt`                                                                                    | $b \ne 0 \to b \cdot (n \operatorname{div} b) + n \bmod b = n \land n \bmod b < b$                                                        |
+|              | `mod_unique`                                                                                                               | $r < b \to b q + r = n \to n \bmod b = r \land n \operatorname{div} b = q$                                                                |
+|              | `mod_zero_right`, `div_zero_right`, `mod_zero_left`, `mod_of_lt`, `mod_self`, `mod_add_mul`                                | $n \bmod 0 = n$, $n < b \to n \bmod b = n$, $(a + b k) \bmod b = a \bmod b$ 등                                                            |
+|              | `eq_zero_or_pos`                                                                                                           | $n = 0 \lor 0 < n$                                                                                                                        |
+| 나누어떨어짐 | `dvd_of_mod_eq_zero`, `mod_eq_zero_of_dvd`                                                                                 | $d \mid a \leftrightarrow a \bmod d = 0$ ($d = 0$ 포함)                                                                                   |
+|              | `dvdb_of_dvd`, `dvdb_of_not_dvd`                                                                                           | $d \mid a \to \mathrm{dvdb}(d, a) = 1$, $\lnot\, d \mid a \to \mathrm{dvdb}(d, a) = 0$                                                    |
 
 - 증명의 다항식 등식은 `ring`의 정규화기([interop-spec.md §5.5](interop-spec.md))를 직접 써서 닫는다. 정규화기는 SymPy를 쓰지 않으므로 라이브러리는 선택 의존성 없이 검증된다.
 
@@ -1259,21 +1259,21 @@ from axiomweave.lib.arithmetic.modular import mod_theory, sub, ite, mod, div, di
 
 Theory `arith.gcd`(`arith.mod`, `arith.prime`을 가져옴)는 최대공약수를 함수로 정의한다. 유클리드 호제법은 재귀 호출에서 인자가 바뀌므로 커널의 원시 재귀로 쓸 수 없어, **유계 탐색**으로 정의하고 호제법은 정리로 증명한다.
 
-| 정의 | 정의 등식 |
-| ---- | --------- |
-| `gmax(a, b, n)` | $\mathrm{gmax}(a, b, 0) = 0$, $\mathrm{gmax}(a, b, S n) = \mathrm{ite}(\mathrm{dvdb}(S n, a) \cdot \mathrm{dvdb}(S n, b),\ S n,\ \mathrm{gmax}(a, b, n))$ — $a$, $b$를 함께 나누는 $n$ 이하의 가장 큰 수 (없으면 0) |
-| `gcd(a, b)` | $\mathrm{gmax}(a, b, a + b)$ |
-| `coprime(a, b)` (축약 표기) | $\gcd(a, b) = 1$ |
+| 정의                        | 정의 등식                                                                                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gmax(a, b, n)`             | $\mathrm{gmax}(a, b, 0) = 0$, $\mathrm{gmax}(a, b, S n) = \mathrm{ite}(\mathrm{dvdb}(S n, a) \cdot \mathrm{dvdb}(S n, b),\ S n,\ \mathrm{gmax}(a, b, n))$ — $a$, $b$를 함께 나누는 $n$ 이하의 가장 큰 수 (없으면 0) |
+| `gcd(a, b)`                 | $\mathrm{gmax}(a, b, a + b)$                                                                                                                                                                                        |
+| `coprime(a, b)` (축약 표기) | $\gcd(a, b) = 1$                                                                                                                                                                                                    |
 
-| 분류 | 핸들 | 명제 |
-| ---- | ---- | ---- |
-| 탐색 | `gmax_zero`, `gmax_succ`, `gmax_succ_of_dvd`, `gmax_succ_of_not_dvd_left`, `gmax_succ_of_not_dvd_right` | 정의 등식과 두 경우의 값 |
-| | `gmax_dvd`, `le_gmax` | $1 \le n \to \mathrm{gmax} \mid a \land \mathrm{gmax} \mid b$, 공약수 $1 \le d \le n$은 $d \le \mathrm{gmax}$ |
-| 최대공약수 | `gcd_spec` | $\mathrm{is\_gcd}(\gcd(a, b), a, b)$ (§14.8의 관계와 일치) |
-| | `gcd_dvd_left`, `gcd_dvd_right`, `dvd_gcd` | $\gcd \mid a$, $\gcd \mid b$, $d \mid a \to d \mid b \to d \mid \gcd(a, b)$ |
-| | `gcd_comm`, `gcd_zero_right`, `gcd_zero_left`, `gcd_self`, `gcd_one_left`, `gcd_one_right` | 대칭과 특수값 |
-| | `gcd_mul_right`, `gcd_rec`, `gcd_eq_zero`, `gcd_le_left` | $\gcd(a k, b k) = \gcd(a, b) k$, $b \ne 0 \to \gcd(a, b) = \gcd(b, a \bmod b)$ (호제법), $\gcd = 0 \to a = b = 0$, $a \ne 0 \to \gcd(a, b) \le a$ |
-| 서로소 | `coprime_comm`, `coprime_one_left`, `coprime_of_prime` | $\mathrm{prime}(p) \to \lnot\, p \mid a \to \gcd(p, a) = 1$ |
+| 분류       | 핸들                                                                                                    | 명제                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 탐색       | `gmax_zero`, `gmax_succ`, `gmax_succ_of_dvd`, `gmax_succ_of_not_dvd_left`, `gmax_succ_of_not_dvd_right` | 정의 등식과 두 경우의 값                                                                                                                          |
+|            | `gmax_dvd`, `le_gmax`                                                                                   | $1 \le n \to \mathrm{gmax} \mid a \land \mathrm{gmax} \mid b$, 공약수 $1 \le d \le n$은 $d \le \mathrm{gmax}$                                     |
+| 최대공약수 | `gcd_spec`                                                                                              | $\mathrm{is\_gcd}(\gcd(a, b), a, b)$ (§14.8의 관계와 일치)                                                                                        |
+|            | `gcd_dvd_left`, `gcd_dvd_right`, `dvd_gcd`                                                              | $\gcd \mid a$, $\gcd \mid b$, $d \mid a \to d \mid b \to d \mid \gcd(a, b)$                                                                       |
+|            | `gcd_comm`, `gcd_zero_right`, `gcd_zero_left`, `gcd_self`, `gcd_one_left`, `gcd_one_right`              | 대칭과 특수값                                                                                                                                     |
+|            | `gcd_mul_right`, `gcd_rec`, `gcd_eq_zero`, `gcd_le_left`                                                | $\gcd(a k, b k) = \gcd(a, b) k$, $b \ne 0 \to \gcd(a, b) = \gcd(b, a \bmod b)$ (호제법), $\gcd = 0 \to a = b = 0$, $a \ne 0 \to \gcd(a, b) \le a$ |
+| 서로소     | `coprime_comm`, `coprime_one_left`, `coprime_of_prime`                                                  | $\mathrm{prime}(p) \to \lnot\, p \mid a \to \gcd(p, a) = 1$                                                                                       |
 
 - `gcd_spec`의 증명: $a + b = 0$이면 둘 다 0이다. 그렇지 않으면 `exists_gcd`의 $g$와 탐색 결과 $G$가 $G \mid g$이고(최대성), $g \le a + b$라서 $g \le G$이므로(탐색) $G = g$이다.
 - 구체적인 값은 `gcd_rec`와 `mod_unique`로 계산한다 (예: $\gcd(12, 18) = \gcd(18, 12) = \gcd(12, 6) = \gcd(6, 0) = 6$).
@@ -1282,18 +1282,18 @@ Theory `arith.gcd`(`arith.mod`, `arith.prime`을 가져옴)는 최대공약수�
 
 Theory `arith.congruence`(`arith.mod`, `arith.function`을 가져옴)는 합동을 축약 표기로 다룬다.
 
-| 표기 | 원시 명제 |
-| ---- | --------- |
+| 표기            | 원시 명제                                                           |
+| --------------- | ------------------------------------------------------------------- |
 | `cong(a, b, n)` | $a \bmod n = b \bmod n$ ($a \equiv b \pmod n$; $n = 0$이면 $a = b$) |
 
-| 분류 | 핸들 | 명제 |
-| ---- | ---- | ---- |
-| 나머지 | `div_add_mod_any` | $n \cdot (a \operatorname{div} n) + a \bmod n = a$ (모든 $n$, $n = 0$ 포함) |
-| | `mod_mod`, `mod_add_mod_left`, `mod_add_mod_right`, `mod_mul_mod_left`, `mod_mul_mod_right` | $(a \bmod n) \bmod n = a \bmod n$, $((a \bmod n) + b) \bmod n = (a + b) \bmod n$ 등 |
-| 합동 | `cong_refl`, `cong_symm`, `cong_trans` | 동치 관계 |
-| | `cong_mod`, `cong_add_mul` | $a \bmod n \equiv a$, $a + n k \equiv a$ |
-| | `cong_zero_of_dvd`, `dvd_of_cong_zero` | $n \mid a \leftrightarrow a \equiv 0 \pmod n$ |
-| | `cong_add`, `cong_mul`, `cong_add_right`, `cong_mul_right`, `cong_pow` | 덧셈, 곱셈, 거듭제곱과의 호환 |
+| 분류   | 핸들                                                                                        | 명제                                                                                |
+| ------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 나머지 | `div_add_mod_any`                                                                           | $n \cdot (a \operatorname{div} n) + a \bmod n = a$ (모든 $n$, $n = 0$ 포함)         |
+|        | `mod_mod`, `mod_add_mod_left`, `mod_add_mod_right`, `mod_mul_mod_left`, `mod_mul_mod_right` | $(a \bmod n) \bmod n = a \bmod n$, $((a \bmod n) + b) \bmod n = (a + b) \bmod n$ 등 |
+| 합동   | `cong_refl`, `cong_symm`, `cong_trans`                                                      | 동치 관계                                                                           |
+|        | `cong_mod`, `cong_add_mul`                                                                  | $a \bmod n \equiv a$, $a + n k \equiv a$                                            |
+|        | `cong_zero_of_dvd`, `dvd_of_cong_zero`                                                      | $n \mid a \leftrightarrow a \equiv 0 \pmod n$                                       |
+|        | `cong_add`, `cong_mul`, `cong_add_right`, `cong_mul_right`, `cong_pow`                      | 덧셈, 곱셈, 거듭제곱과의 호환                                                       |
 
 - `div_add_mod_any` 덕분에 모든 법칙이 $n$에 대한 경우 분석 없이 성립한다. 자연수에 뺄셈이 없으므로 덧셈의 소거($a + c \equiv b + c \to a \equiv b$)는 포함하지 않았다.
 
@@ -1301,23 +1301,23 @@ Theory `arith.congruence`(`arith.mod`, `arith.function`을 가져옴)는 합동�
 
 Theory `arith.sum`(`arith.function`을 가져옴)은 §17.1의 `define_sum`으로 유한합을 정의하고, 닫힌 꼴을 뺄셈과 나눗셈 없이 증명한다. 리스트는 귀납적 자료형(L5)이 필요하므로 포함하지 않는다.
 
-| 정의 | 합 |
-| ---- | -- |
-| `tri(n)` | $\sum_{i<n} i$ |
-| `odd_sum(n)` | $\sum_{i<n} (2i + 1)$ |
-| `square_sum(n)` | $\sum_{i<n} i^2$ |
-| `cube_sum(n)` | $\sum_{i<n} i^3$ |
-| `geom_sum(m, n)` | $\sum_{i<n} m^i$ |
+| 정의             | 합                    |
+| ---------------- | --------------------- |
+| `tri(n)`         | $\sum_{i<n} i$        |
+| `odd_sum(n)`     | $\sum_{i<n} (2i + 1)$ |
+| `square_sum(n)`  | $\sum_{i<n} i^2$      |
+| `cube_sum(n)`    | $\sum_{i<n} i^3$      |
+| `geom_sum(m, n)` | $\sum_{i<n} m^i$      |
 
-| 핸들 | 명제 |
-| ---- | ---- |
-| `tri_zero`, `tri_succ`, …, `geom_sum_succ` | 각 합의 정의 등식 (10개) |
-| `gauss` | $2 \sum_{i<n} i + n = n^2$ |
-| `odd_sum_eq` | $\sum_{i<n} (2i + 1) = n^2$ |
-| `square_sum_eq` | $6 \sum_{i<n} i^2 + 3n^2 = 2n^3 + n$ |
-| `cube_sum_eq` | $\sum_{i<n} i^3 = \left(\sum_{i<n} i\right)^2$ (니코마코스) |
-| `geom_sum_eq` | $m \sum_{i<n} m^i + 1 = \sum_{i<n} m^i + m^n$ |
-| `pow_two_sum` | $\sum_{i<n} 2^i + 1 = 2^n$ |
+| 핸들                                       | 명제                                                        |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| `tri_zero`, `tri_succ`, …, `geom_sum_succ` | 각 합의 정의 등식 (10개)                                    |
+| `gauss`                                    | $2 \sum_{i<n} i + n = n^2$                                  |
+| `odd_sum_eq`                               | $\sum_{i<n} (2i + 1) = n^2$                                 |
+| `square_sum_eq`                            | $6 \sum_{i<n} i^2 + 3n^2 = 2n^3 + n$                        |
+| `cube_sum_eq`                              | $\sum_{i<n} i^3 = \left(\sum_{i<n} i\right)^2$ (니코마코스) |
+| `geom_sum_eq`                              | $m \sum_{i<n} m^i + 1 = \sum_{i<n} m^i + m^n$               |
+| `pow_two_sum`                              | $\sum_{i<n} 2^i + 1 = 2^n$                                  |
 
 - 증명은 모두 $n$에 대한 귀납이며, 단계에서 귀납 가설을 `congr`로 넣고 나머지 다항식 등식을 `ring`의 정규화기로 닫는다. `cube_sum_eq`의 단계는 `gauss`를 함께 쓴다.
 
@@ -1325,18 +1325,18 @@ Theory `arith.sum`(`arith.function`을 가져옴)은 §17.1의 `define_sum`으�
 
 Theory `arith.number`(`arith.gcd`, `arith.congruence`를 가져옴)는 베주 항등식과 그 결과를 다룬다. 자연수에는 뺄셈이 없으므로 베주 항등식은 두 부호를 선언으로 쓴다.
 
-| 정의 | 정의 등식 |
-| ---- | --------- |
+| 정의        | 정의 등식                                   |
+| ----------- | ------------------------------------------- |
 | `lcm(a, b)` | $(a \cdot b) \operatorname{div} \gcd(a, b)$ |
 
-| 분류 | 핸들 | 명제 |
-| ---- | ---- | ---- |
-| 나눗셈 | `div_zero_left`, `mul_div_of_dvd`, `dvd_of_mul_dvd_mul_left` | $0 \operatorname{div} b = 0$, $g \mid a \to g \cdot (a \operatorname{div} g) = a$, $g \ne 0 \to g a \mid g b \to a \mid b$ |
-| 베주 | `bezout` | $\exists x\, y.\, a x = b y + \gcd(a, b) \lor b y = a x + \gcd(a, b)$ |
-| 가우스 | `gauss_lemma` | $\gcd(a, b) = 1 \to a \mid b c \to a \mid c$ |
-| | `coprime_div_gcd`, `coprime_mul_dvd` | $\gcd(a / g, b / g) = 1$ ($g = \gcd(a, b) \ne 0$), 서로소인 $a$, $b$가 $n$을 나누면 $a b \mid n$ |
-| 최소공배수 | `gcd_mul_lcm`, `lcm_eq`, `lcm_comm`, `lcm_self` | $\gcd(a, b) \cdot \mathrm{lcm}(a, b) = a b$, $\mathrm{lcm}(a, b) = a \cdot (b / \gcd(a, b))$ 등 |
-| | `dvd_lcm_left`, `dvd_lcm_right`, `lcm_dvd` | $a \mid \mathrm{lcm}$, $b \mid \mathrm{lcm}$, $a \mid m \to b \mid m \to \mathrm{lcm}(a, b) \mid m$ |
+| 분류       | 핸들                                                         | 명제                                                                                                                       |
+| ---------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| 나눗셈     | `div_zero_left`, `mul_div_of_dvd`, `dvd_of_mul_dvd_mul_left` | $0 \operatorname{div} b = 0$, $g \mid a \to g \cdot (a \operatorname{div} g) = a$, $g \ne 0 \to g a \mid g b \to a \mid b$ |
+| 베주       | `bezout`                                                     | $\exists x\, y.\, a x = b y + \gcd(a, b) \lor b y = a x + \gcd(a, b)$                                                      |
+| 가우스     | `gauss_lemma`                                                | $\gcd(a, b) = 1 \to a \mid b c \to a \mid c$                                                                               |
+|            | `coprime_div_gcd`, `coprime_mul_dvd`                         | $\gcd(a / g, b / g) = 1$ ($g = \gcd(a, b) \ne 0$), 서로소인 $a$, $b$가 $n$을 나누면 $a b \mid n$                           |
+| 최소공배수 | `gcd_mul_lcm`, `lcm_eq`, `lcm_comm`, `lcm_self`              | $\gcd(a, b) \cdot \mathrm{lcm}(a, b) = a b$, $\mathrm{lcm}(a, b) = a \cdot (b / \gcd(a, b))$ 등                            |
+|            | `dvd_lcm_left`, `dvd_lcm_right`, `lcm_dvd`                   | $a \mid \mathrm{lcm}$, $b \mid \mathrm{lcm}$, $a \mid m \to b \mid m \to \mathrm{lcm}(a, b) \mid m$                        |
 
 - `bezout`는 $b$에 대한 강한 귀납(`strong_induction`, §14.8)으로 `gcd_rec`를 따라 증명한다. $(b, a \bmod b)$의 항등식에 $a = b q + r$을 넣으면 부호가 바뀐 $(a, b)$의 항등식이 된다.
 - `lcm_dvd`는 `coprime_div_gcd`와 `gauss_lemma`로 증명한다.
@@ -1345,19 +1345,19 @@ Theory `arith.number`(`arith.gcd`, `arith.congruence`를 가져옴)는 베주 �
 
 Theory `arith.factor`(`arith.number`를 가져옴)는 소인수 $p$의 중복도 $v_p(n)$(= $p^j \mid n$인 가장 큰 $j$)를 정의한다. 산술의 기본 정리의 **유일성**은 $v_p$가 곱에서 더해진다는 것(`val_mul`)과 $v_p$가 지수를 결정한다는 것(`val_unique`)이다. **존재**(소인수의 곱으로 나타냄)는 §14.17의 `arith.fta`에 있다.
 
-| 정의 | 정의 등식 |
-| ---- | --------- |
+| 정의            | 정의 등식                                                                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `vmax(p, n, k)` | $\mathrm{vmax}(p, n, 0) = 0$, $\mathrm{vmax}(p, n, S k) = \mathrm{ite}(\mathrm{dvdb}(p^{S k}, n),\ S k,\ \mathrm{vmax}(p, n, k))$ — $p^j \mid n$인 $k$ 이하의 가장 큰 $j$ |
-| `val(p, n)` | $\mathrm{vmax}(p, n, n)$ ($2 \le p$, $n \ne 0$이면 $j < p^j \le n$이므로 탐색 범위가 충분하다) |
+| `val(p, n)`     | $\mathrm{vmax}(p, n, n)$ ($2 \le p$, $n \ne 0$이면 $j < p^j \le n$이므로 탐색 범위가 충분하다)                                                                            |
 
-| 분류 | 핸들 | 명제 |
-| ---- | ---- | ---- |
-| 거듭제곱 | `pow_dvd_pow`, `pow_ne_zero`, `lt_pow_self` | $a \le b \to m^a \mid m^b$, $m \ne 0 \to m^k \ne 0$, $2 \le p \to j < p^j$ |
-| 탐색 | `vmax_zero`, `vmax_succ`, `vmax_succ_of_dvd`, `vmax_succ_of_not_dvd`, `pow_vmax_dvd`, `le_vmax` | 정의 등식, $p^{\mathrm{vmax}} \mid n$, $j \le k \to p^j \mid n \to j \le \mathrm{vmax}(p, n, k)$ |
-| 중복도 | `pow_val_dvd`, `le_val`, `not_pow_succ_val_dvd` | $p^{v_p(n)} \mid n$, $p^j \mid n \to j \le v_p(n)$, $\lnot\, p^{v_p(n)+1} \mid n$ ($n \ne 0$, $2 \le p$) |
-| | `val_unique` | $p^j \mid n \land \lnot\, p^{j+1} \mid n \to v_p(n) = j$ |
-| | `dvd_of_val_pos`, `val_eq_zero_of_not_dvd`, `val_one` | $0 < v_p(n) \to p \mid n$, $p \nmid n \to v_p(n) = 0$, $v_p(1) = 0$ |
-| 가법성 | `val_mul` | $\mathrm{prime}(p) \to a \ne 0 \to b \ne 0 \to v_p(a b) = v_p(a) + v_p(b)$ |
+| 분류     | 핸들                                                                                            | 명제                                                                                                     |
+| -------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 거듭제곱 | `pow_dvd_pow`, `pow_ne_zero`, `lt_pow_self`                                                     | $a \le b \to m^a \mid m^b$, $m \ne 0 \to m^k \ne 0$, $2 \le p \to j < p^j$                               |
+| 탐색     | `vmax_zero`, `vmax_succ`, `vmax_succ_of_dvd`, `vmax_succ_of_not_dvd`, `pow_vmax_dvd`, `le_vmax` | 정의 등식, $p^{\mathrm{vmax}} \mid n$, $j \le k \to p^j \mid n \to j \le \mathrm{vmax}(p, n, k)$         |
+| 중복도   | `pow_val_dvd`, `le_val`, `not_pow_succ_val_dvd`                                                 | $p^{v_p(n)} \mid n$, $p^j \mid n \to j \le v_p(n)$, $\lnot\, p^{v_p(n)+1} \mid n$ ($n \ne 0$, $2 \le p$) |
+|          | `val_unique`                                                                                    | $p^j \mid n \land \lnot\, p^{j+1} \mid n \to v_p(n) = j$                                                 |
+|          | `dvd_of_val_pos`, `val_eq_zero_of_not_dvd`, `val_one`                                           | $0 < v_p(n) \to p \mid n$, $p \nmid n \to v_p(n) = 0$, $v_p(1) = 0$                                      |
+| 가법성   | `val_mul`                                                                                       | $\mathrm{prime}(p) \to a \ne 0 \to b \ne 0 \to v_p(a b) = v_p(a) + v_p(b)$                               |
 
 - `val_mul`의 증명: $a = p^i A$, $b = p^j B$($p \nmid A$, $p \nmid B$)로 쓰면 $a b = p^{i+j} A B$이다. $p^{i+j+1} \mid a b$이면 $p^{i+j}$를 소거하여 $p \mid A B$이고, 유클리드 보조정리 `prime_dvd_mul`로 모순이다. 따라서 `val_unique`로 $v_p(a b) = i + j$이다.
 
@@ -1365,22 +1365,22 @@ Theory `arith.factor`(`arith.number`를 가져옴)는 소인수 $p$의 중복도
 
 Theory `arith.fta`(`arith.factor`를 가져옴)는 소수 판정 함수와 유계 곱으로 산술의 기본 정리를 진술하고 증명한다.
 
-| 정의 | 정의 등식 |
-| ---- | --------- |
+| 정의          | 정의 등식                                                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `nodiv(p, k)` | $\mathrm{nodiv}(p, 0) = 1$, $\mathrm{nodiv}(p, S k) = \mathrm{ite}(\mathrm{dvdb}(S(S k), p),\ 0,\ \mathrm{nodiv}(p, k))$ — $e < k$인 $S(S e)$가 $p$를 나누지 않으면 1 |
-| `primeb(p)` | $\mathrm{ite}(\mathrm{sg}(p \mathbin{\dot-} 1),\ \mathrm{nodiv}(p, p \mathbin{\dot-} 2),\ 0)$ — 소수이면 1, 아니면 0 |
-| `fac(n, i)` | $\mathrm{ite}(\mathrm{primeb}(i),\ i^{v_i(n)},\ 1)$ |
-| `fprod(n, k)` | $\mathrm{fprod}(n, 0) = 1$, $\mathrm{fprod}(n, S k) = \mathrm{fprod}(n, k) \cdot \mathrm{fac}(n, k)$ — $\prod_{i<k} \mathrm{fac}(n, i)$ |
+| `primeb(p)`   | $\mathrm{ite}(\mathrm{sg}(p \mathbin{\dot-} 1),\ \mathrm{nodiv}(p, p \mathbin{\dot-} 2),\ 0)$ — 소수이면 1, 아니면 0                                                  |
+| `fac(n, i)`   | $\mathrm{ite}(\mathrm{primeb}(i),\ i^{v_i(n)},\ 1)$                                                                                                                   |
+| `fprod(n, k)` | $\mathrm{fprod}(n, 0) = 1$, $\mathrm{fprod}(n, S k) = \mathrm{fprod}(n, k) \cdot \mathrm{fac}(n, k)$ — $\prod_{i<k} \mathrm{fac}(n, i)$                               |
 
-| 분류 | 핸들 | 명제 |
-| ---- | ---- | ---- |
-| 소수 판정 | `nodiv_zero`, `nodiv_succ`, `nodiv_cases`, `primeb_zero`, `primeb_one`, `primeb_add_two` | 정의 등식과 값 |
-| | `primeb_cases`, `primeb_of_prime`, `primeb_of_not_prime` | $(\mathrm{primeb}(p) = 1 \land \mathrm{prime}(p)) \lor (\mathrm{primeb}(p) = 0 \land \lnot\mathrm{prime}(p))$ — 소수 판정의 결정 가능성 |
-| 인수 | `fac_of_prime`, `fac_of_not_prime`, `fac_mul_ne`, `fac_mul_self`, `fac_large` | 소수 $p$와 $m \ne 0$에 대해 $\mathrm{fac}(p m, k) = \mathrm{fac}(m, k)$($k \ne p$), $\mathrm{fac}(p m, p) = \mathrm{fac}(m, p) \cdot p$, $m < i \to \mathrm{fac}(m, i) = 1$ |
-| | `val_self`, `val_prime_ne`, `val_pow_self` | $v_p(p) = 1$, 다른 소수 $q$에 대해 $v_q(p) = 0$, $v_p(p^k) = k$ |
-| 곱 | `fprod_zero`, `fprod_succ`, `fprod_mul_le`, `fprod_mul_lt`, `fprod_extend`, `fprod_one`, `fprod_congr` | $k \le p \to \mathrm{fprod}(p m, k) = \mathrm{fprod}(m, k)$, $p < k \to \mathrm{fprod}(p m, k) = \mathrm{fprod}(m, k) \cdot p$, 범위를 $m$ 너머로 늘려도 같음, 중복도가 같으면 곱이 같음 |
-| 존재 | `factorization` | $n \ne 0 \to \prod_{i \le n} \mathrm{fac}(n, i) = n$ |
-| 유일성 | `eq_of_val_eq` | $a, b \ne 0$이고 모든 소수 $p$에 대해 $v_p(a) = v_p(b)$이면 $a = b$ |
+| 분류      | 핸들                                                                                                   | 명제                                                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 소수 판정 | `nodiv_zero`, `nodiv_succ`, `nodiv_cases`, `primeb_zero`, `primeb_one`, `primeb_add_two`               | 정의 등식과 값                                                                                                                                                                           |
+|           | `primeb_cases`, `primeb_of_prime`, `primeb_of_not_prime`                                               | $(\mathrm{primeb}(p) = 1 \land \mathrm{prime}(p)) \lor (\mathrm{primeb}(p) = 0 \land \lnot\mathrm{prime}(p))$ — 소수 판정의 결정 가능성                                                  |
+| 인수      | `fac_of_prime`, `fac_of_not_prime`, `fac_mul_ne`, `fac_mul_self`, `fac_large`                          | 소수 $p$와 $m \ne 0$에 대해 $\mathrm{fac}(p m, k) = \mathrm{fac}(m, k)$($k \ne p$), $\mathrm{fac}(p m, p) = \mathrm{fac}(m, p) \cdot p$, $m < i \to \mathrm{fac}(m, i) = 1$              |
+|           | `val_self`, `val_prime_ne`, `val_pow_self`                                                             | $v_p(p) = 1$, 다른 소수 $q$에 대해 $v_q(p) = 0$, $v_p(p^k) = k$                                                                                                                          |
+| 곱        | `fprod_zero`, `fprod_succ`, `fprod_mul_le`, `fprod_mul_lt`, `fprod_extend`, `fprod_one`, `fprod_congr` | $k \le p \to \mathrm{fprod}(p m, k) = \mathrm{fprod}(m, k)$, $p < k \to \mathrm{fprod}(p m, k) = \mathrm{fprod}(m, k) \cdot p$, 범위를 $m$ 너머로 늘려도 같음, 중복도가 같으면 곱이 같음 |
+| 존재      | `factorization`                                                                                        | $n \ne 0 \to \prod_{i \le n} \mathrm{fac}(n, i) = n$                                                                                                                                     |
+| 유일성    | `eq_of_val_eq`                                                                                         | $a, b \ne 0$이고 모든 소수 $p$에 대해 $v_p(a) = v_p(b)$이면 $a = b$                                                                                                                      |
 
 - `factorization`은 $n$에 대한 강한 귀납이다. $n \ge 2$이면 소인수 $p$로 $n = p m$이라 쓰고, 귀납 가설 $\mathrm{fprod}(m, S m) = m$, 범위를 늘리는 `fprod_extend`, $p$의 자리에서 인수 $p$가 하나 더해지는 `fprod_mul_lt`를 잇는다.
 - 지수가 소수마다 정해진다는 형태의 유일성은 §14.16의 `val_unique`, `val_mul`이며, `eq_of_val_eq`는 그 결과로 수 자체가 결정됨을 보인다.
@@ -1413,12 +1413,12 @@ ctx.thm(eq_symm, sorts={A: U})                 # 매개변수 A를 종 U로
 ctx.thm(lem, {Prop.symbol("P", U): ((u,), body)}, sorts={A: U})
 ```
 
-| 항목                     | 정의                                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `sorts`                  | 참조하는 선언의 모든 종 매개변수를 정한다. 키는 `SortParam`이나 그 이름, 값은 `Sort`(또는 현재 정리의 `SortParam`)이다. |
-| 매개변수를 빠뜨리거나 더함 | `TacticError` (`… takes sort parameters: A; got [...]`)                                          |
-| 값이 현재 정리의 매개변수가 아닌 `SortParam` | `TacticError`                                                                    |
-| 치환                     | 스키마 술어 변수의 키는 인스턴스화한 서명의 종으로 쓴다 (예: `Prop.symbol("P", U)`).              |
+| 항목                                         | 정의                                                                                                                    |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `sorts`                                      | 참조하는 선언의 모든 종 매개변수를 정한다. 키는 `SortParam`이나 그 이름, 값은 `Sort`(또는 현재 정리의 `SortParam`)이다. |
+| 매개변수를 빠뜨리거나 더함                   | `TacticError` (`… takes sort parameters: A; got [...]`)                                                                 |
+| 값이 현재 정리의 매개변수가 아닌 `SortParam` | `TacticError`                                                                                                           |
+| 치환                                         | 스키마 술어 변수의 키는 인스턴스화한 서명의 종으로 쓴다 (예: `Prop.symbol("P", U)`).                                    |
 
 - Elaboration: 참조 노드에 `sorts`를 기록한다 ([kernel-spec.md §16.3](kernel-spec.md#163-참조-노드)). 명제는 먼저 종을 바꾸고(`Prop.rename_sorts`) 그다음 스키마 치환을 한다.
 
@@ -1436,14 +1436,14 @@ ctx.thm(lem, {Prop.symbol("P", U): ((u,), body)}, sorts={A: U})
 
 종 인자는 커널에는 항상 명시적으로 기록되지만(§15.3), DSL은 다음 경우에 그것을 추론한다. 추론은 Elaboration의 편의일 뿐이며, 커널은 기록된 `sorts`를 그대로 검사한다.
 
-| 경우                                                 | 추론                                                                                  |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `ctx.thm(t, subst)`에서 스키마 술어 변수의 키가 모든 매개변수를 정함 | 키의 인자 종(예: `Prop.symbol("P", U)`)을 서명과 맞추어 정한다                        |
-| `ctx.thm(t)`로 정할 수 없음                           | 보류 객체 `SchemaFact`를 돌려준다. 다음 전술만 이를 받아 종을 정한다                     |
-| `ctx.exact(schema)`                                   | 명제를 현재 목표와 구조적으로 맞춘다                                                    |
-| `ctx.apply(schema)`                                   | 함의를 펼친 결론을 가장 짧은 것부터 목표와 맞춘다                                       |
-| `ctx.spec(schema, t₁, …)`                             | 앞쪽 $\forall$ 바인더의 종을 각 항의 종과 맞춘다                                         |
-| `ctx.mp(schema, g)`                                   | 함의의 전건을 `g`의 명제와 맞춘다                                                       |
+| 경우                                                                 | 추론                                                                 |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `ctx.thm(t, subst)`에서 스키마 술어 변수의 키가 모든 매개변수를 정함 | 키의 인자 종(예: `Prop.symbol("P", U)`)을 서명과 맞추어 정한다       |
+| `ctx.thm(t)`로 정할 수 없음                                          | 보류 객체 `SchemaFact`를 돌려준다. 다음 전술만 이를 받아 종을 정한다 |
+| `ctx.exact(schema)`                                                  | 명제를 현재 목표와 구조적으로 맞춘다                                 |
+| `ctx.apply(schema)`                                                  | 함의를 펼친 결론을 가장 짧은 것부터 목표와 맞춘다                    |
+| `ctx.spec(schema, t₁, …)`                                            | 앞쪽 $\forall$ 바인더의 종을 각 항의 종과 맞춘다                     |
+| `ctx.mp(schema, g)`                                                  | 함의의 전건을 `g`의 명제와 맞춘다                                    |
 
 - 맞추기는 종 매개변수를 구멍으로 두고 이름, 연결사, 상수, 변수의 종을 구조적으로 비교한다. 모든 매개변수가 정해져야 하며, 같은 매개변수가 서로 다른 종에 맞추어지면 실패이다 (`TacticError`).
 - 그 밖의 연산(`ctx.auto(using=…)`, `ctx.symm` 등)에 `SchemaFact`를 주면 `TacticError: the sort parameters … cannot be determined here; give sorts={...} to ctx.thm`이다.
@@ -1479,11 +1479,11 @@ power = thy.define_rec("pow", [Nat], Nat, zero=lambda m: numeral(1),
                        succ=lambda m, n, rec: mul(rec, m))
 ```
 
-| 메서드 | 정의 |
-| ------ | ---- |
-| `thy.define(name, args, result, body)` | 명시 정의. `body(x_1, …, x_k)`가 정의하는 항이다. |
-| `thy.define_rec(name, args, result, zero, succ)` | 원시 재귀 정의. 서명은 `args` 뒤에 `Nat`을 더한 것이다. `zero(x_1, …, x_k)`는 $f(\bar{x}, 0)$의 값, `succ(x_1, …, x_k, n, rec)`는 $f(\bar{x}, S(n))$의 값이며, `rec`는 재귀 호출 $f(\bar{x}, n)$의 항이다. |
-| `thy.define_sum(name, args, body)` | 유한합 $s(\bar{x}, n) = \sum_{i<n} \mathrm{body}(\bar{x}, i)$. `define_rec`으로 $s(\bar{x}, 0) = 0$, $s(\bar{x}, S(n)) = s(\bar{x}, n) + \mathrm{body}(\bar{x}, n)$을 만든다. 결과 종은 `Nat`이다. 일차 정의는 합할 함수를 인자로 받을 수 없으므로, 합마다 따로 정의한다. |
+| 메서드                                           | 정의                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `thy.define(name, args, result, body)`           | 명시 정의. `body(x_1, …, x_k)`가 정의하는 항이다.                                                                                                                                                                                                                         |
+| `thy.define_rec(name, args, result, zero, succ)` | 원시 재귀 정의. 서명은 `args` 뒤에 `Nat`을 더한 것이다. `zero(x_1, …, x_k)`는 $f(\bar{x}, 0)$의 값, `succ(x_1, …, x_k, n, rec)`는 $f(\bar{x}, S(n))$의 값이며, `rec`는 재귀 호출 $f(\bar{x}, n)$의 항이다.                                                                |
+| `thy.define_sum(name, args, body)`               | 유한합 $s(\bar{x}, n) = \sum_{i<n} \mathrm{body}(\bar{x}, i)$. `define_rec`으로 $s(\bar{x}, 0) = 0$, $s(\bar{x}, S(n)) = s(\bar{x}, n) + \mathrm{body}(\bar{x}, n)$을 만든다. 결과 종은 `Nat`이다. 일차 정의는 합할 함수를 인자로 받을 수 없으므로, 합마다 따로 정의한다. |
 
 - 변수의 이름은 본문 함수의 매개변수 이름이다. 매개변수의 수가 서명과 다르면 `DeclarationError`이다.
 - 반환값은 `Definition` 핸들이다. 핸들은 상수처럼 호출하여 항을 만들고(`fact(n)`, `power(m, n)`), `ctx.thm(handle)`은 정의 명제 $D_f$의 `Fact`를 돌려준다. 인자가 없는 명시 정의는 상수와 같이 항 자체를 돌려주지 않고 핸들을 돌려주며, 항은 `handle()`로 만든다.
@@ -1517,16 +1517,16 @@ def _(ctx):
 
 ### 18.1. 설계 결정 요약
 
-| 항목 | 결정 |
-| ---- | ---- |
-| 타입 | `Sort`, `Prop` 클래스, `SortParam`에 함수 타입 `Fun(τ₁, …, σ)`를 더한다. |
-| 변수 | `Var(name, type)`의 `type`이 모든 단순 타입이 된다. 타입이 `Prop`인 변수는 `Prop`, 함수 타입인 변수는 호출 가능한 `Term`이다. |
-| 람다 | `Lam(v, body)`. 적용은 Python 호출이다. DSL은 항을 만들 때 β-정규화하므로 `Prop`과 `Term`은 언제나 β-정규형이다. η-변환은 하지 않는다. |
-| 상수 | 계속 일차이며 모든 인자에 적용해야 한다. 함수로 넘기려면 `Lam(x, succ(x))`로 쓴다. |
+| 항목   | 결정                                                                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 타입   | `Sort`, `Prop` 클래스, `SortParam`에 함수 타입 `Fun(τ₁, …, σ)`를 더한다.                                                                           |
+| 변수   | `Var(name, type)`의 `type`이 모든 단순 타입이 된다. 타입이 `Prop`인 변수는 `Prop`, 함수 타입인 변수는 호출 가능한 `Term`이다.                      |
+| 람다   | `Lam(v, body)`. 적용은 Python 호출이다. DSL은 항을 만들 때 β-정규화하므로 `Prop`과 `Term`은 언제나 β-정규형이다. η-변환은 하지 않는다.             |
+| 상수   | 계속 일차이며 모든 인자에 적용해야 한다. 함수로 넘기려면 `Lam(x, succ(x))`로 쓴다.                                                                 |
 | 다형성 | 새 기능 없이 `SortParam`을 쓴다. L4에서는 `sorts=`의 값으로 모든 타입을 줄 수 있다. 함수 합성 같은 일반 연산은 Python 함수(메타 수준 축약)로 둔다. |
-| 외연성 | 표준 Theory `hol`의 공리 `hol.funext`, `hol.propext`와 이를 쓰는 전술 `ctx.funext`, `ctx.propext`. |
-| 정책 | `Theory.check()`의 기본 정책은 계속 최소 정책(`STANDARD_AXIOMS`)이다. 외연성을 쓰는 Theory는 `allowed_axioms=EXTENSIONAL_AXIOMS`로 검증한다. |
-| 자동화 | 고차 단일화는 하지 않는다. 명시적 인스턴스화(`ctx.spec`, `ctx.thm`)와 `ctx.apply`의 고차 패턴 맞추기만 지원한다 (18.6). |
+| 외연성 | 표준 Theory `hol`의 공리 `hol.funext`, `hol.propext`와 이를 쓰는 전술 `ctx.funext`, `ctx.propext`.                                                 |
+| 정책   | `Theory.check()`의 기본 정책은 계속 최소 정책(`STANDARD_AXIOMS`)이다. 외연성을 쓰는 Theory는 `allowed_axioms=EXTENSIONAL_AXIOMS`로 검증한다.       |
+| 자동화 | 고차 단일화는 하지 않는다. 명시적 인스턴스화(`ctx.spec`, `ctx.thm`)와 `ctx.apply`의 고차 패턴 맞추기만 지원한다 (18.6).                            |
 
 ### 18.2. 타입
 
@@ -1556,11 +1556,11 @@ Lam(n, P(succ(n)))               # Term, 타입 Nat → Prop
 Lam(n, add(n, n))(zero)          # β-정규화: add(zero, zero)
 ```
 
-| API | 의미 |
-| --- | ---- |
-| `Var(name, type)` | 바인더 변수. 이름과 타입의 쌍으로 식별한다 (§12.3). 타입이 `Prop`이면 `Prop`을, 그 밖에는 `Term`을 돌려준다. |
-| `Lam(v, body)` | $\lambda v.\, \mathrm{body}$. `v`는 `Var`나 `Var`의 목록. `body`는 `Term` 또는 `Prop`이다. |
-| `t(u₁, …)` | 함수 타입 항의 적용. 인자의 수는 타입이 허용하는 만큼이며 부분 적용할 수 있다. 머리가 람다이면 즉시 β-축약한다. |
+| API               | 의미                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `Var(name, type)` | 바인더 변수. 이름과 타입의 쌍으로 식별한다 (§12.3). 타입이 `Prop`이면 `Prop`을, 그 밖에는 `Term`을 돌려준다.    |
+| `Lam(v, body)`    | $\lambda v.\, \mathrm{body}$. `v`는 `Var`나 `Var`의 목록. `body`는 `Term` 또는 `Prop`이다.                      |
+| `t(u₁, …)`        | 함수 타입 항의 적용. 인자의 수는 타입이 허용하는 만큼이며 부분 적용할 수 있다. 머리가 람다이면 즉시 β-축약한다. |
 
 - 인자의 타입이 맞지 않거나 함수 타입이 아닌 항을 호출하면 `AxwTypeError`이다.
 - `Prop`은 타입이 `Prop`인 항이다. 따라서 `Prop`은 `Eq`의 인자, 고차 변수의 인자, `Lam`의 본문이 될 수 있다.
@@ -1591,15 +1591,15 @@ thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
 
 ### 18.6. 증명 문맥
 
-| 연산 | 확장 |
-| ---- | ---- |
-| `ctx.intro(name=None)` | 목표가 고차 바인더 $\forall x{:}\tau.\, A$이면 변수를 도입하고 그 변수(`Term` 또는 `Prop`)를 돌려준다. |
-| `ctx.spec(f, *terms)` | 항은 모든 타입이다 (`Lam`, `Prop`, 고차 변수 포함). 결과는 β-정규화된다. |
-| `ctx.exists(t)` | 증인은 모든 타입이다. |
-| `ctx.thm(decl, subst, sorts=…)` | `subst`의 값과 `sorts`의 값(모든 타입)이 넓어진다. 값은 현재 문맥의 고차 변수를 담을 수 있다. |
-| `ctx.funext(name=None)` (새) | 목표 $f =_{\tau \to \sigma} g$를 $\forall x{:}\tau.\, f\ x = g\ x$로 바꾸고 $x$를 도입하여 돌려준다 (`name`은 그 이름). `hol.funext`를 인스턴스화한다. |
-| `ctx.propext()` (새) | 목표 $A =_{\mathsf{Prop}} B$를 두 목표 $A \to B$, $B \to A$로 나눈다. `hol.propext`를 쓴다. |
-| `ctx.apply(f)` | 아래의 고차 패턴 맞추기로 $f$의 앞쪽 고차 바인더를 정한다. |
+| 연산                            | 확장                                                                                                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ctx.intro(name=None)`          | 목표가 고차 바인더 $\forall x{:}\tau.\, A$이면 변수를 도입하고 그 변수(`Term` 또는 `Prop`)를 돌려준다.                                                 |
+| `ctx.spec(f, *terms)`           | 항은 모든 타입이다 (`Lam`, `Prop`, 고차 변수 포함). 결과는 β-정규화된다.                                                                               |
+| `ctx.exists(t)`                 | 증인은 모든 타입이다.                                                                                                                                  |
+| `ctx.thm(decl, subst, sorts=…)` | `subst`의 값과 `sorts`의 값(모든 타입)이 넓어진다. 값은 현재 문맥의 고차 변수를 담을 수 있다.                                                          |
+| `ctx.funext(name=None)` (새)    | 목표 $f =_{\tau \to \sigma} g$를 $\forall x{:}\tau.\, f\ x = g\ x$로 바꾸고 $x$를 도입하여 돌려준다 (`name`은 그 이름). `hol.funext`를 인스턴스화한다. |
+| `ctx.propext()` (새)            | 목표 $A =_{\mathsf{Prop}} B$를 두 목표 $A \to B$, $B \to A$로 나눈다. `hol.propext`를 쓴다.                                                            |
+| `ctx.apply(f)`                  | 아래의 고차 패턴 맞추기로 $f$의 앞쪽 고차 바인더를 정한다.                                                                                             |
 
 **고차 패턴 맞추기.** `ctx.apply(f)`에서 $f$의 명제가 $\forall \bar{P}.\, H_1 \to \cdots \to C$이면, $\bar P$를 메타변수로 두고 $C$를 현재 목표에 맞춘다.
 
@@ -1613,12 +1613,12 @@ thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
 
 ### 18.7. Elaboration과 단편 선택
 
-| DSL | 커널 인코딩 |
-| --- | ----------- |
-| `Fun(τ, σ)`, `Prop` 타입 | `["fun", τ, σ]`, `"prop"` |
-| `Lam(v, body)` | `["lam", τ, body]` |
-| 고차 변수의 적용 `f(t₁, …)` | `["call", i, [t1, …]]` |
-| 고차 바인더의 `intro`, `spec`, `exists`, `obtain` | `all_i`(타입), `all_e`, `ex_i`, `ex_e` |
+| DSL                                                   | 커널 인코딩                                                                                 |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `Fun(τ, σ)`, `Prop` 타입                              | `["fun", τ, σ]`, `"prop"`                                                                   |
+| `Lam(v, body)`                                        | `["lam", τ, body]`                                                                          |
+| 고차 변수의 적용 `f(t₁, …)`                           | `["call", i, [t1, …]]`                                                                      |
+| 고차 바인더의 `intro`, `spec`, `exists`, `obtain`     | `all_i`(타입), `all_e`, `ex_i`, `ex_e`                                                      |
 | `ctx.funext`, `ctx.propext`, `ctx.apply`(패턴 맞추기) | `ax hol.funext`/`hol.propext`와 `all_e`·`imp_e`의 조합, `thm`과 `all_e` (새 커널 규칙 없음) |
 
 - 번들에 L4 구성(함수 타입이나 `"prop"` 타입, `lam`, `call`, 종이 아닌 타입의 `sorts` 값)이 하나라도 있으면 단편은 `L4`이다. 아니면 기존 규칙(§17, §15.4, §13.4)을 따른다. 따라서 L4를 쓰지 않는 Theory의 인증서와 해시는 바뀌지 않는다.
@@ -1634,14 +1634,14 @@ thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
 
 **Lean 4 내보내기** ([interop-spec.md §3](interop-spec.md#3-lean-4-내보내기)에 구현할 때 반영한다).
 
-| AxiomWeave | Lean 4 |
-| ---------- | ------ |
-| 타입 $\mathsf{Prop}$, $\tau \to \sigma$ | `Prop`, `(τ → σ)` |
-| 종 매개변수 (모든 타입으로 인스턴스화) | `(A : Type)` 인자. `Prop`과 함수 타입도 `Type`의 원소이므로 그대로 적용한다. |
-| $\lambda x{:}\tau.\, t$, $x\ t_1 \cdots$ | `(fun (xd : τ) => t)`, `(xd t₁ …)` |
-| $\forall x{:}\tau$, $\exists x{:}\tau$, $t =_\tau u$ | `(∀ (xd : τ), A)`, `(∃ (xd : τ), A)`, `(@Eq τ t u)` |
-| `hol.funext` | `theorem` (`_root_.funext`로 증명) |
-| `hol.propext` | `theorem` (`_root_.propext`로 증명) |
+| AxiomWeave                                           | Lean 4                                                                       |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 타입 $\mathsf{Prop}$, $\tau \to \sigma$              | `Prop`, `(τ → σ)`                                                            |
+| 종 매개변수 (모든 타입으로 인스턴스화)               | `(A : Type)` 인자. `Prop`과 함수 타입도 `Type`의 원소이므로 그대로 적용한다. |
+| $\lambda x{:}\tau.\, t$, $x\ t_1 \cdots$             | `(fun (xd : τ) => t)`, `(xd t₁ …)`                                           |
+| $\forall x{:}\tau$, $\exists x{:}\tau$, $t =_\tau u$ | `(∀ (xd : τ), A)`, `(∃ (xd : τ), A)`, `(@Eq τ t u)`                          |
+| `hol.funext`                                         | `theorem` (`_root_.funext`로 증명)                                           |
+| `hol.propext`                                        | `theorem` (`_root_.propext`로 증명)                                          |
 
 - **공리 의존성 확인:** 내보낸 파일의 끝에 정리마다 `#print axioms`를 쓰고, `--check`는 그 결과가 AxiomWeave 의존 공리의 대응 집합에 포함되는지 검사한다. 대응: `hol.propext` ↦ `propext`, `hol.funext` ↦ `Quot.sound`(Lean의 `funext`가 의존), `classical.em` ↦ `Classical.choice`, `propext`, `Quot.sound`(Lean의 `Classical.em`이 의존), `arith.succ_ne_zero` ↦ `propext`(Lean 4.36의 `Nat.succ_ne_zero`가 의존), 나머지 `arith.*` ↦ 없음, Lean `axiom`으로 쓴 선언(종, 상수, 사용자 공리) ↦ 그 이름. 포함되지 않거나 결과가 없으면 교차 검증 실패(종료 코드 1)이다. 증명에 `sorry`가 있으면 Lean은 경고만 내지만 `sorryAx`가 대응 집합에 없으므로 이 검사가 실패로 보고한다.
 - Lean의 논리가 더 강하므로(선택 원리 등) 이 검사는 AxiomWeave가 의존을 숨기지 않았는지를 확인할 뿐, 의존 집합이 최소임을 보이지는 않는다.
@@ -1650,12 +1650,12 @@ thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
 
 M11의 라이브러리는 `axiomweave.lib.hol`에 둔다. 함수와 집합의 연산은 커널 정의가 아니라 Python 함수(메타 수준 축약, §4.4와 같은 지위)이며, 정리는 종 매개변수를 가진다.
 
-| Theory | 내용 |
-| ------ | ---- |
-| `hol` | 공리 `funext`, `propext`. 정리 `congr_fun`(공리 없음), `eta`(funext), `iff_of_eq`(공리 없음), `eq_of_iff`(propext). |
-| `hol.function` | 축약 `id_(A)`, `comp(g, f)`, `injective(f)`, `surjective(f)`, `bijective(f)`. 정리: `comp_assoc`(반사, 공리 없음), `id_comp`·`comp_id`(funext), 단사·전사·전단사의 합성 닫힘, 왼쪽·오른쪽 역함수에서 단사·전사, 양쪽 역함수에서 전단사. 전단사에서 역함수의 존재는 선택 원리가 필요하므로 두지 않는다 (logic-spec §18.11). |
-| `hol.set` | `Set(A) = Fun(A, Prop)`. 축약 `mem`, `subset`, `union`, `inter`, `compl`, `empty`, `univ`, `image`, `preimage`. 정리: 포함의 반사·추이(공리 없음), `set_ext`, `subset_antisymm`, 합집합·교집합의 교환·결합, 분배, 드모르간의 직관주의 방향 `compl_union`, `union_empty`, `inter_univ`(funext, propext), `preimage_inter`(반사, 공리 없음), `image_mono`(공리 없음). |
-| `hol.nat` | 고차 귀납 원리 `induction`(logic-spec §18.8, 의존 공리 `arith.induction`)과 `arith.prime.strong_induction`에서 같은 방법으로 얻는 고차 강한 귀납 `strong_induction`. |
+| Theory         | 내용                                                                                                                                                                                                                                                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hol`          | 공리 `funext`, `propext`. 정리 `congr_fun`(공리 없음), `eta`(funext), `iff_of_eq`(공리 없음), `eq_of_iff`(propext).                                                                                                                                                                                                                                                 |
+| `hol.function` | 축약 `id_(A)`, `comp(g, f)`, `injective(f)`, `surjective(f)`, `bijective(f)`. 정리: `comp_assoc`(반사, 공리 없음), `id_comp`·`comp_id`(funext), 단사·전사·전단사의 합성 닫힘, 왼쪽·오른쪽 역함수에서 단사·전사, 양쪽 역함수에서 전단사. 전단사에서 역함수의 존재는 선택 원리가 필요하므로 두지 않는다 (logic-spec §18.11).                                          |
+| `hol.set`      | `Set(A) = Fun(A, Prop)`. 축약 `mem`, `subset`, `union`, `inter`, `compl`, `empty`, `univ`, `image`, `preimage`. 정리: 포함의 반사·추이(공리 없음), `set_ext`, `subset_antisymm`, 합집합·교집합의 교환·결합, 분배, 드모르간의 직관주의 방향 `compl_union`, `union_empty`, `inter_univ`(funext, propext), `preimage_inter`(반사, 공리 없음), `image_mono`(공리 없음). |
+| `hol.nat`      | 고차 귀납 원리 `induction`(logic-spec §18.8, 의존 공리 `arith.induction`)과 `arith.prime.strong_induction`에서 같은 방법으로 얻는 고차 강한 귀납 `strong_induction`.                                                                                                                                                                                                |
 
 - 외연성이 필요한 정리만 `hol.*` 공리에 의존한다. 나머지는 최소 정책에서 검증된다. 각 Theory는 검증에 필요한 정책을 문서에 밝힌다.
 
@@ -1707,14 +1707,14 @@ Int.rep(i)                     # 타입 Nat → Nat → Prop의 항 (λu v. rep(
 Int.rep(i)(u, v)               # 명제 rep(i, u, v)
 ```
 
-| API | 의미 |
-| --- | ---- |
-| `thy.typedef(name, over, pred)` | 종 `TypeDef`(=`Sort`의 하위 클래스)를 돌려준다. `over`는 `Fun(S1, …, ρ)` 또는 종, `pred`는 닫힌 `Lam`이다. DSL은 커널과 같은 조건(logic-spec §19.3)을 검사하여 어긋나면 `DeclarationError`이다. |
-| `T.rep(t)` | $\hat t$ (`over`가 함수 타입이면 λ로 감싼 항) |
-| `ctx.thm(T.pred_law)`, `ctx.thm(T.inj_law)` | T1, T2 |
-| `ctx.lift(T, F)` | T4: `F`는 결과 타입이 `over`인 함수 항 (`Lam`), 항수와 $\sigma_i$는 `F`의 타입에서 정한다 (`F`의 타입에서 `over`가 남을 때까지 인자를 떼어 낸다. `F`의 타입이 `over`이면 $k = 0$). 결과는 $(\forall \bar s.\, P(F\,\bar s)) \to \exists g.\, \ldots$의 `Fact` |
-| `T.rep_const`, `T.over`, `T.pred` | 상수 `rep`(이름 `T.name + ".rep"`), 기반 타입, 술어 |
-| `T.literal`, `T(…)` | 라이브러리가 `T.literal`에 함수를 두면 `T(…)`가 그 함수로 리터럴 항을 만든다 (예: `Int(3)`, §20). 없으면 `DeclarationError` |
+| API                                         | 의미                                                                                                                                                                                                                                                          |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `thy.typedef(name, over, pred)`             | 종 `TypeDef`(=`Sort`의 하위 클래스)를 돌려준다. `over`는 `Fun(S1, …, ρ)` 또는 종, `pred`는 닫힌 `Lam`이다. DSL은 커널과 같은 조건(logic-spec §19.3)을 검사하여 어긋나면 `DeclarationError`이다.                                                               |
+| `T.rep(t)`                                  | $\hat t$ (`over`가 함수 타입이면 λ로 감싼 항)                                                                                                                                                                                                                 |
+| `ctx.thm(T.pred_law)`, `ctx.thm(T.inj_law)` | T1, T2                                                                                                                                                                                                                                                        |
+| `ctx.lift(T, F)`                            | T4: `F`는 결과 타입이 `over`인 함수 항 (`Lam`), 항수와 $\sigma_i$는 `F`의 타입에서 정한다 (`F`의 타입에서 `over`가 남을 때까지 인자를 떼어 낸다. `F`의 타입이 `over`이면 $k = 0$). 결과는 $(\forall \bar s.\, P(F\,\bar s)) \to \exists g.\, \ldots$의 `Fact` |
+| `T.rep_const`, `T.over`, `T.pred`           | 상수 `rep`(이름 `T.name + ".rep"`), 기반 타입, 술어                                                                                                                                                                                                           |
+| `T.literal`, `T(…)`                         | 라이브러리가 `T.literal`에 함수를 두면 `T(…)`가 그 함수로 리터럴 항을 만든다 (예: `Int(3)`, §20). 없으면 `DeclarationError`                                                                                                                                   |
 
 ### 19.2. 상수 명세
 
@@ -1743,9 +1743,9 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 ### 20.1. 구성
 
-| Theory (모듈) | 타입 | 기반 타입과 동치류 | 생성 함수 |
-| ------------- | ---- | ------------------ | --------- |
-| `num.int` (`lib.numbers.integer`) | `Int` | $\mathit{Nat} \to \mathit{Nat} \to \mathsf{Prop}$, $(x, y)$의 동치류 $\{(u, v) \mid x + v = u + y\}$ | `mk(x, y)` $= x - y$ |
+| Theory (모듈)                      | 타입  | 기반 타입과 동치류                                                                                                             | 생성 함수                |
+| ---------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| `num.int` (`lib.numbers.integer`)  | `Int` | $\mathit{Nat} \to \mathit{Nat} \to \mathsf{Prop}$, $(x, y)$의 동치류 $\{(u, v) \mid x + v = u + y\}$                           | `mk(x, y)` $= x - y$     |
 | `num.rat` (`lib.numbers.rational`) | `Rat` | $\mathit{Int} \to \mathit{Int} \to \mathsf{Prop}$, 분모가 양수인 분수 $p/q$의 동치류 $\{(a, b) \mid 0 < b \land a\,q = p\,b\}$ | `mk(p, n)` $= p/(n + 1)$ |
 
 - 새 공리는 없다. 타입은 `typedef`, `mk`와 연산은 T4와 상수 명세로 도입하므로 모든 정리는 `arith`의 공리, `hol.funext`, `hol.propext`에만 의존한다. `classical.em`과 선택 원리는 쓰지 않는다.
@@ -1755,13 +1755,13 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 ### 20.2. API
 
-| 이름 | `num.int` | `num.rat` |
-| ---- | --------- | --------- |
-| 연산 (명세 상수) | `add`, `neg`, `mul` | `add`, `neg`, `mul`, `inv` |
-| 축약 (Python 함수) | `sub(i, j) = i + (−j)`, `of_nat(n) = mk(n, 0)`, `zero`, `one` | `sub`, `div(x, y) = x · inv(y)`, `of_int(i) = mk(i, 0)`, `of_nat(n)`, `zero`, `one` |
-| 순서 (축약) | `le(i, j)` $:= \exists n.\ i + \mathrm{of\_nat}(n) = j$, `lt`는 $n + 1$ | `le(x, y)` $:= \exists m\, n.\ x + \mathrm{mk}(m, n) = y$, `lt`는 $m + 1$ |
-| 리터럴 | `Int(3)` = `mk(3, 0)`, `Int(-2)` = `neg(mk(2, 0))` | `Rat(1, 2)` = `mk(Int(1), 1)`, `Rat(1, -2)` = `mk(Int(-1), 1)`, `Rat(3)` = `of_int(Int(3))` |
-| 항등식 | `ring_eq(ctx, t, u)` | `ring_eq(ctx, t, u)` |
+| 이름               | `num.int`                                                               | `num.rat`                                                                                   |
+| ------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 연산 (명세 상수)   | `add`, `neg`, `mul`                                                     | `add`, `neg`, `mul`, `inv`                                                                  |
+| 축약 (Python 함수) | `sub(i, j) = i + (−j)`, `of_nat(n) = mk(n, 0)`, `zero`, `one`           | `sub`, `div(x, y) = x · inv(y)`, `of_int(i) = mk(i, 0)`, `of_nat(n)`, `zero`, `one`         |
+| 순서 (축약)        | `le(i, j)` $:= \exists n.\ i + \mathrm{of\_nat}(n) = j$, `lt`는 $n + 1$ | `le(x, y)` $:= \exists m\, n.\ x + \mathrm{mk}(m, n) = y$, `lt`는 $m + 1$                   |
+| 리터럴             | `Int(3)` = `mk(3, 0)`, `Int(-2)` = `neg(mk(2, 0))`                      | `Rat(1, 2)` = `mk(Int(1), 1)`, `Rat(1, -2)` = `mk(Int(-1), 1)`, `Rat(3)` = `of_int(Int(3))` |
+| 항등식             | `ring_eq(ctx, t, u)`                                                    | `ring_eq(ctx, t, u)`                                                                        |
 
 - 순서는 Nat의 `le`처럼 정의가 아닌 축약이다 (새 상수 없음). 고차 명시 정의를 두지 않는다는 M12a의 결정(D3)과도 맞는다.
 - **역수의 0 입력 규약:** `inv(0) = 0`(정리 `inv_zero`), 따라서 $x / 0 = 0$이다. 체 법칙은 `mul_inv`: $x \ne 0 \to x \cdot \mathrm{inv}\,x = 1$이다. Lean, Isabelle/HOL과 같은 규약이다.
@@ -1779,14 +1779,14 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 ### 20.4. 정리 목록
 
-| 분류 | `num.int` | `num.rat` |
-| ---- | --------- | --------- |
-| 표현 | `mk_eq`, `mk_surj`, `<op>_respects`, `<op>_mk` | 같음, `mk_zero`, `inv_mk_pos`·`inv_mk_zero`·`inv_mk_neg` |
-| 환·체 법칙 | `add_zero`, `zero_add`, `add_comm`, `add_assoc`, `add_neg`, `neg_neg`, `mul_one`, `one_mul`, `mul_comm`, `mul_assoc`, `mul_add`, `add_mul`, `mul_zero`, `zero_mul`, `add_left_cancel`, `add_right_cancel` | 같음 및 `mul_inv`, `inv_zero`, `zero_ne_one`, `neg_add`, `neg_mul`, `mul_neg`, `neg_mul_neg` |
-| 순서 | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `add_le_add_left`, `mul_nonneg`, `mul_pos`, `zero_lt_one`, `lt_irrefl`, `lt_iff_le_ne`, `of_nat_succ_pos`, `pos_ne_zero` | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `add_le_add_left`, `mul_nonneg`, `zero_lt_one`, `lt_irrefl`, `lt_iff_le_ne` |
-| 결정 가능성 | `eq_dec`, `le_dec`, `lt_dec`, `sign_cases` | `eq_dec`, `le_dec`, `lt_dec` |
-| 정역·소거 | `mul_eq_zero`, `mul_right_cancel`, `mul_succ_cancel`, `of_nat_ne_neg` | — |
-| 매장 | `of_nat_inj`, `of_nat_add`, `of_nat_mul`, `of_nat_le`, `of_nat_lt` | `of_int_inj`, `of_int_add`, `of_int_mul`, `of_int_neg`, `of_int_le`, `of_nat_inj`, `of_nat_add`, `of_nat_mul`, `of_nat_le` |
+| 분류        | `num.int`                                                                                                                                                                                                 | `num.rat`                                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 표현        | `mk_eq`, `mk_surj`, `<op>_respects`, `<op>_mk`                                                                                                                                                            | 같음, `mk_zero`, `inv_mk_pos`·`inv_mk_zero`·`inv_mk_neg`                                                                      |
+| 환·체 법칙  | `add_zero`, `zero_add`, `add_comm`, `add_assoc`, `add_neg`, `neg_neg`, `mul_one`, `one_mul`, `mul_comm`, `mul_assoc`, `mul_add`, `add_mul`, `mul_zero`, `zero_mul`, `add_left_cancel`, `add_right_cancel` | 같음 및 `mul_inv`, `inv_zero`, `zero_ne_one`, `neg_add`, `neg_mul`, `mul_neg`, `neg_mul_neg`                                  |
+| 순서        | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `add_le_add_left`, `mul_nonneg`, `mul_pos`, `zero_lt_one`, `lt_irrefl`, `lt_iff_le_ne`, `of_nat_succ_pos`, `pos_ne_zero`                                | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `add_le_add_left`, `mul_nonneg`, `zero_lt_one`, `lt_irrefl`, `lt_iff_le_ne` |
+| 결정 가능성 | `eq_dec`, `le_dec`, `lt_dec`, `sign_cases`                                                                                                                                                                | `eq_dec`, `le_dec`, `lt_dec`                                                                                                  |
+| 정역·소거   | `mul_eq_zero`, `mul_right_cancel`, `mul_succ_cancel`, `of_nat_ne_neg`                                                                                                                                     | —                                                                                                                             |
+| 매장        | `of_nat_inj`, `of_nat_add`, `of_nat_mul`, `of_nat_le`, `of_nat_lt`                                                                                                                                        | `of_int_inj`, `of_int_add`, `of_int_mul`, `of_int_neg`, `of_int_le`, `of_nat_inj`, `of_nat_add`, `of_nat_mul`, `of_nat_le`    |
 
 결정 가능성 정리는 `classical.em` 없이 증명된다: 정수는 대표의 자연수 비교(`sign_cases`)로, 유리수는 $y - x$의 분자의 부호로 갈린다.
 
@@ -1794,12 +1794,12 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 이 절은 비규범적이다 (2026-12-01).
 
-| 항목 | `num.int` | `num.rat` (가져온 `num.int` 포함) | 예제 (`examples.numbers`) |
-| ---- | --------- | --------------------------------- | ------------------------- |
-| 이 Theory의 선언 | 73 (`typedef` 1, `spec` 4, 정리 68) | 81 (`typedef` 1, `spec` 5, 정리 75) | 16 |
-| 검사 시간 (`check()`) | 약 1.5초 | 약 3초 | 약 4초 (`axw check`) |
-| 인증서 (압축 JSON, 가져온 Theory 포함) | 약 2.1 MB | 약 5.1 MB | 약 7.0 MB |
-| 공리 의존 | `arith` 공리 일부, `hol.funext`, `hol.propext` | 같음 | 같음 |
+| 항목                                   | `num.int`                                      | `num.rat` (가져온 `num.int` 포함)   | 예제 (`examples.numbers`) |
+| -------------------------------------- | ---------------------------------------------- | ----------------------------------- | ------------------------- |
+| 이 Theory의 선언                       | 73 (`typedef` 1, `spec` 4, 정리 68)            | 81 (`typedef` 1, `spec` 5, 정리 75) | 16                        |
+| 검사 시간 (`check()`)                  | 약 1.5초                                       | 약 3초                              | 약 4초 (`axw check`)      |
+| 인증서 (압축 JSON, 가져온 Theory 포함) | 약 2.1 MB                                      | 약 5.1 MB                           | 약 7.0 MB                 |
+| 공리 의존                              | `arith` 공리 일부, `hol.funext`, `hol.propext` | 같음                                | 같음                      |
 
 - **Lean 교차 검증** (Lean 4.36.0): 예제 인증서 전체(`num.int`, `num.rat`, 예제)를 내보낸 11 MB의 Lean 파일이 약 13초에 검사된다. 정리 227개의 `#print axioms`가 커널의 공리 의존과 일치하며(`propext`, `Quot.sound`. 후자는 Lean에서 `funext`의 근거이다), `Classical.choice`는 나타나지 않는다.
 - **인증서 크기:** `thy.export`는 M12c부터 압축 JSON을 쓴다 (§8). 들여쓴 JSON으로는 `num.rat`의 인증서가 약 340 MB로 `axw verify`의 한도 64 MiB를 넘는다. M12d를 시작하며 증명 크기를 줄였다: 분모가 같은 분수는 분자만 비교하고(`Quotient`의 `direct`), `ring_eq`가 음수 없는 부분항을 분해하지 않으며, `linear`가 음수를 만들지 않는다. `num.rat`의 인증서가 약 19 MB에서 5.1 MB로, 검사 시간이 약 9초에서 3초로 줄었다.
@@ -1813,14 +1813,14 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 - `num.real`의 `Real`은 $\mathit{Rat} \to \mathsf{Prop}$ 위의 `typedef`이며, 술어는 데데킨트 하절단의 네 조건이다: 비어 있지 않음 $\exists q.\, C\,q$, 진부분집합 $\exists q.\, \neg C\,q$, 아래로 닫힘 $\forall q\, r.\ C\,r \to q < r \to C\,q$, 최대 원소 없음 $\forall q.\ C\,q \to \exists r.\ C\,r \land q < r$.
 - 원소가 곧 절단이므로 정수·유리수와 달리 대표와 대표자 독립성 정리가 없다. 연산은 결과 절단을 직접 쓰고, 그것이 절단임(닫힘)을 보인 뒤 T4와 상수 명세로 도입한다. 각 연산의 소속 정리 `mem_<op>`가 $q \in \mathrm{op}(\bar x) \leftrightarrow \ldots$를 준다.
 
-| 연산 | 결과 절단 |
-| ---- | --------- |
-| `of_rat(a)` | $\{q \mid q < a\}$ |
-| `add(x, y)` | $\{q \mid \exists a\, b.\ a \in x \land b \in y \land q < a + b\}$ |
-| `neg(x)` | $\{q \mid \exists r.\ 0 < r \land -q - r \notin x\}$ |
-| `pmul(x, y)` | $\{q \mid q < 0 \lor \exists a\, b.\ 0 < a \in x \land 0 < b \in y \land q < a b\}$ (양의 부분끼리의 곱) |
-| `pinv(x)` | $\{q \mid q < 0 \lor (\exists p.\ 0 < p \in x) \land \exists u.\ 0 < u \land u \notin x \land q u < 1\}$ ($x > 0$이면 $1/x$) |
-| `sqrt(x)` | $\{q \mid q < 0 \lor q^2 \in x\}$ ($x \ge 0$이면 $\sqrt{x}$) |
+| 연산         | 결과 절단                                                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `of_rat(a)`  | $\{q \mid q < a\}$                                                                                                           |
+| `add(x, y)`  | $\{q \mid \exists a\, b.\ a \in x \land b \in y \land q < a + b\}$                                                           |
+| `neg(x)`     | $\{q \mid \exists r.\ 0 < r \land -q - r \notin x\}$                                                                         |
+| `pmul(x, y)` | $\{q \mid q < 0 \lor \exists a\, b.\ 0 < a \in x \land 0 < b \in y \land q < a b\}$ (양의 부분끼리의 곱)                     |
+| `pinv(x)`    | $\{q \mid q < 0 \lor (\exists p.\ 0 < p \in x) \land \exists u.\ 0 < u \land u \notin x \land q u < 1\}$ ($x > 0$이면 $1/x$) |
+| `sqrt(x)`    | $\{q \mid q < 0 \lor q^2 \in x\}$ ($x \ge 0$이면 $\sqrt{x}$)                                                                 |
 
 - 같은 절단의 실수는 같다 (`ext`, T2와 `hol.funext`, `hol.propext`).
 - **곱셈 (차의 표현):** `pmul`은 두 수의 양의 부분만 곱하므로 모든 실수에 대해 절단이며, 음이 아닌 실수 위에서 가환·결합·분배 법칙을 만족한다(`pmul_comm`, `pmul_assoc`, `pmul_add`, `pmul_one`). 모든 실수는 음이 아닌 두 수의 차 $x = x^+ - x^-$이고($x^+ = \mathrm{pmul}(x, 1)$, $x^- = \mathrm{pmul}(-x, 1)$, `decompose`), 곱은 상수 명세로 $x y = (\mathrm{pmul}(x, y) + \mathrm{pmul}(-x, -y)) - (\mathrm{pmul}(x, -y) + \mathrm{pmul}(-x, y))$이다. 핵심 정리 `mul_rep`은 $a, b, c, d \ge 0$에서 $(a - b)(c - d) = (\mathrm{pmul}(a, c) + \mathrm{pmul}(b, d)) - (\mathrm{pmul}(a, d) + \mathrm{pmul}(b, c))$이며, 체 법칙은 정수를 자연수 쌍에서 만들 때처럼 이것과 `pmul`의 반환 법칙에서 나온다. 부호에 따른 경우 나눔은 `decompose`(그리고 `pmul_plus_part`)에서만 쓴다.
@@ -1829,32 +1829,32 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 ### 21.2. API
 
-| 이름 | 의미 |
-| ---- | ---- |
-| `mem(x, q)` | $q$가 $x$의 절단에 속함 ($q < x$) |
-| `le(x, y)` (축약) | $\forall q.\ \mathrm{mem}(x, q) \to \mathrm{mem}(y, q)$ |
-| `lt(x, y)` (축약) | $\exists q.\ \mathrm{mem}(y, q) \land \neg\mathrm{mem}(x, q)$ |
-| `of_rat`, `add`, `neg`, `mul`, `inv`, `sqrt` (명세 상수), `sub`, `div`, `zero`, `one` | 위의 연산, $x - y = x + (-y)$, $x / y = x \cdot y^{-1}$, `of_rat(0)`, `of_rat(1)` |
-| `pmul`, `pinv` (명세 상수), `plus_part`, `minus_part` | 양의 부분의 곱과 역수, $x^+$, $x^-$ |
-| `is_upper(S, u)` | $u$가 집합 $S : \mathit{Real} \to \mathsf{Prop}$의 상계 |
-| `ring_eq(ctx, t, u)`, `linear(ctx, lhs, rhs, facts)` | 실수 원자 위의 가환환 항등식, 가설의 일차 결합으로 등식 (`num.rat`과 같은 정규화기) |
-| `group_eq(ctx, t, u)` | 덧셈군 항등식 (곱은 원자) |
+| 이름                                                                                  | 의미                                                                                |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `mem(x, q)`                                                                           | $q$가 $x$의 절단에 속함 ($q < x$)                                                   |
+| `le(x, y)` (축약)                                                                     | $\forall q.\ \mathrm{mem}(x, q) \to \mathrm{mem}(y, q)$                             |
+| `lt(x, y)` (축약)                                                                     | $\exists q.\ \mathrm{mem}(y, q) \land \neg\mathrm{mem}(x, q)$                       |
+| `of_rat`, `add`, `neg`, `mul`, `inv`, `sqrt` (명세 상수), `sub`, `div`, `zero`, `one` | 위의 연산, $x - y = x + (-y)$, $x / y = x \cdot y^{-1}$, `of_rat(0)`, `of_rat(1)`   |
+| `pmul`, `pinv` (명세 상수), `plus_part`, `minus_part`                                 | 양의 부분의 곱과 역수, $x^+$, $x^-$                                                 |
+| `is_upper(S, u)`                                                                      | $u$가 집합 $S : \mathit{Real} \to \mathsf{Prop}$의 상계                             |
+| `ring_eq(ctx, t, u)`, `linear(ctx, lhs, rhs, facts)`                                  | 실수 원자 위의 가환환 항등식, 가설의 일차 결합으로 등식 (`num.rat`과 같은 정규화기) |
+| `group_eq(ctx, t, u)`                                                                 | 덧셈군 항등식 (곱은 원자)                                                           |
 
 **완비성**은 정리 `lub_exists`로만 제공한다: 비어 있지 않고 위로 유계인 집합 $S$에 최소 상계가 있다. 상한은 절단들의 합집합 $\{q \mid \exists x.\ S\,x \land q \in x\}$이며, 이를 $k = 0$인 T4로 실수로 만든다. 선택과 `classical.em`을 쓰지 않는다. 전체 함수 `sup`은 두지 않는다 (필요하면 M12e에서 규약과 함께 명세한다).
 
 ### 21.3. 정리 목록
 
-| 분류 | 정리 |
-| ---- | ---- |
-| 절단 | `cut_nonempty`, `cut_proper`, `cut_down`, `cut_open`, `below_of_out`, `out_pos`, `ext` |
-| 순서 | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `lt_irrefl`, `le_of_lt`, `lt_iff_le_ne`, `add_le_add_left`, `add_nonneg`, `le_add_of_nonneg`, `neg_nonpos`, `neg_nonneg`, `zero_lt_one`, `zero_ne_one` |
-| 덧셈군 | `add_comm`, `add_assoc`, `add_zero`, `zero_add`, `add_right_comm`, `add_neg`, `approx`, `neg_unique`, `neg_neg`, `neg_zero`, `neg_add`, `add_right_cancel` |
-| 양의 부분의 곱 | `pmul_comm`, `pmul_assoc`, `pmul_add`, `pmul_add_left`, `pmul_one`, `pmul_zero` ($x \le 0$이면 0), `pmul_nonneg`, `pmul_mono`, `pmul_of_lt`, `pmul_plus_part`, `decompose` |
-| 곱셈 | `mul_rep`, `mul_comm`, `mul_assoc`, `mul_add`, `add_mul`, `mul_one`, `one_mul`, `mul_zero`, `zero_mul`, `mul_right_comm`, `mul_neg`, `neg_mul`, `neg_mul_neg`, `mul_of_nonneg` |
-| 순서체 | `mul_pos`, `mul_nonneg`, `mul_inv` ($x \ne 0 \to x \cdot x^{-1} = 1$), `inv_zero`, `pmul_pinv`, `pinv_zero`, `pinv_nonneg` |
-| 유리수 | `of_rat_lt` ($a < b \leftrightarrow$ `of_rat` a < `of_rat` b), `of_rat_inj`, `of_rat_add`, `of_rat_neg`, `of_rat_mul`, `of_rat_nonneg`, `of_rat_pmul`, `rat_dense` (두 실수 사이의 유리수), `archimedean` (모든 실수는 어떤 자연수보다 작다) |
-| 완비성 | `lub_exists` |
-| 제곱근 | `sqrt_nonneg`, `sqrt_mul_self` ($x \ge 0 \to \sqrt{x}\sqrt{x} = x$), `sqrt_unique` ($y \ge 0 \land y y = x \to y = \sqrt{x}$) |
+| 분류           | 정리                                                                                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 절단           | `cut_nonempty`, `cut_proper`, `cut_down`, `cut_open`, `below_of_out`, `out_pos`, `ext`                                                                                                                                                       |
+| 순서           | `le_refl`, `le_trans`, `le_antisymm`, `le_total`, `lt_irrefl`, `le_of_lt`, `lt_iff_le_ne`, `add_le_add_left`, `add_nonneg`, `le_add_of_nonneg`, `neg_nonpos`, `neg_nonneg`, `zero_lt_one`, `zero_ne_one`                                     |
+| 덧셈군         | `add_comm`, `add_assoc`, `add_zero`, `zero_add`, `add_right_comm`, `add_neg`, `approx`, `neg_unique`, `neg_neg`, `neg_zero`, `neg_add`, `add_right_cancel`                                                                                   |
+| 양의 부분의 곱 | `pmul_comm`, `pmul_assoc`, `pmul_add`, `pmul_add_left`, `pmul_one`, `pmul_zero` ($x \le 0$이면 0), `pmul_nonneg`, `pmul_mono`, `pmul_of_lt`, `pmul_plus_part`, `decompose`                                                                   |
+| 곱셈           | `mul_rep`, `mul_comm`, `mul_assoc`, `mul_add`, `add_mul`, `mul_one`, `one_mul`, `mul_zero`, `zero_mul`, `mul_right_comm`, `mul_neg`, `neg_mul`, `neg_mul_neg`, `mul_of_nonneg`                                                               |
+| 순서체         | `mul_pos`, `mul_nonneg`, `mul_inv` ($x \ne 0 \to x \cdot x^{-1} = 1$), `inv_zero`, `pmul_pinv`, `pinv_zero`, `pinv_nonneg`                                                                                                                   |
+| 유리수         | `of_rat_lt` ($a < b \leftrightarrow$ `of_rat` a < `of_rat` b), `of_rat_inj`, `of_rat_add`, `of_rat_neg`, `of_rat_mul`, `of_rat_nonneg`, `of_rat_pmul`, `rat_dense` (두 실수 사이의 유리수), `archimedean` (모든 실수는 어떤 자연수보다 작다) |
+| 완비성         | `lub_exists`                                                                                                                                                                                                                                 |
+| 제곱근         | `sqrt_nonneg`, `sqrt_mul_self` ($x \ge 0 \to \sqrt{x}\sqrt{x} = x$), `sqrt_unique` ($y \ge 0 \land y y = x \to y = \sqrt{x}$)                                                                                                                |
 
 `num.rat`에 순서 보조 정리를 더하였다. 1단계: `lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`, `lt_or_le`, `le_lt_or_eq`, `not_lt_of_le`, `add_lt_add_left`, `add_lt_add`, `add_pos`, `lt_add_pos`, `sub_pos`, `sub_lt_self`, `neg_lt_neg`, `mid_gt`·`mid_lt`(중점 `mid(a, b)` = (a + b)/2), `half_pos`, `half_add_half`, `mul_lt_mul_pos`, `archimedean`, `of_nat_succ`, `add_right_cancel`과 `linear`(가설의 일차 결합으로 등식을 증명). 2단계: `mul_pos`, `add_pos_of_nonneg`, `inv_pos`, `mul_lt_mul`, `sq_lt`, `lt_mul_of_le`, `mul_approx`, `nonneg_split`, 그리고 역수와 제곱근의 추정 `fraction_exists`, `sq_open`, `inv_step`, `inv_approx`, `sq_step`, `sq_approx`.
 
@@ -1888,33 +1888,33 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 ### 22.2. API
 
-| 이름 | 의미 |
-| ---- | ---- |
-| `Seq` | 정렬 $\mathit{Nat} \to \mathit{Real}$ |
-| `abs_(x)` | $\lvert x \rvert$ (명세 상수 `abs`) |
-| `tends(s, l)` (축약) | $s \to l$ |
-| `cauchy(s)` (축약) | $s$는 코시 수열 |
-| `Fn` | 정렬 $\mathit{Real} \to \mathit{Real}$ |
-| `continuous_at(f, x)`, `continuous_on(f, a, b)`, `near(x, p)` (축약) | 점에서의 연속, 구간에서의 (상대) 연속, $x$의 근방에서 $p$ |
-| `eventually(p)` (축약) | 충분히 큰 모든 $n$에서 $p\,n$ |
-| `lt_by(ctx, lo, hi, gap, pos, facts=())`, `le_by(…)` | $0 < \mathit{gap}$(또는 $0 \le$)과 환 항등식 $lo + gap = hi$에서 $lo < hi$($lo \le hi$) |
-| `gap_pos`, `gap_nonneg` | $lo < hi$에서 $0 < hi - lo$ (≤도 같음) |
-| `half(ctx, t, pos)` | $0 < t$에서 새 변수 $d$와 $0 < d$, $d + d = t$ |
-| `both(ctx, (f₁, p₁), (f₂, p₂))` | `eventually(p₁)`, `eventually(p₂)`에서 `eventually(λn. p₁ n ∧ p₂ n)` |
-| `close(ctx, fact, s, l, e, pos)` | `tends(s, l)`과 $0 < e$에서 `eventually(λn. |s n − l| < e)` |
+| 이름                                                                 | 의미                                                                                    |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `Seq`                                                                | 정렬 $\mathit{Nat} \to \mathit{Real}$                                                   |
+| `abs_(x)`                                                            | $\lvert x \rvert$ (명세 상수 `abs`)                                                     |
+| `tends(s, l)` (축약)                                                 | $s \to l$                                                                               |
+| `cauchy(s)` (축약)                                                   | $s$는 코시 수열                                                                         |
+| `Fn`                                                                 | 정렬 $\mathit{Real} \to \mathit{Real}$                                                  |
+| `continuous_at(f, x)`, `continuous_on(f, a, b)`, `near(x, p)` (축약) | 점에서의 연속, 구간에서의 (상대) 연속, $x$의 근방에서 $p$                               |
+| `eventually(p)` (축약)                                               | 충분히 큰 모든 $n$에서 $p\,n$                                                           |
+| `lt_by(ctx, lo, hi, gap, pos, facts=())`, `le_by(…)`                 | $0 < \mathit{gap}$(또는 $0 \le$)과 환 항등식 $lo + gap = hi$에서 $lo < hi$($lo \le hi$) |
+| `gap_pos`, `gap_nonneg`                                              | $lo < hi$에서 $0 < hi - lo$ (≤도 같음)                                                  |
+| `half(ctx, t, pos)`                                                  | $0 < t$에서 새 변수 $d$와 $0 < d$, $d + d = t$                                          |
+| `both(ctx, (f₁, p₁), (f₂, p₂))`                                      | `eventually(p₁)`, `eventually(p₂)`에서 `eventually(λn. p₁ n ∧ p₂ n)`                    |
+| `close(ctx, fact, s, l, e, pos)`                                     | `tends(s, l)`과 $0 < e$에서 `eventually(λn.                                             | s n − l | < e)` |
 
 ### 22.3. 정리 목록
 
-| 분류 | 정리 |
-| ---- | ---- |
-| 순서 | `lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`, `lt_or_le`, `add_lt_add_left`, `lt_add_pos`, `sub_pos`, `sub_nonneg`, `add_pos`, `add_pos_of_nonneg`, `add_lt_add`, `add_lt_add_of_lt_of_le`, `add_le_add` |
-| 곱과 순서 | `mul_le_mul_right`, `mul_le_mul` ($0 \le x \le y$, $0 \le u \le v$에서 $xu \le yv$), `mul_lt_mul`, `inv_pos`, `scale_exists` ($0 < k$, $0 < e$이면 $d k = e$인 $d > 0$) |
-| 절댓값 | `abs_of_nonneg`, `abs_of_nonpos`, `abs_nonneg`, `le_abs`, `neg_le_abs`, `abs_lt`, `abs_le`, `abs_zero`, `abs_neg`, `abs_sub_comm`, `abs_add` (삼각 부등식), `abs_add_lt`, `abs_mul`, `abs_pos`, `ne_zero_of_abs_pos`, `zero_of_small` (모든 $e > 0$에 대해 $\lvert x \rvert < e$이면 $x = 0$) |
-| 수열 | `eventually_and`, `tends_unique`, `tends_const`, `tends_add`, `tends_neg`, `tends_sub`, `tends_bounded` (수렴하는 수열은 결국 유계), `tends_mul`, `tends_inv` ($L \ne 0$), `tends_div` ($M \ne 0$) |
-| 완비성 | `abs_sub_lt`, `abs_sub_le_of`, `tends_cauchy` (수렴하면 코시), `cauchy_tends` (코시이면 수렴), `cauchy_iff_tends` |
-| 추정 | `abs_sub_lt_of`, `abs_abs_sub_le` (역삼각 부등식), `min_exists`, `mul_close`, `inv_close` (곱과 역수의 균등 추정) |
-| 연속성 | `near_and`, `continuous_const`, `continuous_id`, `continuous_abs`, `continuous_add`, `continuous_neg`, `continuous_sub`, `continuous_mul`, `continuous_inv` ($f\,x \ne 0$), `continuous_div` ($g\,x \ne 0$), `continuous_comp`, `tends_comp` ($s \to x$이면 $f(s\,n) \to f\,x$), `continuous_on_of_at` |
-| 중간값 정리 | `intermediate_value`: $a \le b$, $f$가 $[a, b]$에서 연속, $f\,a \le v \le f\,b$이면 $f\,c = v$인 $c \in [a, b]$가 있다 |
+| 분류        | 정리                                                                                                                                                                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 순서        | `lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`, `lt_or_le`, `add_lt_add_left`, `lt_add_pos`, `sub_pos`, `sub_nonneg`, `add_pos`, `add_pos_of_nonneg`, `add_lt_add`, `add_lt_add_of_lt_of_le`, `add_le_add`                                                                                             |
+| 곱과 순서   | `mul_le_mul_right`, `mul_le_mul` ($0 \le x \le y$, $0 \le u \le v$에서 $xu \le yv$), `mul_lt_mul`, `inv_pos`, `scale_exists` ($0 < k$, $0 < e$이면 $d k = e$인 $d > 0$)                                                                                                                                |
+| 절댓값      | `abs_of_nonneg`, `abs_of_nonpos`, `abs_nonneg`, `le_abs`, `neg_le_abs`, `abs_lt`, `abs_le`, `abs_zero`, `abs_neg`, `abs_sub_comm`, `abs_add` (삼각 부등식), `abs_add_lt`, `abs_mul`, `abs_pos`, `ne_zero_of_abs_pos`, `zero_of_small` (모든 $e > 0$에 대해 $\lvert x \rvert < e$이면 $x = 0$)          |
+| 수열        | `eventually_and`, `tends_unique`, `tends_const`, `tends_add`, `tends_neg`, `tends_sub`, `tends_bounded` (수렴하는 수열은 결국 유계), `tends_mul`, `tends_inv` ($L \ne 0$), `tends_div` ($M \ne 0$)                                                                                                     |
+| 완비성      | `abs_sub_lt`, `abs_sub_le_of`, `tends_cauchy` (수렴하면 코시), `cauchy_tends` (코시이면 수렴), `cauchy_iff_tends`                                                                                                                                                                                      |
+| 추정        | `abs_sub_lt_of`, `abs_abs_sub_le` (역삼각 부등식), `min_exists`, `mul_close`, `inv_close` (곱과 역수의 균등 추정)                                                                                                                                                                                      |
+| 연속성      | `near_and`, `continuous_const`, `continuous_id`, `continuous_abs`, `continuous_add`, `continuous_neg`, `continuous_sub`, `continuous_mul`, `continuous_inv` ($f\,x \ne 0$), `continuous_div` ($g\,x \ne 0$), `continuous_comp`, `tends_comp` ($s \to x$이면 $f(s\,n) \to f\,x$), `continuous_on_of_at` |
+| 중간값 정리 | `intermediate_value`: $a \le b$, $f$가 $[a, b]$에서 연속, $f\,a \le v \le f\,b$이면 $f\,c = v$인 $c \in [a, b]$가 있다                                                                                                                                                                                 |
 
 **코시 완비성의 구성:** 코시 수열 $s$의 극한은 결국 하계인 실수들의 집합 $S = \{x \mid \text{결국 } x \le s\,n\}$의 최소 상계(하극한)이다. 코시 조건을 $e = 1$에 적용한 $N_0$에서 $s\,N_0 - 1 \in S$이고 $s\,N_0 + 1$은 $S$의 상계이므로 `lub_exists`가 상한 $L$을 준다 (존재 명제를 풀 뿐 선택은 쓰지 않는다). $e/2$의 코시 조건을 만족하는 $N$에서 $s\,N - e/2 \le L \le s\,N + e/2$이고, 삼각 부등식으로 $n \ge N$이면 $|s\,n - L| < e$이다. 로드맵은 상극한을 적었으나 대칭인 하극한을 쓴다.
 
@@ -1932,22 +1932,22 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 ## 23. 수 표기와 자동화 (M12f)
 
-> **상태:** 1단계 구현됨 (M12f): 수 표기와 `ctx.ring`의 `Int`·`Rat`·`Real` 확장. 선형 산술(2단계)과 수 체계의 반례 탐색(3단계)은 진행 중이다. 예제: [examples/numbers/notation.py](../examples/numbers/notation.py).
+> **상태:** 1–2단계 구현됨 (M12f): 수 표기, `ctx.ring`의 `Int`·`Rat`·`Real` 확장, 선형 산술 `ctx.linarith`. 수 체계의 반례 탐색(3단계)은 진행 중이다. 예제: [examples/numbers/notation.py](../examples/numbers/notation.py).
 
 ### 23.1. 수 표기
 
 - 모듈 `axiomweave.language.notation`에 수 체계가 자기 정렬의 연산을 등록한다: 덧셈, 곱셈, 부호, 순서(`le`, `lt`), Python `int`를 리터럴로 바꾸는 함수, 그리고 선택적으로 환 증명기와 SymPy 사전 판정용 보기(view). `Nat`은 `arith`(덧셈, 곱셈, 리터럴)와 `arith.order`(순서)가, `Int`·`Rat`·`Real`은 `num.int`·`num.rat`·`num.real`이 등록한다.
 - `Term`의 연산자는 그 항의 정렬에 등록된 연산으로 항을 만든다. 표기는 라이브러리의 상수와 약어를 쓸 뿐 커널과 인증서에는 아무것도 더하지 않는다.
 
-| 표기 | 의미 |
-| ---- | ---- |
-| `s + t`, `s * t` | 등록된 덧셈, 곱셈 |
-| `-s`, `s - t` | 부호, $s + (-t)$ (`Nat`에는 없음) |
-| `s ** k` | $k \ge 0$인 Python 정수 지수: `1`, `s`, `s * s`, `(s * s) * s`, … |
-| `s < t`, `s <= t`, `s > t`, `s >= t` | `lt(s, t)`, `le(s, t)`, `lt(t, s)`, `le(t, s)` |
-| `s + 1`, `2 * s`, `0 <= s` | Python 정수는 상대 항의 정렬의 리터럴이 된다 |
+| 표기                                 | 의미                                                              |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `s + t`, `s * t`                     | 등록된 덧셈, 곱셈                                                 |
+| `-s`, `s - t`                        | 부호, $s + (-t)$ (`Nat`에는 없음)                                 |
+| `s ** k`                             | $k \ge 0$인 Python 정수 지수: `1`, `s`, `s * s`, `(s * s) * s`, … |
+| `s < t`, `s <= t`, `s > t`, `s >= t` | `lt(s, t)`, `le(s, t)`, `lt(t, s)`, `le(t, s)`                    |
+| `s + 1`, `2 * s`, `0 <= s`           | Python 정수는 상대 항의 정렬의 리터럴이 된다                      |
 
-- 리터럴: `Nat`은 숫자(`succ`의 반복), `Int`는 `Int(n)`, `Rat`은 `Rat(n)`, `Real`은 `Real(n)`이다. `Real(n)`은 0과 1의 합과 곱으로 만든 이진 표현($2k$ 또는 $2k + 1$)이어서 환 정규화기가 계수로 계산한다. 유리 상수 `of_rat(p/q)`는 실수 정규화기에서 원자이다 (결정 2026-12-02: 실수의 상수는 정수만 수로 다룬다).
+- 리터럴: `Nat`은 숫자(`succ`의 반복)이고, `Int`·`Rat`·`Real`은 0과 1의 합과 곱으로 만든 이진 표현($2k$ 또는 $2k + 1$)이어서 정규화기가 계수로 계산한다 (`Real(n)`도 같다). 명시적 리터럴 `Int(n)`, `Rat(n)`은 종전대로 단항 숫자를 쓴다. 유리 상수 `of_rat(p/q)`는 실수 정규화기에서 원자이다 (결정 2026-12-02: 실수의 상수는 정수만 수로 다룬다).
 - `==`는 그대로 구조적 동일성이고 수학적 등식은 `Eq`이다. 서로 다른 정렬의 항을 섞거나, 등록되지 않은 정렬에 연산자를 쓰거나, `int`가 아닌 Python 수를 쓰면 `AxwTypeError`이다. 비교의 결과는 `Prop`이므로 연쇄 비교(`a < b < c`)는 진리값 변환에서 거부된다.
 
 ### 23.2. `ctx.ring`의 확장
@@ -1961,3 +1961,18 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 ### 23.3. README 예제
 
 README §4.2–4.3의 예정 API는 그대로 구현하지 않고 실제 API로 고쳤다: 변수는 `Var(name, Real)`, `Real`은 `axiomweave.lib.numbers.real`에서 가져오고, $x^2 \ge 0$은 `num.analysis.sq_nonneg`을 `ctx.spec`으로 쓴다. 매개변수를 받는 정리 선언과 `sq_nonneg(x)` 같은 적용 표기는 별도 설계가 필요하여 후속 과제로 남긴다.
+
+### 23.4. 선형 산술 `ctx.linarith`
+
+| 전술                           | 현재 목표                                                     | 결과                                                                       |
+| ------------------------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `ctx.linarith(using=())`       | $a < b$, $a \le b$, $a = b$ 또는 $\bot$ (`Int`·`Rat`·`Real`)  | 문맥의 가정과 `using`의 비교·등식에서 선형으로 따라 나오면 목표를 닫는다   |
+
+- **범위:** 양화사 없는 목표와 가정. 가정 가운데 그 정렬의 `lt`, `le`, 등식만 쓰고 나머지는 무시한다. 항은 등록된 보기로 읽으며, 상수가 아닌 두 항의 곱(예: $x y$, $x^2$)과 역수 등은 원자이다 (로드맵의 "가변 항끼리의 곱 제외"). 그러므로 $0 \le x^2$ 같은 비선형 사실은 `using`으로 넘겨야 한다. 실수의 유리 상수 `of_rat(p/q)`도 원자이다 (§23.1).
+- **증명 후보:** 목표를 부정해 가정에 넣고(`lt_or_le`), 모든 가정을 $0 < b - a$ 또는 $0 \le b - a$로 바꾸고(등식은 두 부등식), $0 < 1$을 더한 뒤, 유리수(`Fraction`)로 정확한 푸리에–모츠킨 소거를 하여 $0 < 0$이 되는 음이 아닌 계수(파르카스 증명서)를 찾는다. 외부 도구는 쓰지 않는다. 한도는 제약 400개, 가정 40개이며(`MAX_CONSTRAINTS`, `MAX_HYPOTHESES`) 넘으면 `TacticError`이다. 증명서가 없으면 `TacticError: linarith: no linear combination of the hypotheses proves the goal`이다.
+- **재구성:** 계수를 정수로 맞춘 뒤 각 가정 $0 < g$를 $0 < B(c) \cdot g$로 바꾼다($B(c)$는 이진 숫자 `mul_pos`, `mul_nonneg`). 그 합 $T$에 대해 $0 < T$를 얻고, $T = 0$을 증명해 $0 < 0$의 모순을 만든다. 각 수 체계는 규칙 묶음 `LinearLaws`(`zero_lt_one`, `lt_or_le`, `sub_pos`, `add_pos`, `mul_pos` 등)를 등록한다. 정수에는 이를 위해 `le_of_lt`, `lt_or_le`(`classical.em` 없이), `sub_pos`, `sub_nonneg`, `add_pos`, `add_pos_of_nonneg`, `add_nonneg`을, 유리수에는 `sub_nonneg`, `add_nonneg`을 더하였다. 실수의 규칙은 순서 보조 정리가 있는 `num.analysis`가 등록하므로, 실수의 `linarith`는 `num.analysis`를 가져와야 한다.
+- **이진 계수 정규화기 (`axiomweave.language.linform`):** $T = 0$은 수 체계의 `ring_eq`가 아니라 선형 정규화기로 증명한다. `ring_eq`의 반환 정규형은 계수 $c$를 단위 단항식 $c$개로 세므로 상수가 10만 넘어도 크기 한도(40)에 걸린다. 선형 정규화기는 $T$를 $\sum c_i a_i + k$로 바꾸며 계수를 이진 숫자 $B(0) = 0$, $B(1) = 1$, $B(n) = (1 + 1) \cdot B(n \operatorname{div} 2) + B(n \bmod 2)$로 쓴다. 각 단계는 변수 몇 개짜리 항등식(예: $(2x + 1) + (2y + 1) = 2((x + y) + 1) + 0$) 32개의 인스턴스이며, 이 항등식은 각 수 체계 Theory에 정리 `lin_<이름>`으로 한 번 선언되어 그 Theory의 `ring_eq`로 증명된다 (`num.int`, `num.rat`, 실수는 `num.analysis`). 그래서 증명은 계수의 자릿수에 비례한다.
+- **분수 상수:** 유리수의 분수 리터럴(예: `Rat(1, 2)`)이 있으면 소거는 분수 계수로 하고 $T = 0$은 `num.rat.ring_eq`(대표에 의한 계산)로 증명한다. 정확하지만 증명이 크다 (아래 측정).
+- 정수·유리수 표기의 Python 정수도 실수처럼 0과 1의 이진 표현이다 (M12f 2단계). `Int(n)`, `Rat(n)` 리터럴은 종전대로이다.
+
+**측정** (2026-12-02, 비규범): 정리 하나의 인증서 크기. 실수 $x < y \le z \Rightarrow x < z$ 0.09 MB, 실수 상수 3 이하 0.06–0.25 MB, 정수 상수 10 0.29 MB, 실수 상수 1000 2.4 MB(정수 1.5 MB), 유리수 분수 상수(`Rat(1, 2)`) 9.5 MB. 상수 1000은 2단계 이전 방식(단위 계수의 `ring_eq`)으로는 한도를 넘거나 재귀 깊이를 초과했다. `lin_` 항등식 96개(세 수 체계)는 합쳐 약 1.3 MB이다.

@@ -4,6 +4,13 @@
 
 ## 미배포 (Unreleased)
 
+### 선형 산술 `linarith` (M12f 2단계)
+
+- `ctx.linarith(using=())` ([language-spec §23.4](docs/language-spec.md#23-수-표기와-자동화-m12f)): `Int`·`Rat`·`Real`의 양화사 없는 목표 $a < b$, $a \le b$, $a = b$, $\bot$을 가정의 비교·등식에서 선형으로 증명한다. 자체 정확 푸리에–모츠킨 소거로 파르카스 계수를 찾고 각 수 체계의 순서 법칙으로 재구성하며, 외부 도구를 쓰지 않는다. 변수끼리의 곱은 원자이다.
+- 이진 계수 선형 정규화기 `axiomweave.language.linform`: 마지막 항등식을 계수의 자릿수에 비례하는 크기로 증명한다. 항등식 32개를 정리 `lin_<이름>`으로 `num.int`, `num.rat`, `num.analysis`에 선언하였다.
+- `num.int`에 `le_of_lt`, `lt_or_le`, `sub_pos`, `sub_nonneg`, `add_pos`, `add_pos_of_nonneg`, `add_nonneg`, `num.rat`에 `sub_nonneg`, `add_nonneg`을 더하였다 (`classical.em` 없음). 정수·유리수 표기의 Python 정수는 이진 숫자가 되었다.
+- 예제 `examples/numbers/notation.py`에 `linarith` 정리 셋을 더하였다.
+
 ### 수 표기와 `ring` (M12f 1단계)
 
 - 수 표기 ([language-spec §23](docs/language-spec.md#23-수-표기와-자동화-m12f)): `Nat`·`Int`·`Rat`·`Real`의 항에 `+`, `-`, `*`, `**`, `<`, `<=`, `>`, `>=`. 수 체계가 `axiomweave.language.notation`에 연산을 등록하며, Python 정수는 그 정렬의 리터럴이 된다(`Real(3)` 추가). 커널과 인증서는 바뀌지 않는다.

@@ -14,6 +14,9 @@ from typing import Any
 
 from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Term, Theory, Var
 from axiomweave.errors import AxwTypeError
+from axiomweave.language.linarith import LinearLaws, rule
+from axiomweave.language.linform import declare_identities
+from axiomweave.language.notation import register
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.lib.arithmetic import order as NO
 from axiomweave.lib.arithmetic import peano as PE
@@ -2228,3 +2231,27 @@ def _prove_sq_nonneg(ctx: ProofContext) -> None:
         w = _var("_w", Real, x0)
         same = RE.ring_eq(ctx, mul(neg(x0), neg(x0)), mul(x0, x0))
         ctx.exact(ctx.subst(same, square, (w, le(zero, w))))
+
+
+# --- the order laws of linarith for Real (M12f, language-spec §23.4) ---------------------------
+
+register(
+    Real,
+    __name__,
+    linarith=LinearLaws(
+        zero_lt_one=rule(RE.zero_lt_one),
+        lt_irrefl=rule(RE.lt_irrefl),
+        le_refl=rule(RE.le_refl),
+        le_of_lt=rule(RE.le_of_lt),
+        lt_or_le=rule(lt_or_le),
+        le_antisymm=rule(RE.le_antisymm),
+        sub_pos=rule(sub_pos),
+        sub_nonneg=rule(sub_nonneg),
+        add_pos=rule(add_pos),
+        add_pos_of_nonneg=rule(add_pos_of_nonneg),
+        add_nonneg=rule(RE.add_nonneg),
+        mul_pos=rule(RE.mul_pos),
+        mul_nonneg=rule(RE.mul_nonneg),
+        identities=declare_identities(analysis, Real, add, mul, neg, zero, one, RE.ring_eq),
+    ),
+)

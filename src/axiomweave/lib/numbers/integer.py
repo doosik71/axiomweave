@@ -20,7 +20,9 @@ from typing import Any
 from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Term, Theory, Var
 from axiomweave.core.expressions import _fresh_name
 from axiomweave.errors import AxwTypeError
-from axiomweave.language.notation import register, view_of
+from axiomweave.language.linarith import LinearLaws, rule
+from axiomweave.language.linform import declare_identities
+from axiomweave.language.notation import binary_literal, register, view_of
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.language.ring import Algebra, prove_equal
 from axiomweave.language.ring import classify as nat_classify
@@ -1228,6 +1230,11 @@ def _constant(term: Term) -> Fraction | None:
     return None
 
 
+def _binary(value: int) -> Term:
+    """A Python int in the notation: a binary numeral of 0 and 1 (`Int(n)` stays unary)."""
+    return binary_literal(value, zero, one, add, mul, neg)
+
+
 register(
     Int,
     __name__,
@@ -1236,7 +1243,144 @@ register(
     neg=neg,
     le=le,
     lt=lt,
-    literal=literal,
+    literal=_binary,
     ring=ring_eq,
     view=view_of(add, mul, neg, _constant),
+)
+
+
+# --- order laws for linarith (M12f, language-spec §23.4) ---------------------------------------
+
+
+@integer.theorem
+def le_of_lt() -> Prop:
+    return ForAll([i, j], lt(i, j) >> le(i, j))
+
+
+@integer.proof(le_of_lt)
+def _prove_le_of_lt(ctx: ProofContext) -> None:
+    ctx.intro()
+    ctx.intro()
+    n0, e = ctx.obtain(ctx.intro())
+    ctx.exists(succ(n0))
+    ctx.exact(e)
+
+
+@integer.theorem
+def lt_or_le() -> Prop:
+    """i < j or j ≤ i (without classical.em)."""
+    return ForAll([i, j], lt(i, j) | le(j, i))
+
+
+@integer.proof(lt_or_le)
+def _prove_lt_or_le(ctx: ProofContext) -> None:
+    i0, j0 = ctx.intro(), ctx.intro()
+    below, above = ctx.cases(ctx.spec(ctx.thm(le_total), i0, j0))
+    with ctx.focus():
+        n0, e = ctx.obtain(below)  # i + n = j
+        none, some = ctx.cases(ctx.spec(ctx.thm(nat_cases), n0))
+        with ctx.focus():
+            ctx.right()
+            ctx.exists(nzero)
+            at_zero = ctx.subst(none, e)  # i + 0 = j
+            ctx.exact(linear(ctx, add(j0, of_nat(nzero)), i0, [(at_zero, neg(one))]))
+        with ctx.focus():
+            m0, is_succ = ctx.obtain(some)
+            ctx.left()
+            ctx.exists(m0)
+            ctx.exact(ctx.subst(is_succ, e))
+    with ctx.focus():
+        ctx.right()
+        ctx.exact(above)
+
+
+@integer.theorem
+def sub_pos() -> Prop:
+    return ForAll([i, j], lt(i, j) >> lt(zero, sub(j, i)))
+
+
+@integer.proof(sub_pos)
+def _prove_sub_pos(ctx: ProofContext) -> None:
+    i0, j0 = ctx.intro(), ctx.intro()
+    n0, e = ctx.obtain(ctx.intro())  # i + (n + 1) = j
+    ctx.exists(n0)
+    ctx.exact(linear(ctx, add(zero, of_nat(succ(n0))), sub(j0, i0), [(e, one)]))
+
+
+@integer.theorem
+def sub_nonneg() -> Prop:
+    return ForAll([i, j], le(i, j) >> le(zero, sub(j, i)))
+
+
+@integer.proof(sub_nonneg)
+def _prove_sub_nonneg(ctx: ProofContext) -> None:
+    i0, j0 = ctx.intro(), ctx.intro()
+    n0, e = ctx.obtain(ctx.intro())  # i + n = j
+    ctx.exists(n0)
+    ctx.exact(linear(ctx, add(zero, of_nat(n0)), sub(j0, i0), [(e, one)]))
+
+
+def _sum_of(ctx: ProofContext, offset: tuple[bool, bool]) -> None:
+    """0 ≤ / < i + j from the two hypotheses; offset[k] is True for a strict one."""
+    i0, j0 = ctx.intro(), ctx.intro()
+    a0, e1 = ctx.obtain(ctx.intro())
+    b0, e2 = ctx.obtain(ctx.intro())
+    witness = nadd(a0, b0)
+    if offset == (True, True):
+        witness = nadd(a0, succ(b0))
+    ctx.exists(witness)
+    strict = offset[0] or offset[1]
+    total = of_nat(succ(witness)) if strict else of_nat(witness)
+    ctx.exact(linear(ctx, add(zero, total), add(i0, j0), [(e1, one), (e2, one)]))
+
+
+@integer.theorem
+def add_pos() -> Prop:
+    return ForAll([i, j], lt(zero, i) >> (lt(zero, j) >> lt(zero, add(i, j))))
+
+
+@integer.proof(add_pos)
+def _prove_add_pos(ctx: ProofContext) -> None:
+    _sum_of(ctx, (True, True))
+
+
+@integer.theorem
+def add_pos_of_nonneg() -> Prop:
+    return ForAll([i, j], le(zero, i) >> (lt(zero, j) >> lt(zero, add(i, j))))
+
+
+@integer.proof(add_pos_of_nonneg)
+def _prove_add_pos_of_nonneg(ctx: ProofContext) -> None:
+    _sum_of(ctx, (False, True))
+
+
+@integer.theorem
+def add_nonneg() -> Prop:
+    return ForAll([i, j], le(zero, i) >> (le(zero, j) >> le(zero, add(i, j))))
+
+
+@integer.proof(add_nonneg)
+def _prove_add_nonneg(ctx: ProofContext) -> None:
+    _sum_of(ctx, (False, False))
+
+
+register(
+    Int,
+    __name__,
+    linarith=LinearLaws(
+        zero_lt_one=rule(zero_lt_one),
+        lt_irrefl=rule(lt_irrefl),
+        le_refl=rule(le_refl),
+        le_of_lt=rule(le_of_lt),
+        lt_or_le=rule(lt_or_le),
+        le_antisymm=rule(le_antisymm),
+        sub_pos=rule(sub_pos),
+        sub_nonneg=rule(sub_nonneg),
+        add_pos=rule(add_pos),
+        add_pos_of_nonneg=rule(add_pos_of_nonneg),
+        add_nonneg=rule(add_nonneg),
+        mul_pos=rule(mul_pos),
+        mul_nonneg=rule(mul_nonneg),
+        identities=declare_identities(integer, Int, add, mul, neg, zero, one, ring_eq),
+    ),
 )
