@@ -1869,7 +1869,7 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 ## 22. 기초 해석학 라이브러리 (M12e)
 
-> **상태:** 1–2단계 구현됨 (`axiomweave.lib.numbers.analysis`, M12e): 절댓값, 수열의 수렴, 극한의 유일성과 사칙 연산 법칙, 코시 완비성. 연속성·중간값 정리(3단계)는 진행 중이다. 예제: [examples/numbers/analysis.py](../examples/numbers/analysis.py). 단편 `L4T`, 외연 정책(`--policy extensional`)으로 검증한다.
+> **상태:** 구현됨 (`axiomweave.lib.numbers.analysis`, M12e): 절댓값, 수열의 수렴, 극한의 유일성과 사칙 연산 법칙, 코시 완비성, 연속성과 그 연산·합성 법칙, 닫힌 구간의 중간값 정리. 최댓값 정리는 선택 과제로 남긴다. 예제: [examples/numbers/analysis.py](../examples/numbers/analysis.py). 단편 `L4T`, 외연 정책(`--policy extensional`)으로 검증한다.
 
 ### 22.1. 정의
 
@@ -1882,8 +1882,9 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
   **코시 수열** `cauchy(s)`도 약어이다: $\forall e.\ 0 < e \to \exists N.\ \forall m.\ N \le m \to \forall n.\ N \le n \to |s\,m - s\,n| < e$.
 
   `eventually(p)`($p : \mathit{Nat} \to \mathsf{Prop}$)는 $\exists N.\ \forall n.\ N \le n \to p\,n$이고, $N \le n$은 `arith.order`와 같이 $\exists k.\ N + k = n$이다. 두 약어는 인자의 정렬을 검사하며, 묶는 변수의 이름은 인자의 자유 변수를 피한다.
+- **연속성**도 약어이다. `continuous_at(f, x)`는 $\forall e.\ 0 < e \to \exists d.\ 0 < d \land \forall y.\ |y - x| < d \to |f\,y - f\,x| < e$, `continuous_on(f, a, b)`는 구간 안으로 제한한 연속성 $\forall x \in [a, b].\ \forall e > 0.\ \exists d > 0.\ \forall y \in [a, b].\ |y - x| < d \to |f\,y - f\,x| < e$이다. `near(x, p)`($p : \mathit{Real} \to \mathsf{Prop}$)는 $\exists d.\ 0 < d \land \forall y.\ |y - x| < d \to p\,y$이다. 함수는 $\mathit{Real} \to \mathit{Real}$ 항이며 함수 연산도 람다 항으로 쓴다: `Lam(y, mul(f(y), g(y)))`.
 - 수열 연산은 람다 항으로 쓴다: `Lam(n, add(s(n), t(n)))`. 항은 늘 β-정규형이므로 정리를 람다 항으로 인스턴스화한 결과가 약어로 만든 명제와 α 동치이다.
-- **고전 논리:** 부호에 따른 경우 나눔(`le_total`, `lt_or_le`)과 `num.real`의 체 법칙이 `classical.em`을 쓴다. 절단에서 직접 증명한 순서 정리(`lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`), `abs_exists`, `eventually_and`에는 `classical.em`이 없다. 선택 원리는 쓰지 않는다.
+- **고전 논리:** 부호에 따른 경우 나눔(`le_total`, `lt_or_le`)과 `num.real`의 체 법칙이 `classical.em`을 쓴다. 절단에서 직접 증명한 순서 정리(`lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`), `abs_exists`, `eventually_and`, 그리고 ε과 δ만 전달하는 `continuous_id`, `continuous_comp`, `tends_comp`, `continuous_on_of_at`에는 `classical.em`이 없다. 선택 원리는 쓰지 않는다.
 
 ### 22.2. API
 
@@ -1893,6 +1894,8 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 | `abs_(x)` | $\lvert x \rvert$ (명세 상수 `abs`) |
 | `tends(s, l)` (축약) | $s \to l$ |
 | `cauchy(s)` (축약) | $s$는 코시 수열 |
+| `Fn` | 정렬 $\mathit{Real} \to \mathit{Real}$ |
+| `continuous_at(f, x)`, `continuous_on(f, a, b)`, `near(x, p)` (축약) | 점에서의 연속, 구간에서의 (상대) 연속, $x$의 근방에서 $p$ |
 | `eventually(p)` (축약) | 충분히 큰 모든 $n$에서 $p\,n$ |
 | `lt_by(ctx, lo, hi, gap, pos, facts=())`, `le_by(…)` | $0 < \mathit{gap}$(또는 $0 \le$)과 환 항등식 $lo + gap = hi$에서 $lo < hi$($lo \le hi$) |
 | `gap_pos`, `gap_nonneg` | $lo < hi$에서 $0 < hi - lo$ (≤도 같음) |
@@ -1909,8 +1912,13 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 | 절댓값 | `abs_of_nonneg`, `abs_of_nonpos`, `abs_nonneg`, `le_abs`, `neg_le_abs`, `abs_lt`, `abs_le`, `abs_zero`, `abs_neg`, `abs_sub_comm`, `abs_add` (삼각 부등식), `abs_add_lt`, `abs_mul`, `abs_pos`, `ne_zero_of_abs_pos`, `zero_of_small` (모든 $e > 0$에 대해 $\lvert x \rvert < e$이면 $x = 0$) |
 | 수열 | `eventually_and`, `tends_unique`, `tends_const`, `tends_add`, `tends_neg`, `tends_sub`, `tends_bounded` (수렴하는 수열은 결국 유계), `tends_mul`, `tends_inv` ($L \ne 0$), `tends_div` ($M \ne 0$) |
 | 완비성 | `abs_sub_lt`, `abs_sub_le_of`, `tends_cauchy` (수렴하면 코시), `cauchy_tends` (코시이면 수렴), `cauchy_iff_tends` |
+| 추정 | `abs_sub_lt_of`, `abs_abs_sub_le` (역삼각 부등식), `min_exists`, `mul_close`, `inv_close` (곱과 역수의 균등 추정) |
+| 연속성 | `near_and`, `continuous_const`, `continuous_id`, `continuous_abs`, `continuous_add`, `continuous_neg`, `continuous_sub`, `continuous_mul`, `continuous_inv` ($f\,x \ne 0$), `continuous_div` ($g\,x \ne 0$), `continuous_comp`, `tends_comp` ($s \to x$이면 $f(s\,n) \to f\,x$), `continuous_on_of_at` |
+| 중간값 정리 | `intermediate_value`: $a \le b$, $f$가 $[a, b]$에서 연속, $f\,a \le v \le f\,b$이면 $f\,c = v$인 $c \in [a, b]$가 있다 |
 
 **코시 완비성의 구성:** 코시 수열 $s$의 극한은 결국 하계인 실수들의 집합 $S = \{x \mid \text{결국 } x \le s\,n\}$의 최소 상계(하극한)이다. 코시 조건을 $e = 1$에 적용한 $N_0$에서 $s\,N_0 - 1 \in S$이고 $s\,N_0 + 1$은 $S$의 상계이므로 `lub_exists`가 상한 $L$을 준다 (존재 명제를 풀 뿐 선택은 쓰지 않는다). $e/2$의 코시 조건을 만족하는 $N$에서 $s\,N - e/2 \le L \le s\,N + e/2$이고, 삼각 부등식으로 $n \ge N$이면 $|s\,n - L| < e$이다. 로드맵은 상극한을 적었으나 대칭인 하극한을 쓴다.
+
+**중간값 정리의 구성:** $c$는 $\{x \in [a, b] \mid f\,x \le v\}$의 최소 상계이다 (`lub_exists`, 선택 없음). $f\,c < v$이면 $c$의 근방에서 $f < v$이므로 $c$보다 큰 원소가 있고, $f\,c > v$이면 $c - d/2$가 더 작은 상계가 되어 모순이다. 두 경우를 `lt_or_le`로 배제한다.
 
 ### 22.4. 결과
 
@@ -1919,4 +1927,5 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 - 1단계: `num.analysis`의 선언 46개(`spec` 1, 정리 45), 가져온 Theory를 포함한 검사 약 10초, 인증서 약 19.6 MB(그중 `num.analysis`는 약 1.7 MB).
 - **Lean 교차 검증:** 인증서 전체가 약 1분에 검사되고 `#print axioms`가 커널과 일치한다. `Classical.choice`는 커널에서 `classical.em`에 의존하는 정리에 정확히 나타난다.
 - 2단계: 선언 51개(`spec` 1, 정리 50), 인증서 약 20.0 MB(그중 `num.analysis`는 약 2.1 MB), Lean 교차 검증 약 1분이며 `Classical.choice`가 커널의 `classical.em` 의존과 일치한다. 코시 완비성의 정리들도 `classical.em`에 의존한다(삼각 부등식과 체 법칙).
+- 3단계: 선언 70개(`spec` 1, 정리 69), 인증서 약 21.1 MB(그중 `num.analysis`는 약 3.2 MB), 검사 약 10초, Lean 교차 검증 약 1분이며 `Classical.choice`가 커널의 `classical.em` 의존과 일치한다. ε과 δ만 전달하는 `continuous_id`, `continuous_comp`, `tends_comp`, `continuous_on_of_at`에는 `classical.em`이 없다. 예제는 연속성과 중간값 정리로 $c^2 = 2$인 $c \in [0, 2]$를 얻는다.
 - **증명 방식:** 부등식은 "양수인 차 + 환 항등식"(`lt_by`, `le_by`)으로, ε의 분배는 존재 정리 `scale_exists`가 주는 새 변수로 한다. 역수의 극한은 분모 $|s\,n| > |L|/2$를 귀류법으로 얻고, $(1/s\,n - 1/L)\, s\,n\, L = L - s\,n$을 `linear`로 증명해 역수의 단조성 없이 추정한다.

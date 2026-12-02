@@ -15,8 +15,12 @@ from axiomweave.lib.numbers.analysis import Seq
 from axiomweave.lib.numbers.real import Real
 
 # Only these theorems avoid classical.em: the order lemmas proved directly on cuts, the
-# existence of |x| and the index lemma. Everything else uses le_total or the field laws.
-NO_EM = {"abs_exists", "eventually_and", "lt_trans", "lt_of_lt_of_le", "lt_of_le_of_lt"}
+# existence of |x|, the index lemma and the continuity laws that only pass ε and δ along
+# (identity, composition, sequences). Everything else uses le_total or the field laws.
+NO_EM = {
+    "abs_exists", "eventually_and", "lt_trans", "lt_of_lt_of_le", "lt_of_le_of_lt",
+    "continuous_id", "continuous_comp", "continuous_on_of_at", "tends_comp",
+}  # fmt: skip
 
 
 @pytest.fixture(scope="module")
@@ -49,6 +53,16 @@ def test_the_limit_laws_are_verified(report) -> None:  # type: ignore[no-untyped
         "tends_cauchy",
         "cauchy_tends",
         "cauchy_iff_tends",
+        "continuous_const",
+        "continuous_abs",
+        "continuous_add",
+        "continuous_sub",
+        "continuous_mul",
+        "continuous_inv",
+        "continuous_div",
+        "continuous_comp",
+        "tends_comp",
+        "intermediate_value",
     ):
         assert own[name].status.name == "VERIFIED", name
     without_em = {n for n, r in own.items() if not (r.axioms and "classical.em" in r.axioms)}
@@ -72,6 +86,13 @@ def test_abbreviations_check_sorts() -> None:
     with pytest.raises(AxwTypeError):
         AN.cauchy(Var("x", Real))
     assert AN.cauchy(s).tag == "forall"
+    with pytest.raises(AxwTypeError):
+        AN.continuous_at(s, Var("x", Real))
+    with pytest.raises(AxwTypeError):
+        AN.near(Var("x", Real), s)
+    y = Var("y", Real)
+    identity = Lam(y, y)
+    assert AN.continuous_on(identity, y, Var("z", Real)).tag == "forall"
     assert AN.tends(Lam(n, Var("x", Real)), Var("x", Real)).tag == "forall"
 
 

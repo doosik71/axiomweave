@@ -4,6 +4,12 @@
 
 ## 미배포 (Unreleased)
 
+### 기초 해석학 3단계 (M12e)
+
+- `num.analysis` ([language-spec §22](docs/language-spec.md#22-기초-해석학-라이브러리-m12e)): 연속성 `continuous_at`, 구간 안으로 제한한 `continuous_on`, 근방 `near`(모두 약어). 상수·항등·절댓값 함수의 연속, 합·부호·차·곱·역수·몫·합성의 연속, `tends_comp`, `continuous_on_of_at`, 곱과 역수의 균등 추정(`mul_close`, `inv_close`), 역삼각 부등식.
+- 닫힌 구간의 중간값 정리 `intermediate_value`: 점은 $\{x \in [a, b] \mid f\,x \le v\}$의 최소 상계이며 선택을 쓰지 않는다.
+- 예제: 제곱 함수의 연속성, 중간값 정리로 얻은 $c^2 = 2$인 $c \in [0, 2]$.
+
 ### 기초 해석학 2단계 (M12e)
 
 - `num.analysis` ([language-spec §22](docs/language-spec.md#22-기초-해석학-라이브러리-m12e)): 코시 수열 `cauchy`(약어), 수렴하는 수열은 코시(`tends_cauchy`), 코시 수열은 수렴(`cauchy_tends`), 둘의 동치 `cauchy_iff_tends`. 극한은 결국 하계인 실수들의 최소 상계이며 `lub_exists`에서 선택 없이 얻는다.

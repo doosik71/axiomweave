@@ -1,7 +1,9 @@
 """Basic real analysis `num.analysis` (M12e, language-spec §22, logic-spec §19.8).
 
-Sequences are functions Nat → Real. Convergence is an abbreviation outside the kernel, like
-`le` on Nat: `tends(s, l)` builds ∀e. 0 < e → ∃N. ∀n. N ≤ n → |s(n) − l| < e. The only new
+Sequences are functions Nat → Real and real functions are Real → Real. Convergence, Cauchy
+sequences and continuity are abbreviations outside the kernel, like `le` on Nat:
+`tends(s, l)` builds ∀e. 0 < e → ∃N. ∀n. N ≤ n → |s(n) − l| < e, and `continuous_at(f, x)`
+builds ∀e. 0 < e → ∃d. 0 < d ∧ ∀y. |y − x| < d → |f y − f x| < e. The only new
 constant is the absolute value `abs`, a constant specification with |x| = x⁺ + x⁻. There are
 no new axioms; case splits on the order use `classical.em` (through `le_total` and the field
 laws of `num.real`), and the axiom dependencies show where.
@@ -1114,30 +1116,24 @@ def _prove_tends_mul(ctx: ProofContext) -> None:
     ctx.exact(ctx.subst(halves, _move_abs(ctx, total, old, target, add(d0, d0))))
 
 
-@analysis.theorem
-def tends_inv() -> Prop:
-    """If s → L and L ≠ 0 then 1/s → 1/L."""
-    return ForAll(
-        [s, L], tends(s, L) >> (~Eq(L, zero) >> tends(Lam(_n, inv(as_term(s(_n)))), inv(L)))
-    )
-
-
-@analysis.proof(tends_inv)
-def _prove_tends_inv(ctx: ProofContext) -> None:
-    s0, l0 = ctx.intro(), ctx.intro()
-    h, nonzero = ctx.intro(), ctx.intro()
-    e0 = ctx.intro()
-    pos = ctx.intro()
+def _inv_bound(
+    ctx: ProofContext,
+    point: Term,
+    l0: Term,
+    e0: Term,
+    pos: Fact,
+    nonzero: Fact,
+    d0: Term,
+    d_pos: Fact,
+    halves: Fact,
+    near: Fact,
+    closer: Fact,
+) -> None:
+    """Close |1/point − 1/L| < e from |point − L| < d and |point − L| < e·d·|L|, where
+    d + d = |L| and L ≠ 0: then |point| > d, and (1/point − 1/L)·point·L = L − point."""
     size = abs_(l0)
-    d0, d_pos, halves = half(ctx, size, _use(ctx, abs_pos, (l0,), nonzero))  # d + d = |L|
     ed = mul(e0, d0)
-    ed_pos = _use(ctx, RE.mul_pos, (e0, d0), pos, d_pos)
     delta = mul(ed, size)
-    delta_pos = _use(ctx, RE.mul_pos, (ed, size), ed_pos, _use(ctx, abs_pos, (l0,), nonzero))
-    joint, _ = both(ctx, close(ctx, h, s0, l0, d0, d_pos), close(ctx, h, s0, l0, delta, delta_pos))
-    n0, here = _at_index(ctx, joint)
-    near, closer = ctx.and_left(here), ctx.and_right(here)
-    point = as_term(s0(n0))
     diff = sub(point, l0)
     far = ctx.have(lt(d0, abs_(point)))  # |s n| > d
     with ctx.focus():
@@ -1201,6 +1197,32 @@ def _prove_tends_inv(ctx: ProofContext) -> None:
         step = ctx.subst(value, step)  # δ ≤ |s n − L|
         loop = _use(ctx, lt_of_le_of_lt, (delta, abs_(diff), delta), step, closer)
         ctx.exact(ctx.mp(_law(ctx, RE.lt_irrefl, delta), loop))
+
+
+@analysis.theorem
+def tends_inv() -> Prop:
+    """If s → L and L ≠ 0 then 1/s → 1/L."""
+    return ForAll(
+        [s, L], tends(s, L) >> (~Eq(L, zero) >> tends(Lam(_n, inv(as_term(s(_n)))), inv(L)))
+    )
+
+
+@analysis.proof(tends_inv)
+def _prove_tends_inv(ctx: ProofContext) -> None:
+    s0, l0 = ctx.intro(), ctx.intro()
+    h, nonzero = ctx.intro(), ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    size = abs_(l0)
+    d0, d_pos, halves = half(ctx, size, _use(ctx, abs_pos, (l0,), nonzero))  # d + d = |L|
+    ed = mul(e0, d0)
+    ed_pos = _use(ctx, RE.mul_pos, (e0, d0), pos, d_pos)
+    delta = mul(ed, size)
+    delta_pos = _use(ctx, RE.mul_pos, (ed, size), ed_pos, _use(ctx, abs_pos, (l0,), nonzero))
+    joint, _ = both(ctx, close(ctx, h, s0, l0, d0, d_pos), close(ctx, h, s0, l0, delta, delta_pos))
+    n0, here = _at_index(ctx, joint)
+    near, closer = ctx.and_left(here), ctx.and_right(here)
+    _inv_bound(ctx, as_term(s0(n0)), l0, e0, pos, nonzero, d0, d_pos, halves, near, closer)
 
 
 @analysis.theorem
@@ -1435,3 +1457,751 @@ def _prove_cauchy_iff_tends(ctx: ProofContext) -> None:
     with ctx.focus():
         l0, limit = ctx.obtain(ctx.intro())
         ctx.exact(_use(ctx, tends_cauchy, (s0, l0), limit))
+
+
+# === step 3: continuity and the intermediate value theorem ======================================
+#
+# Continuity is an abbreviation like convergence: `continuous_at(f, x)` builds
+# ∀e. 0 < e → ∃d. 0 < d ∧ ∀y. |y − x| < d → |f y − f x| < e, and `continuous_on(f, a, b)`
+# restricts both x and y to [a, b]. The laws for products and inverses use uniform estimates
+# (`mul_close`, `inv_close`); the intermediate value theorem takes the least upper bound of
+# {x ∈ [a, b] | f x ≤ v} (no choice).
+
+Fn = Fun(Real, Real)
+RealPred = Fun(Real, Prop)
+f, g = Var("f", Fn), Var("g", Fn)
+a, b, c = (Var(name, Real) for name in "abc")
+RP, RQ = Var("P", RealPred), Var("Q", RealPred)
+_y = Var("y", Real)
+
+
+@analysis.theorem
+def abs_sub_lt_of() -> Prop:
+    """x < y + e and y < x + e give |x − y| < e."""
+    return ForAll([x, y, e], lt(x, add(y, e)) >> (lt(y, add(x, e)) >> lt(abs_(sub(x, y)), e)))
+
+
+@analysis.proof(abs_sub_lt_of)
+def _prove_abs_sub_lt_of(ctx: ProofContext) -> None:
+    x0, y0, e0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    diff = sub(x0, y0)
+    gap1 = sub(add(y0, e0), x0)
+    gap2 = sub(add(x0, e0), y0)
+    above = lt_by(ctx, diff, e0, gap1, gap_pos(ctx, x0, add(y0, e0), h1))
+    below = lt_by(ctx, neg(diff), e0, gap2, gap_pos(ctx, y0, add(x0, e0), h2))
+    ctx.exact(_use(ctx, abs_lt, (diff, e0), above, below))
+
+
+@analysis.theorem
+def min_exists() -> Prop:
+    """Two positive reals have a positive lower bound (their minimum)."""
+    d = Var("d", Real)
+    return ForAll(
+        [u, v], lt(zero, u) >> (lt(zero, v) >> Exists(d, lt(zero, d) & (le(d, u) & le(d, v))))
+    )
+
+
+@analysis.proof(min_exists)
+def _prove_min_exists(ctx: ProofContext) -> None:
+    u0, v0 = ctx.intro(), ctx.intro()
+    hu, hv = ctx.intro(), ctx.intro()
+    first, second = ctx.cases(_law(ctx, RE.le_total, u0, v0))
+    with ctx.focus():
+        ctx.exists(u0)
+        ctx.exact(ctx.and_intro(hu, ctx.and_intro(_law(ctx, RE.le_refl, u0), first)))
+    with ctx.focus():
+        ctx.exists(v0)
+        ctx.exact(ctx.and_intro(hv, ctx.and_intro(second, _law(ctx, RE.le_refl, v0))))
+
+
+def _smaller(
+    ctx: ProofContext, first: Term, second: Term, p1: Fact, p2: Fact
+) -> tuple[Term, Fact, Fact, Fact]:
+    """A fresh d with 0 < d, d ≤ first and d ≤ second."""
+    d0, rest = ctx.obtain(_use(ctx, min_exists, (first, second), p1, p2))
+    bounds = ctx.and_right(rest)
+    return d0, ctx.and_left(rest), ctx.and_left(bounds), ctx.and_right(bounds)
+
+
+@analysis.theorem
+def abs_abs_sub_le() -> Prop:
+    """The reverse triangle inequality ||x| − |y|| ≤ |x − y|."""
+    return ForAll([x, y], le(abs_(sub(abs_(x), abs_(y))), abs_(sub(x, y))))
+
+
+@analysis.proof(abs_abs_sub_le)
+def _prove_abs_abs_sub_le(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    w = _var("_w", Real, x0, y0)
+
+    def part(s0: Term, t0: Term) -> Fact:
+        """|s| − |t| ≤ |s − t| from |(s − t) + t| ≤ |s − t| + |t|."""
+        split = add(abs_(sub(s0, t0)), abs_(t0))
+        tri = _law(ctx, abs_add, sub(s0, t0), t0)
+        tri = ctx.subst(RE.ring_eq(ctx, add(sub(s0, t0), t0), s0), tri, (w, le(abs_(w), split)))
+        nonneg = gap_nonneg(ctx, abs_(s0), split, tri)  # 0 ≤ (|s − t| + |t|) − |s|
+        lo = sub(abs_(s0), abs_(t0))
+        return le_by(ctx, lo, abs_(sub(s0, t0)), sub(split, abs_(s0)), nonneg)
+
+    above = part(x0, y0)
+    below = part(y0, x0)  # |y| − |x| ≤ |y − x|
+    below = ctx.subst(_law(ctx, abs_sub_comm, y0, x0), below)
+    below = ctx.subst(
+        RE.group_eq(ctx, sub(abs_(y0), abs_(x0)), neg(sub(abs_(x0), abs_(y0)))), below
+    )
+    ctx.exact(_use(ctx, abs_le, (sub(abs_(x0), abs_(y0)), abs_(sub(x0, y0))), above, below))
+
+
+@analysis.theorem
+def mul_close() -> Prop:
+    """Products are uniformly close: for e > 0 some d > 0 has |u − x| < d → |v − y| < d →
+    |u·v − x·y| < e."""
+    d = Var("d", Real)
+    body = ForAll(
+        [u, v],
+        lt(abs_(sub(u, x)), d)
+        >> (lt(abs_(sub(v, y)), d) >> lt(abs_(sub(mul(u, v), mul(x, y))), e)),
+    )
+    return ForAll([x, y, e], lt(zero, e) >> Exists(d, lt(zero, d) & body))
+
+
+@analysis.proof(mul_close)
+def _prove_mul_close(ctx: ProofContext) -> None:
+    x0, y0, e0 = ctx.intro(), ctx.intro(), ctx.intro()
+    pos = ctx.intro()
+    one_pos = ctx.thm(RE.zero_lt_one)
+    sizes = add(abs_(x0), abs_(y0))
+    big = add(sizes, one)
+    sizes_nonneg = _use(
+        ctx,
+        RE.add_nonneg,
+        (abs_(x0), abs_(y0)),
+        _law(ctx, abs_nonneg, x0),
+        _law(ctx, abs_nonneg, y0),
+    )
+    big_pos = _use(
+        ctx,
+        lt_of_le_of_lt,
+        (zero, sizes, big),
+        sizes_nonneg,
+        _use(ctx, lt_add_pos, (sizes, one), one_pos),
+    )
+    d1, rest = ctx.obtain(_use(ctx, scale_exists, (big, e0), big_pos, pos))  # d1·K = e
+    d1_pos, scale = ctx.and_left(rest), ctx.and_right(rest)
+    d0, d_pos, below_d1, below_one = _smaller(ctx, d1, one, d1_pos, one_pos)
+    ctx.exists(d0)
+    ctx.split()
+    ctx.exact(d_pos)
+    u0, v0 = ctx.intro(), ctx.intro()
+    hu, hv = ctx.intro(), ctx.intro()
+    du, dv = sub(u0, x0), sub(v0, y0)
+    hu1 = _use(ctx, lt_of_lt_of_le, (abs_(du), d0, d1), hu, below_d1)
+    hv1 = _use(ctx, lt_of_lt_of_le, (abs_(dv), d0, d1), hv, below_d1)
+    hv_one = _use(ctx, lt_of_lt_of_le, (abs_(dv), d0, one), hv, below_one)
+    split = add(abs_(dv), abs_(y0))
+    tri = _law(ctx, abs_add, dv, y0)
+    w = _var("_w", Real, u0, v0, x0, y0)
+    tri = ctx.subst(RE.ring_eq(ctx, add(dv, y0), v0), tri, (w, le(abs_(w), split)))
+    bound_v = add(one, abs_(y0))
+    small = _use(
+        ctx,
+        add_lt_add_of_lt_of_le,
+        (abs_(dv), one, abs_(y0), abs_(y0)),
+        hv_one,
+        _law(ctx, RE.le_refl, abs_(y0)),
+    )
+    v_below = _use(ctx, lt_of_le_of_lt, (abs_(v0), split, bound_v), tri, small)  # |v| < 1 + |y|
+    first = _use(
+        ctx,
+        mul_lt_mul,
+        (abs_(du), d1, abs_(v0), bound_v),
+        _law(ctx, abs_nonneg, du),
+        hu1,
+        _law(ctx, abs_nonneg, v0),
+        v_below,
+    )
+    first = ctx.subst(ctx.symm(_law(ctx, abs_mul, du, v0)), first)  # |(u − x)·v| < d1·(1 + |y|)
+    second = _use(
+        ctx,
+        mul_le_mul,
+        (abs_(x0), abs_(x0), abs_(dv), d1),
+        _law(ctx, abs_nonneg, x0),
+        _law(ctx, RE.le_refl, abs_(x0)),
+        _law(ctx, abs_nonneg, dv),
+        _use(ctx, RE.le_of_lt, (abs_(dv), d1), hv1),
+    )
+    second = ctx.subst(ctx.symm(_law(ctx, abs_mul, x0, dv)), second)  # |x·(v − y)| ≤ |x|·d1
+    left, right = mul(du, v0), mul(x0, dv)
+    bound = add(mul(d1, bound_v), mul(abs_(x0), d1))
+    sums = _use(
+        ctx,
+        add_lt_add_of_lt_of_le,
+        (abs_(left), mul(d1, bound_v), abs_(right), mul(abs_(x0), d1)),
+        first,
+        second,
+    )
+    whole = add(abs_(left), abs_(right))
+    total = _use(
+        ctx,
+        lt_of_le_of_lt,
+        (abs_(add(left, right)), whole, bound),
+        _law(ctx, abs_add, left, right),
+        sums,
+    )
+    target = sub(mul(u0, v0), mul(x0, y0))
+    total = _move_abs(ctx, total, add(left, right), target, bound)
+    ctx.exact(ctx.subst(RE.linear(ctx, bound, e0, [(scale, one)]), total))
+
+
+@analysis.theorem
+def inv_close() -> Prop:
+    """Inverses are uniformly close near x ≠ 0: for e > 0 some d > 0 has
+    |u − x| < d → |1/u − 1/x| < e."""
+    d = Var("d", Real)
+    body = ForAll(u, lt(abs_(sub(u, x)), d) >> lt(abs_(sub(inv(u), inv(x))), e))
+    return ForAll([x, e], ~Eq(x, zero) >> (lt(zero, e) >> Exists(d, lt(zero, d) & body)))
+
+
+@analysis.proof(inv_close)
+def _prove_inv_close(ctx: ProofContext) -> None:
+    x0, e0 = ctx.intro(), ctx.intro()
+    nonzero, pos = ctx.intro(), ctx.intro()
+    size = abs_(x0)
+    size_pos = _use(ctx, abs_pos, (x0,), nonzero)
+    d0, d_pos, halves = half(ctx, size, size_pos)  # d + d = |x|
+    ed = mul(e0, d0)
+    delta = mul(ed, size)
+    delta_pos = _use(
+        ctx, RE.mul_pos, (ed, size), _use(ctx, RE.mul_pos, (e0, d0), pos, d_pos), size_pos
+    )
+    c0, c_pos, below_d, below_delta = _smaller(ctx, d0, delta, d_pos, delta_pos)
+    ctx.exists(c0)
+    ctx.split()
+    ctx.exact(c_pos)
+    u0 = ctx.intro()
+    hu = ctx.intro()
+    diff = abs_(sub(u0, x0))
+    near = _use(ctx, lt_of_lt_of_le, (diff, c0, d0), hu, below_d)
+    closer = _use(ctx, lt_of_lt_of_le, (diff, c0, delta), hu, below_delta)
+    _inv_bound(ctx, u0, x0, e0, pos, nonzero, d0, d_pos, halves, near, closer)
+
+
+# --- continuity at a point ----------------------------------------------------------------------
+
+
+def near(point: Term, pred: Term) -> Prop:
+    """∃d. 0 < d ∧ ∀y. |y − point| < d → pred(y), for pred : Real → Prop."""
+    RE._check(point)
+    if not isinstance(pred, Term) or pred.sort != RealPred:
+        raise AxwTypeError(f"near expects a term of sort Real → Prop, got {pred!r}")
+    d = _var("d", Real, point, pred)
+    y0 = _var("y", Real, point, pred, d)
+    return Exists(d, lt(zero, d) & ForAll(y0, lt(abs_(sub(y0, point)), d) >> as_prop(pred(y0))))
+
+
+def _check_fn(fn: Term) -> None:
+    if not isinstance(fn, Term) or fn.sort != Fn:
+        raise AxwTypeError(f"expected a function of sort Real → Real, got {fn!r}")
+
+
+def _close_to(fn: Term, point: Term, eps: Term) -> Term:
+    """λy. |fn(y) − fn(point)| < eps."""
+    y0 = _var("y", Real, fn, point, eps)
+    return Lam(y0, lt(abs_(sub(as_term(fn(y0)), as_term(fn(point)))), eps))
+
+
+def continuous_at(fn: Term, point: Term) -> Prop:
+    """fn is continuous at point: ∀e. 0 < e → ∃d. 0 < d ∧ ∀y. |y − point| < d →
+    |fn(y) − fn(point)| < e."""
+    _check_fn(fn)
+    RE._check(point)
+    eps = _var("e", Real, fn, point)
+    return ForAll(eps, lt(zero, eps) >> near(point, _close_to(fn, point, eps)))
+
+
+def continuous_on(fn: Term, lo: Term, hi: Term) -> Prop:
+    """fn is continuous on [lo, hi] (relative to the interval): ∀x ∈ [lo, hi]. ∀e > 0. ∃d > 0.
+    ∀y ∈ [lo, hi]. |y − x| < d → |fn(y) − fn(x)| < e."""
+    _check_fn(fn)
+    RE._check(lo, hi)
+    x0 = _var("x", Real, fn, lo, hi)
+    eps = _var("e", Real, fn, lo, hi, x0)
+    d = _var("d", Real, fn, lo, hi, x0, eps)
+    y0 = _var("y", Real, fn, lo, hi, x0, eps, d)
+
+    def inside(t: Term) -> Prop:
+        return le(lo, t) & le(t, hi)
+
+    body = lt(abs_(sub(y0, x0)), d) >> lt(abs_(sub(as_term(fn(y0)), as_term(fn(x0)))), eps)
+    local = Exists(d, lt(zero, d) & ForAll(y0, inside(y0) >> body))
+    return ForAll(x0, inside(x0) >> ForAll(eps, lt(zero, eps) >> local))
+
+
+def _both_near_pred(first: Term, second: Term) -> Term:
+    y0 = _var("y", Real, first, second)
+    return Lam(y0, as_prop(first(y0)) & as_prop(second(y0)))
+
+
+@analysis.theorem
+def near_and() -> Prop:
+    return ForAll([RP, RQ, x], near(x, RP) >> (near(x, RQ) >> near(x, _both_near_pred(RP, RQ))))
+
+
+@analysis.proof(near_and)
+def _prove_near_and(ctx: ProofContext) -> None:
+    ctx.intro()
+    ctx.intro()
+    x0 = ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    d1, r1 = ctx.obtain(h1)
+    d2, r2 = ctx.obtain(h2)
+    d0, d_pos, below1, below2 = _smaller(ctx, d1, d2, ctx.and_left(r1), ctx.and_left(r2))
+    ctx.exists(d0)
+    ctx.split()
+    ctx.exact(d_pos)
+    y0 = ctx.intro()
+    hy = ctx.intro()
+    dist = abs_(sub(y0, x0))
+    first = ctx.mp(
+        ctx.spec(ctx.and_right(r1), y0), _use(ctx, lt_of_lt_of_le, (dist, d0, d1), hy, below1)
+    )
+    second = ctx.mp(
+        ctx.spec(ctx.and_right(r2), y0), _use(ctx, lt_of_lt_of_le, (dist, d0, d2), hy, below2)
+    )
+    ctx.exact(ctx.and_intro(first, second))
+
+
+def _near_fact(
+    ctx: ProofContext, fact: Fact, fn: Term, point: Term, eps: Term, pos: Fact
+) -> tuple[Fact, Term]:
+    """near(point, λy. |fn y − fn point| < eps) from continuous_at(fn, point)."""
+    return ctx.mp(ctx.spec(fact, eps), pos), _close_to(fn, point, eps)
+
+
+def _both_near(
+    ctx: ProofContext, point: Term, first: tuple[Fact, Term], second: tuple[Fact, Term]
+) -> Fact:
+    (f1, p1), (f2, p2) = first, second
+    return _use(ctx, near_and, (p1, p2, point), f1, f2)
+
+
+def _at_point(ctx: ProofContext, fact: Fact) -> tuple[Term, Fact]:
+    """For a goal near(x, …) and fact : near(x, …): take the same d, intro y and |y − x| < d,
+    and return y with the instance of the fact at y."""
+    d0, rest = ctx.obtain(fact)
+    ctx.exists(d0)
+    ctx.split()
+    ctx.exact(ctx.and_left(rest))
+    y0 = ctx.intro()
+    hy = ctx.intro()
+    return y0, ctx.mp(ctx.spec(ctx.and_right(rest), y0), hy)
+
+
+@analysis.theorem
+def continuous_const() -> Prop:
+    return ForAll([u, x], continuous_at(Lam(_y, u), x))
+
+
+@analysis.proof(continuous_const)
+def _prove_continuous_const(ctx: ProofContext) -> None:
+    u0 = ctx.intro()
+    ctx.intro()
+    ctx.intro()
+    pos = ctx.intro()
+    ctx.exists(one)
+    ctx.split()
+    ctx.exact(ctx.thm(RE.zero_lt_one))
+    ctx.intro()
+    ctx.intro()
+    ctx.rewrite(RE.group_eq(ctx, sub(u0, u0), zero))
+    ctx.rewrite(ctx.thm(abs_zero))
+    ctx.exact(pos)
+
+
+@analysis.theorem
+def continuous_id() -> Prop:
+    return ForAll(x, continuous_at(Lam(_y, _y), x))
+
+
+@analysis.proof(continuous_id)
+def _prove_continuous_id(ctx: ProofContext) -> None:
+    ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    ctx.exists(e0)
+    ctx.split()
+    ctx.exact(pos)
+    ctx.intro()
+    ctx.exact(ctx.intro())
+
+
+@analysis.theorem
+def continuous_abs() -> Prop:
+    return ForAll(x, continuous_at(Lam(_y, abs_(_y)), x))
+
+
+@analysis.proof(continuous_abs)
+def _prove_continuous_abs(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    ctx.exists(e0)
+    ctx.split()
+    ctx.exact(pos)
+    y0 = ctx.intro()
+    hy = ctx.intro()
+    reverse = _law(ctx, abs_abs_sub_le, y0, x0)
+    middle = abs_(sub(y0, x0))
+    ctx.exact(_use(ctx, lt_of_le_of_lt, (abs_(sub(abs_(y0), abs_(x0))), middle, e0), reverse, hy))
+
+
+@analysis.theorem
+def continuous_add() -> Prop:
+    total = Lam(_y, add(as_term(f(_y)), as_term(g(_y))))
+    return ForAll(
+        [f, g, x], continuous_at(f, x) >> (continuous_at(g, x) >> continuous_at(total, x))
+    )
+
+
+@analysis.proof(continuous_add)
+def _prove_continuous_add(ctx: ProofContext) -> None:
+    f0, g0, x0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    d0, d_pos, halves = half(ctx, e0, pos)
+    joint = _both_near(
+        ctx, x0, _near_fact(ctx, h1, f0, x0, d0, d_pos), _near_fact(ctx, h2, g0, x0, d0, d_pos)
+    )
+    y0, here = _at_point(ctx, joint)
+    fy, gy, fx, gx = (as_term(h(p)) for h, p in ((f0, y0), (g0, y0), (f0, x0), (g0, x0)))
+    a0, b0 = sub(fy, fx), sub(gy, gx)
+    total = _use(ctx, abs_add_lt, (a0, b0, d0, d0), ctx.and_left(here), ctx.and_right(here))
+    target = sub(add(fy, gy), add(fx, gx))
+    ctx.exact(ctx.subst(halves, _move_abs(ctx, total, add(a0, b0), target, add(d0, d0))))
+
+
+@analysis.theorem
+def continuous_neg() -> Prop:
+    return ForAll([f, x], continuous_at(f, x) >> continuous_at(Lam(_y, neg(as_term(f(_y)))), x))
+
+
+@analysis.proof(continuous_neg)
+def _prove_continuous_neg(ctx: ProofContext) -> None:
+    f0, x0 = ctx.intro(), ctx.intro()
+    h = ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    y0, here = _at_point(ctx, _near_fact(ctx, h, f0, x0, e0, pos)[0])
+    fy, fx = as_term(f0(y0)), as_term(f0(x0))
+    diff = sub(fy, fx)
+    flipped = ctx.subst(ctx.symm(_law(ctx, abs_neg, diff)), here)
+    ctx.exact(_move_abs(ctx, flipped, neg(diff), sub(neg(fy), neg(fx)), e0))
+
+
+@analysis.theorem
+def continuous_sub() -> Prop:
+    diff = Lam(_y, sub(as_term(f(_y)), as_term(g(_y))))
+    return ForAll([f, g, x], continuous_at(f, x) >> (continuous_at(g, x) >> continuous_at(diff, x)))
+
+
+@analysis.proof(continuous_sub)
+def _prove_continuous_sub(ctx: ProofContext) -> None:
+    f0, g0, x0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    flipped = _use(ctx, continuous_neg, (g0, x0), h2)
+    ctx.exact(_use(ctx, continuous_add, (f0, Lam(_y, neg(as_term(g0(_y)))), x0), h1, flipped))
+
+
+@analysis.theorem
+def continuous_mul() -> Prop:
+    product = Lam(_y, mul(as_term(f(_y)), as_term(g(_y))))
+    return ForAll(
+        [f, g, x], continuous_at(f, x) >> (continuous_at(g, x) >> continuous_at(product, x))
+    )
+
+
+@analysis.proof(continuous_mul)
+def _prove_continuous_mul(ctx: ProofContext) -> None:
+    f0, g0, x0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    fx, gx = as_term(f0(x0)), as_term(g0(x0))
+    d0, rest = ctx.obtain(_use(ctx, mul_close, (fx, gx, e0), pos))
+    d_pos, estimate = ctx.and_left(rest), ctx.and_right(rest)
+    joint = _both_near(
+        ctx, x0, _near_fact(ctx, h1, f0, x0, d0, d_pos), _near_fact(ctx, h2, g0, x0, d0, d_pos)
+    )
+    y0, here = _at_point(ctx, joint)
+    fy, gy = as_term(f0(y0)), as_term(g0(y0))
+    ctx.exact(_mp_all(ctx, ctx.spec(estimate, fy, gy), ctx.and_left(here), ctx.and_right(here)))
+
+
+def _mp_all(ctx: ProofContext, fact: Fact, *args: Fact) -> Fact:
+    for arg in args:
+        fact = ctx.mp(fact, arg)
+    return fact
+
+
+@analysis.theorem
+def continuous_inv() -> Prop:
+    """If f is continuous at x and f x ≠ 0 then 1/f is continuous at x."""
+    flipped = Lam(_y, inv(as_term(f(_y))))
+    return ForAll(
+        [f, x],
+        continuous_at(f, x) >> (~Eq(as_term(f(x)), zero) >> continuous_at(flipped, x)),
+    )
+
+
+@analysis.proof(continuous_inv)
+def _prove_continuous_inv(ctx: ProofContext) -> None:
+    f0, x0 = ctx.intro(), ctx.intro()
+    h, nonzero = ctx.intro(), ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    fx = as_term(f0(x0))
+    d0, rest = ctx.obtain(_use(ctx, inv_close, (fx, e0), nonzero, pos))
+    d_pos, estimate = ctx.and_left(rest), ctx.and_right(rest)
+    y0, here = _at_point(ctx, _near_fact(ctx, h, f0, x0, d0, d_pos)[0])
+    ctx.exact(ctx.mp(ctx.spec(estimate, as_term(f0(y0))), here))
+
+
+@analysis.theorem
+def continuous_div() -> Prop:
+    """If f, g are continuous at x and g x ≠ 0 then f/g is continuous at x."""
+    quotient = Lam(_y, RE.div(as_term(f(_y)), as_term(g(_y))))
+    return ForAll(
+        [f, g, x],
+        continuous_at(f, x)
+        >> (continuous_at(g, x) >> (~Eq(as_term(g(x)), zero) >> continuous_at(quotient, x))),
+    )
+
+
+@analysis.proof(continuous_div)
+def _prove_continuous_div(ctx: ProofContext) -> None:
+    f0, g0, x0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2, nonzero = ctx.intro(), ctx.intro(), ctx.intro()
+    flipped = _use(ctx, continuous_inv, (g0, x0), h2, nonzero)
+    ctx.exact(_use(ctx, continuous_mul, (f0, Lam(_y, inv(as_term(g0(_y)))), x0), h1, flipped))
+
+
+@analysis.theorem
+def continuous_comp() -> Prop:
+    """If f is continuous at x and g at f x then g ∘ f is continuous at x."""
+    composite = Lam(_y, as_term(g(as_term(f(_y)))))
+    return ForAll(
+        [f, g, x],
+        continuous_at(f, x) >> (continuous_at(g, as_term(f(x))) >> continuous_at(composite, x)),
+    )
+
+
+@analysis.proof(continuous_comp)
+def _prove_continuous_comp(ctx: ProofContext) -> None:
+    f0, g0, x0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    d1, rest = ctx.obtain(_near_fact(ctx, h2, g0, as_term(f0(x0)), e0, pos)[0])
+    y0, here = _at_point(ctx, _near_fact(ctx, h1, f0, x0, d1, ctx.and_left(rest))[0])
+    ctx.exact(ctx.mp(ctx.spec(ctx.and_right(rest), as_term(f0(y0))), here))
+
+
+@analysis.theorem
+def tends_comp() -> Prop:
+    """If s → x and f is continuous at x then f(s n) → f x."""
+    image = Lam(_n, as_term(f(as_term(s(_n)))))
+    return ForAll([f, s, x], continuous_at(f, x) >> (tends(s, x) >> tends(image, as_term(f(x)))))
+
+
+@analysis.proof(tends_comp)
+def _prove_tends_comp(ctx: ProofContext) -> None:
+    f0, s0, x0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    d0, rest = ctx.obtain(_near_fact(ctx, h1, f0, x0, e0, pos)[0])
+    n0, here = _at_index(ctx, close(ctx, h2, s0, x0, d0, ctx.and_left(rest))[0])
+    ctx.exact(ctx.mp(ctx.spec(ctx.and_right(rest), as_term(s0(n0))), here))
+
+
+@analysis.theorem
+def continuous_on_of_at() -> Prop:
+    """A function continuous at every point of [a, b] is continuous on [a, b]."""
+    every = ForAll(x, (le(a, x) & le(x, b)) >> continuous_at(f, x))
+    return ForAll([f, a, b], every >> continuous_on(f, a, b))
+
+
+@analysis.proof(continuous_on_of_at)
+def _prove_continuous_on_of_at(ctx: ProofContext) -> None:
+    ctx.intro()
+    ctx.intro()
+    ctx.intro()
+    h = ctx.intro()
+    x0 = ctx.intro()
+    inside = ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    d0, rest = ctx.obtain(ctx.mp(ctx.spec(ctx.mp(ctx.spec(h, x0), inside), e0), pos))
+    ctx.exists(d0)
+    ctx.split()
+    ctx.exact(ctx.and_left(rest))
+    y0 = ctx.intro()
+    ctx.intro()
+    ctx.exact(ctx.spec(ctx.and_right(rest), y0))
+
+
+# --- the intermediate value theorem ----------------------------------------------------------
+
+
+def _absurd_lt(ctx: ProofContext, t: Term, loop: Fact) -> Fact:
+    """⊥ from t < t."""
+    return ctx.mp(_law(ctx, RE.lt_irrefl, t), loop)
+
+
+@analysis.theorem
+def intermediate_value() -> Prop:
+    """A function continuous on [a, b] with f a ≤ v ≤ f b takes the value v in [a, b]."""
+    hit = (le(a, c) & le(c, b)) & Eq(as_term(f(c)), v)
+    return ForAll(
+        [f, a, b, v],
+        le(a, b)
+        >> (
+            continuous_on(f, a, b)
+            >> (le(as_term(f(a)), v) >> (le(v, as_term(f(b))) >> Exists(c, hit)))
+        ),
+    )
+
+
+@analysis.proof(intermediate_value)
+def _prove_intermediate_value(ctx: ProofContext) -> None:
+    f0, a0, b0, v0 = (ctx.intro() for _ in range(4))
+    hab, cont, fa, fb = (ctx.intro() for _ in range(4))
+    w = _var("w", Real, f0, a0, b0, v0)
+    below = Lam(w, (le(a0, w) & le(w, b0)) & le(as_term(f0(w)), v0))  # {x ∈ [a, b] | f x ≤ v}
+    a_in = ctx.and_intro(ctx.and_intro(_law(ctx, RE.le_refl, a0), hab), fa)
+    b_upper = ctx.have(RE.is_upper(below, b0))
+    with ctx.focus():
+        ctx.intro()
+        member = ctx.intro()
+        ctx.exact(ctx.and_right(ctx.and_left(member)))
+    nonempty = ctx.have(Exists(w, as_prop(below(w))))
+    with ctx.focus():
+        ctx.exists(a0)
+        ctx.exact(a_in)
+    bound_var = _var("u", Real, f0, a0, b0, v0)
+    bounded = ctx.have(Exists(bound_var, RE.is_upper(below, bound_var)))
+    with ctx.focus():
+        ctx.exists(b0)
+        ctx.exact(b_upper)
+    c0, sup = ctx.obtain(_use(ctx, RE.lub_exists, (below,), nonempty, bounded))
+    is_bound, least = ctx.and_left(sup), ctx.and_right(sup)
+    a_le_c = ctx.mp(ctx.spec(is_bound, a0), a_in)
+    c_le_b = ctx.mp(ctx.spec(least, b0), b_upper)
+    inside_c = ctx.and_intro(a_le_c, c_le_b)
+    cont_c = ctx.mp(ctx.spec(cont, c0), inside_c)
+    fc = as_term(f0(c0))
+
+    def local(eps: Term, pos: Fact) -> tuple[Term, Fact, Fact]:
+        """d > 0 with ∀y ∈ [a, b]. |y − c| < d → |f y − f c| < eps."""
+        d0, rest = ctx.obtain(ctx.mp(ctx.spec(cont_c, eps), pos))
+        return d0, ctx.and_left(rest), ctx.and_right(rest)
+
+    def at(estimate: Fact, y0: Term, inside: Fact, dist: Fact) -> Fact:
+        return ctx.mp(ctx.mp(ctx.spec(estimate, y0), inside), dist)
+
+    not_below = ctx.have(~lt(fc, v0))
+    with ctx.focus():
+        low = ctx.intro()
+        eps = sub(v0, fc)
+        d0, d_pos, estimate = local(eps, gap_pos(ctx, fc, v0, low))
+        c_lt_b = ctx.have(lt(c0, b0))
+        with ctx.focus():
+            yes, no = ctx.cases(_law(ctx, lt_or_le, c0, b0))
+            with ctx.focus():
+                ctx.exact(yes)
+            with ctx.focus():
+                ctx.exfalso()
+                same = _use(ctx, RE.le_antisymm, (c0, b0), c_le_b, no)
+                at_c = ctx.subst(ctx.symm(same), fb)  # v ≤ f c
+                ctx.exact(_absurd_lt(ctx, v0, _use(ctx, lt_of_le_of_lt, (v0, fc, v0), at_c, low)))
+        h0, h_pos, halves = half(ctx, d0, d_pos)
+        room = sub(b0, c0)
+        t0, t_pos, t_le_h, t_le_room = _smaller(ctx, h0, room, h_pos, gap_pos(ctx, c0, b0, c_lt_b))
+        y0 = add(c0, t0)
+        c_lt_y = _use(ctx, lt_add_pos, (c0, t0), t_pos)
+        a_le_y = _use(
+            ctx, RE.le_trans, (a0, c0, y0), a_le_c, _use(ctx, RE.le_of_lt, (c0, y0), c_lt_y)
+        )
+        y_le_b = le_by(ctx, y0, b0, sub(room, t0), gap_nonneg(ctx, t0, room, t_le_room))
+        h_lt_d = lt_by(ctx, h0, d0, h0, h_pos, [(halves, one)])
+        t_lt_d = _use(ctx, lt_of_le_of_lt, (t0, h0, d0), t_le_h, h_lt_d)
+        y_near = _use(ctx, add_lt_add_left, (t0, d0, c0), t_lt_d)  # c + t < c + d
+        c_near = lt_by(
+            ctx, c0, add(y0, d0), add(t0, d0), _use(ctx, add_pos, (t0, d0), t_pos, d_pos)
+        )
+        dist = _use(ctx, abs_sub_lt_of, (y0, c0, d0), y_near, c_near)
+        fy = as_term(f0(y0))
+        close_y = at(estimate, y0, ctx.and_intro(a_le_y, y_le_b), dist)
+        fy_lt = ctx.and_left(_use(ctx, abs_sub_lt, (fy, fc, eps), close_y))  # f y < f c + (v − f c)
+        z = _var("_w", Real, fy, fc, v0)
+        fy_lt = ctx.subst(RE.ring_eq(ctx, add(fc, eps), v0), fy_lt, (z, lt(fy, z)))
+        y_in = ctx.and_intro(ctx.and_intro(a_le_y, y_le_b), _use(ctx, RE.le_of_lt, (fy, v0), fy_lt))
+        y_le_c = ctx.mp(ctx.spec(is_bound, y0), y_in)
+        ctx.exact(_absurd_lt(ctx, c0, _use(ctx, lt_of_lt_of_le, (c0, y0, c0), c_lt_y, y_le_c)))
+    not_above = ctx.have(~lt(v0, fc))
+    with ctx.focus():
+        high = ctx.intro()
+        eps = sub(fc, v0)
+        d0, d_pos, estimate = local(eps, gap_pos(ctx, v0, fc, high))
+        h0, h_pos, halves = half(ctx, d0, d_pos)
+        low_c = sub(c0, h0)
+        lower_upper = ctx.have(RE.is_upper(below, low_c))
+        with ctx.focus():
+            w0 = ctx.intro()
+            member = ctx.intro()
+            yes, no = ctx.cases(_law(ctx, lt_or_le, low_c, w0))
+            with ctx.focus():
+                ctx.exfalso()
+                w_le_c = ctx.mp(ctx.spec(is_bound, w0), member)
+                c_up = _use(ctx, lt_add_pos, (c0, d0), d_pos)
+                w_near = _use(ctx, lt_of_le_of_lt, (w0, c0, add(c0, d0)), w_le_c, c_up)
+                gap = add(sub(w0, low_c), h0)
+                gap_ok = _use(
+                    ctx, add_pos, (sub(w0, low_c), h0), gap_pos(ctx, low_c, w0, yes), h_pos
+                )
+                c_near = lt_by(ctx, c0, add(w0, d0), gap, gap_ok, [(halves, one)])
+                dist = _use(ctx, abs_sub_lt_of, (w0, c0, d0), w_near, c_near)
+                fw = as_term(f0(w0))
+                close_w = at(estimate, w0, ctx.and_left(member), dist)
+                fw_gt = ctx.and_right(
+                    _use(ctx, abs_sub_lt, (fw, fc, eps), close_w)
+                )  # f c < f w + e
+                above_v = lt_by(
+                    ctx, v0, fw, sub(add(fw, eps), fc), gap_pos(ctx, fc, add(fw, eps), fw_gt)
+                )
+                loop = _use(ctx, lt_of_lt_of_le, (v0, fw, v0), above_v, ctx.and_right(member))
+                ctx.exact(_absurd_lt(ctx, v0, loop))
+            with ctx.focus():
+                ctx.exact(no)
+        c_le_low = ctx.mp(ctx.spec(least, low_c), lower_upper)
+        low_lt = lt_by(ctx, low_c, c0, h0, h_pos)
+        ctx.exact(
+            _absurd_lt(ctx, low_c, _use(ctx, lt_of_lt_of_le, (low_c, c0, low_c), low_lt, c_le_low))
+        )
+    value = ctx.have(Eq(fc, v0))
+    with ctx.focus():
+        smaller, rest = ctx.cases(_law(ctx, lt_or_le, fc, v0))
+        with ctx.focus():
+            ctx.exfalso()
+            ctx.exact(ctx.mp(not_below, smaller))
+        with ctx.focus():
+            larger, done = ctx.cases(_law(ctx, lt_or_le, v0, fc))
+            with ctx.focus():
+                ctx.exfalso()
+                ctx.exact(ctx.mp(not_above, larger))
+            with ctx.focus():
+                ctx.exact(_use(ctx, RE.le_antisymm, (fc, v0), done, rest))
+    ctx.exists(c0)
+    ctx.exact(ctx.and_intro(inside_c, value))

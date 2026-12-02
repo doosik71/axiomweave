@@ -495,3 +495,4 @@ def test_analysis_example() -> None:
     assert "VERIFIED  examples.analysis.relative_change" in result.stdout
     assert "VERIFIED  num.analysis.tends_inv" in result.stdout
     assert "VERIFIED  examples.analysis.cauchy_sum" in result.stdout
+    assert "VERIFIED  examples.analysis.square_root_of_two" in result.stdout
