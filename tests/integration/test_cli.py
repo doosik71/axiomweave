@@ -486,3 +486,11 @@ def test_reals_example() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERIFIED  examples.reals.sup_below_one" in result.stdout
     assert "VERIFIED  examples.reals.sqrt_two" in result.stdout
+
+
+def test_analysis_example() -> None:
+    example = ROOT / "examples" / "numbers" / "analysis.py"
+    result = axw("check", str(example), "--policy", "extensional")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  examples.analysis.relative_change" in result.stdout
+    assert "VERIFIED  num.analysis.tends_inv" in result.stdout

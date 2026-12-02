@@ -1,0 +1,1221 @@
+"""Basic real analysis `num.analysis` (M12e, language-spec §22, logic-spec §19.8).
+
+Sequences are functions Nat → Real. Convergence is an abbreviation outside the kernel, like
+`le` on Nat: `tends(s, l)` builds ∀e. 0 < e → ∃N. ∀n. N ≤ n → |s(n) − l| < e. The only new
+constant is the absolute value `abs`, a constant specification with |x| = x⁺ + x⁻. There are
+no new axioms; case splits on the order use `classical.em` (through `le_total` and the field
+laws of `num.real`), and the axiom dependencies show where.
+"""
+
+from collections.abc import Sequence
+from typing import Any
+
+from axiomweave import Eq, Exists, ForAll, Fun, Lam, Prop, Term, Theory, Var
+from axiomweave.errors import AxwTypeError
+from axiomweave.language.proof import Fact, ProofContext
+from axiomweave.lib.arithmetic import order as NO
+from axiomweave.lib.arithmetic import peano as PE
+from axiomweave.lib.arithmetic.peano import Nat
+from axiomweave.lib.numbers import real as RE
+from axiomweave.lib.numbers.quotient import as_prop, as_term, chain, congr_args
+from axiomweave.lib.numbers.real import Real, add, inv, le, lt, mul, neg, one, sub, zero
+
+analysis = Theory("num.analysis", imports=[RE.real])
+
+x, y, u, v = (Var(name, Real) for name in "xyuv")
+e, k = Var("e", Real), Var("K", Real)
+Seq = Fun(Nat, Real)
+s, t = Var("s", Seq), Var("t", Seq)
+L, M = Var("L", Real), Var("M", Real)
+NatPred = Fun(Nat, Prop)
+P, Q = Var("P", NatPred), Var("Q", NatPred)
+_n = Var("n", Nat)
+
+
+def _var(base: str, sort: Any, *avoid: Term) -> Term:
+    """A variable named `base` (or base1, base2, …) free in none of `avoid`."""
+    taken = {name for term in avoid for name, _ in term.free_vars()}
+    name, i = base, 0
+    while name in taken:
+        i += 1
+        name = f"{base}{i}"
+    return Var(name, sort)
+
+
+def _law(ctx: ProofContext, handle: Any, *terms: Term) -> Fact:
+    return ctx.spec(ctx.thm(handle), *terms) if terms else ctx.thm(handle)
+
+
+def _use(ctx: ProofContext, handle: Any, terms: Sequence[Term], *facts: Fact) -> Fact:
+    """Instantiate a theorem and discharge its hypotheses in order."""
+    fact = _law(ctx, handle, *terms)
+    for arg in facts:
+        fact = ctx.mp(fact, arg)
+    return fact
+
+
+def _equal(ctx: ProofContext, lhs: Term, rhs: Term, facts: Sequence[tuple[Fact, Term]]) -> Fact:
+    if facts:
+        return RE.linear(ctx, lhs, rhs, list(facts))
+    return ctx.refl(lhs) if lhs == rhs else RE.ring_eq(ctx, lhs, rhs)
+
+
+# --- order ----------------------------------------------------------------------------------
+
+
+@analysis.theorem
+def lt_trans() -> Prop:
+    return ForAll([x, y, u], lt(x, y) >> (lt(y, u) >> lt(x, u)))
+
+
+@analysis.proof(lt_trans)
+def _prove_lt_trans(ctx: ProofContext) -> None:
+    ctx.intro()
+    y0, u0 = ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    q0, hq = ctx.obtain(h1)  # q ∈ y, q ∉ x
+    p0, hp = ctx.obtain(h2)  # p ∈ u, p ∉ y
+    below = _use(ctx, RE.below_of_out, (y0, q0, p0), ctx.and_left(hq), ctx.and_right(hp))
+    inside = _use(ctx, RE.cut_down, (u0, q0, p0), ctx.and_left(hp), below)
+    ctx.exists(q0)
+    ctx.exact(ctx.and_intro(inside, ctx.and_right(hq)))
+
+
+@analysis.theorem
+def lt_of_lt_of_le() -> Prop:
+    return ForAll([x, y, u], lt(x, y) >> (le(y, u) >> lt(x, u)))
+
+
+@analysis.proof(lt_of_lt_of_le)
+def _prove_lt_of_lt_of_le(ctx: ProofContext) -> None:
+    for _ in range(3):
+        ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    q0, hq = ctx.obtain(h1)
+    ctx.exists(q0)
+    ctx.exact(ctx.and_intro(ctx.mp(ctx.spec(h2, q0), ctx.and_left(hq)), ctx.and_right(hq)))
+
+
+@analysis.theorem
+def lt_of_le_of_lt() -> Prop:
+    return ForAll([x, y, u], le(x, y) >> (lt(y, u) >> lt(x, u)))
+
+
+@analysis.proof(lt_of_le_of_lt)
+def _prove_lt_of_le_of_lt(ctx: ProofContext) -> None:
+    x0, _, _ = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    q0, hq = ctx.obtain(h2)  # q ∈ u, q ∉ y
+    ctx.exists(q0)
+    outside = ctx.have(~RE.mem(x0, q0))
+    with ctx.focus():
+        inside = ctx.intro()
+        ctx.exact(ctx.mp(ctx.and_right(hq), ctx.mp(ctx.spec(h1, q0), inside)))
+    ctx.exact(ctx.and_intro(ctx.and_left(hq), outside))
+
+
+@analysis.theorem
+def lt_or_le() -> Prop:
+    """x < y or y ≤ x (uses classical.em)."""
+    return ForAll([x, y], lt(x, y) | le(y, x))
+
+
+@analysis.proof(lt_or_le)
+def _prove_lt_or_le(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    yes, no = RE.em_cases(ctx, lt(x0, y0))
+    with ctx.focus():
+        ctx.left()
+        ctx.exact(yes)
+    with ctx.focus():
+        ctx.right()
+        q0 = ctx.intro()
+        in_y = ctx.intro()
+        inside, outside = RE.em_cases(ctx, RE.mem(x0, q0))
+        with ctx.focus():
+            ctx.exact(inside)
+        with ctx.focus():
+            ctx.exfalso()
+            witness = ctx.have(lt(x0, y0))
+            with ctx.focus():
+                ctx.exists(q0)
+                ctx.exact(ctx.and_intro(in_y, outside))
+            ctx.exact(ctx.mp(no, witness))
+
+
+@analysis.theorem
+def add_lt_add_left() -> Prop:
+    return ForAll([x, y, u], lt(x, y) >> lt(add(u, x), add(u, y)))
+
+
+@analysis.proof(add_lt_add_left)
+def _prove_add_lt_add_left(ctx: ProofContext) -> None:
+    x0, y0, u0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h = ctx.intro()
+    below = _use(ctx, RE.add_le_add_left, (x0, y0, u0), _use(ctx, RE.le_of_lt, (x0, y0), h))
+    different = ctx.have(~Eq(add(u0, x0), add(u0, y0)))
+    with ctx.focus():
+        same = ctx.intro()
+        w = _var("_w", Real, x0, y0, u0)
+        moved = ctx.congr(same, (w, add(neg(u0), w)))
+        equal = chain(
+            ctx,
+            RE.group_eq(ctx, x0, add(neg(u0), add(u0, x0))),
+            moved,
+            RE.group_eq(ctx, add(neg(u0), add(u0, y0)), y0),
+        )
+        ctx.exact(ctx.mp(_law(ctx, RE.lt_irrefl, y0), ctx.subst(equal, h)))
+    both = _law(ctx, RE.lt_iff_le_ne, add(u0, x0), add(u0, y0))
+    ctx.exact(ctx.mp(ctx.and_right(both), ctx.and_intro(below, different)))
+
+
+@analysis.theorem
+def lt_add_pos() -> Prop:
+    return ForAll([x, y], lt(zero, y) >> lt(x, add(x, y)))
+
+
+@analysis.proof(lt_add_pos)
+def _prove_lt_add_pos(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    raised = _use(ctx, add_lt_add_left, (zero, y0, x0), ctx.intro())  # x + 0 < x + y
+    ctx.exact(ctx.subst(_law(ctx, RE.add_zero, x0), raised))
+
+
+@analysis.theorem
+def sub_pos() -> Prop:
+    return ForAll([x, y], lt(x, y) >> lt(zero, sub(y, x)))
+
+
+@analysis.proof(sub_pos)
+def _prove_sub_pos(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    raised = _use(ctx, add_lt_add_left, (x0, y0, neg(x0)), ctx.intro())  # −x + x < −x + y
+    raised = ctx.subst(RE.group_eq(ctx, add(neg(x0), x0), zero), raised)
+    ctx.exact(ctx.subst(RE.group_eq(ctx, add(neg(x0), y0), sub(y0, x0)), raised))
+
+
+@analysis.theorem
+def sub_nonneg() -> Prop:
+    return ForAll([x, y], le(x, y) >> le(zero, sub(y, x)))
+
+
+@analysis.proof(sub_nonneg)
+def _prove_sub_nonneg(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    raised = _use(ctx, RE.add_le_add_left, (x0, y0, neg(x0)), ctx.intro())
+    raised = ctx.subst(RE.group_eq(ctx, add(neg(x0), x0), zero), raised)
+    ctx.exact(ctx.subst(RE.group_eq(ctx, add(neg(x0), y0), sub(y0, x0)), raised))
+
+
+def lt_by(
+    ctx: ProofContext,
+    lo: Term,
+    hi: Term,
+    gap: Term,
+    pos: Fact,
+    facts: Sequence[tuple[Fact, Term]] = (),
+) -> Fact:
+    """lo < hi from pos : 0 < gap when lo + gap = hi (a ring identity, or `linear` with
+    facts)."""
+    raised = _use(ctx, lt_add_pos, (lo, gap), pos)
+    w = _var("_w", Real, lo, hi, gap)
+    return ctx.subst(_equal(ctx, add(lo, gap), hi, facts), raised, (w, lt(lo, w)))
+
+
+def le_by(
+    ctx: ProofContext,
+    lo: Term,
+    hi: Term,
+    gap: Term,
+    nonneg: Fact,
+    facts: Sequence[tuple[Fact, Term]] = (),
+) -> Fact:
+    """lo ≤ hi from nonneg : 0 ≤ gap when gap + lo = hi."""
+    raised = _use(ctx, RE.le_add_of_nonneg, (gap, lo), nonneg)
+    w = _var("_w", Real, lo, hi, gap)
+    return ctx.subst(_equal(ctx, add(gap, lo), hi, facts), raised, (w, le(lo, w)))
+
+
+def gap_pos(ctx: ProofContext, lo: Term, hi: Term, fact: Fact) -> Fact:
+    """0 < hi − lo from lo < hi."""
+    return _use(ctx, sub_pos, (lo, hi), fact)
+
+
+def gap_nonneg(ctx: ProofContext, lo: Term, hi: Term, fact: Fact) -> Fact:
+    """0 ≤ hi − lo from lo ≤ hi."""
+    return _use(ctx, sub_nonneg, (lo, hi), fact)
+
+
+@analysis.theorem
+def add_pos() -> Prop:
+    return ForAll([x, y], lt(zero, x) >> (lt(zero, y) >> lt(zero, add(x, y))))
+
+
+@analysis.proof(add_pos)
+def _prove_add_pos(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    hx, hy = ctx.intro(), ctx.intro()
+    raised = _use(ctx, lt_add_pos, (x0, y0), hy)
+    ctx.exact(_use(ctx, lt_trans, (zero, x0, add(x0, y0)), hx, raised))
+
+
+@analysis.theorem
+def add_pos_of_nonneg() -> Prop:
+    return ForAll([x, y], le(zero, x) >> (lt(zero, y) >> lt(zero, add(x, y))))
+
+
+@analysis.proof(add_pos_of_nonneg)
+def _prove_add_pos_of_nonneg(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    hx, hy = ctx.intro(), ctx.intro()
+    raised = _use(ctx, lt_add_pos, (x0, y0), hy)
+    ctx.exact(_use(ctx, lt_of_le_of_lt, (zero, x0, add(x0, y0)), hx, raised))
+
+
+@analysis.theorem
+def add_lt_add() -> Prop:
+    return ForAll([x, y, u, v], lt(x, y) >> (lt(u, v) >> lt(add(x, u), add(y, v))))
+
+
+@analysis.proof(add_lt_add)
+def _prove_add_lt_add(ctx: ProofContext) -> None:
+    x0, y0, u0, v0 = (ctx.intro() for _ in range(4))
+    h1, h2 = ctx.intro(), ctx.intro()
+    first, second = sub(y0, x0), sub(v0, u0)
+    pos = _use(ctx, add_pos, (first, second), gap_pos(ctx, x0, y0, h1), gap_pos(ctx, u0, v0, h2))
+    ctx.exact(lt_by(ctx, add(x0, u0), add(y0, v0), add(first, second), pos))
+
+
+@analysis.theorem
+def add_lt_add_of_lt_of_le() -> Prop:
+    return ForAll([x, y, u, v], lt(x, y) >> (le(u, v) >> lt(add(x, u), add(y, v))))
+
+
+@analysis.proof(add_lt_add_of_lt_of_le)
+def _prove_add_lt_add_of_lt_of_le(ctx: ProofContext) -> None:
+    x0, y0, u0, v0 = (ctx.intro() for _ in range(4))
+    h1, h2 = ctx.intro(), ctx.intro()
+    first, second = sub(v0, u0), sub(y0, x0)
+    pos = _use(
+        ctx,
+        add_pos_of_nonneg,
+        (first, second),
+        gap_nonneg(ctx, u0, v0, h2),
+        gap_pos(ctx, x0, y0, h1),
+    )
+    ctx.exact(lt_by(ctx, add(x0, u0), add(y0, v0), add(first, second), pos))
+
+
+@analysis.theorem
+def add_le_add() -> Prop:
+    return ForAll([x, y, u, v], le(x, y) >> (le(u, v) >> le(add(x, u), add(y, v))))
+
+
+@analysis.proof(add_le_add)
+def _prove_add_le_add(ctx: ProofContext) -> None:
+    x0, y0, u0, v0 = (ctx.intro() for _ in range(4))
+    h1, h2 = ctx.intro(), ctx.intro()
+    first, second = sub(y0, x0), sub(v0, u0)
+    nonneg = _use(
+        ctx,
+        RE.add_nonneg,
+        (first, second),
+        gap_nonneg(ctx, x0, y0, h1),
+        gap_nonneg(ctx, u0, v0, h2),
+    )
+    ctx.exact(le_by(ctx, add(x0, u0), add(y0, v0), add(first, second), nonneg))
+
+
+# --- order and multiplication ---------------------------------------------------------------
+
+
+@analysis.theorem
+def mul_le_mul_right() -> Prop:
+    return ForAll([x, y, u], le(x, y) >> (le(zero, u) >> le(mul(x, u), mul(y, u))))
+
+
+@analysis.proof(mul_le_mul_right)
+def _prove_mul_le_mul_right(ctx: ProofContext) -> None:
+    x0, y0, u0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h, hu = ctx.intro(), ctx.intro()
+    gap = mul(sub(y0, x0), u0)
+    nonneg = _use(ctx, RE.mul_nonneg, (sub(y0, x0), u0), gap_nonneg(ctx, x0, y0, h), hu)
+    ctx.exact(le_by(ctx, mul(x0, u0), mul(y0, u0), gap, nonneg))
+
+
+@analysis.theorem
+def mul_le_mul() -> Prop:
+    """0 ≤ x ≤ y and 0 ≤ u ≤ v give x·u ≤ y·v."""
+    return ForAll(
+        [x, y, u, v],
+        le(zero, x) >> (le(x, y) >> (le(zero, u) >> (le(u, v) >> le(mul(x, u), mul(y, v))))),
+    )
+
+
+@analysis.proof(mul_le_mul)
+def _prove_mul_le_mul(ctx: ProofContext) -> None:
+    x0, y0, u0, v0 = (ctx.intro() for _ in range(4))
+    hx, hxy, hu, huv = (ctx.intro() for _ in range(4))
+    hv = _use(ctx, RE.le_trans, (zero, u0, v0), hu, huv)
+    first = mul(x0, sub(v0, u0))
+    second = mul(sub(y0, x0), v0)
+    nonneg = _use(
+        ctx,
+        RE.add_nonneg,
+        (first, second),
+        _use(ctx, RE.mul_nonneg, (x0, sub(v0, u0)), hx, gap_nonneg(ctx, u0, v0, huv)),
+        _use(ctx, RE.mul_nonneg, (sub(y0, x0), v0), gap_nonneg(ctx, x0, y0, hxy), hv),
+    )
+    ctx.exact(le_by(ctx, mul(x0, u0), mul(y0, v0), add(first, second), nonneg))
+
+
+@analysis.theorem
+def mul_lt_mul() -> Prop:
+    """0 ≤ x < y and 0 ≤ u < v give x·u < y·v."""
+    return ForAll(
+        [x, y, u, v],
+        le(zero, x) >> (lt(x, y) >> (le(zero, u) >> (lt(u, v) >> lt(mul(x, u), mul(y, v))))),
+    )
+
+
+@analysis.proof(mul_lt_mul)
+def _prove_mul_lt_mul(ctx: ProofContext) -> None:
+    x0, y0, u0, v0 = (ctx.intro() for _ in range(4))
+    hx, hxy, hu, huv = (ctx.intro() for _ in range(4))
+    hv = _use(ctx, lt_of_le_of_lt, (zero, u0, v0), hu, huv)
+    first = mul(x0, sub(v0, u0))
+    second = mul(sub(y0, x0), v0)
+    gap_uv = _use(ctx, RE.le_of_lt, (zero, sub(v0, u0)), gap_pos(ctx, u0, v0, huv))
+    pos = _use(
+        ctx,
+        add_pos_of_nonneg,
+        (first, second),
+        _use(ctx, RE.mul_nonneg, (x0, sub(v0, u0)), hx, gap_uv),
+        _use(ctx, RE.mul_pos, (sub(y0, x0), v0), gap_pos(ctx, x0, y0, hxy), hv),
+    )
+    ctx.exact(lt_by(ctx, mul(x0, u0), mul(y0, v0), add(first, second), pos))
+
+
+def ne_of_pos(ctx: ProofContext, t: Term, pos: Fact) -> Fact:
+    """t ≠ 0 from 0 < t."""
+    different = ctx.have(~Eq(t, zero))
+    with ctx.focus():
+        same = ctx.intro()
+        ctx.exact(ctx.mp(_law(ctx, RE.lt_irrefl, zero), ctx.subst(same, pos)))
+    return different
+
+
+@analysis.theorem
+def inv_pos() -> Prop:
+    return ForAll(x, lt(zero, x) >> lt(zero, inv(x)))
+
+
+@analysis.proof(inv_pos)
+def _prove_inv_pos(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    hx = ctx.intro()
+    yes, no = ctx.cases(_law(ctx, lt_or_le, zero, inv(x0)))
+    with ctx.focus():
+        ctx.exact(yes)
+    with ctx.focus():
+        ctx.exfalso()
+        unit = _use(ctx, RE.mul_inv, (x0,), ne_of_pos(ctx, x0, hx))  # x·x⁻¹ = 1
+        flip = _use(ctx, RE.neg_nonneg, (inv(x0),), no)
+        gap = mul(x0, neg(inv(x0)))
+        nonneg = _use(
+            ctx,
+            RE.mul_nonneg,
+            (x0, neg(inv(x0))),
+            _use(ctx, RE.le_of_lt, (zero, x0), hx),
+            flip,
+        )
+        bad = le_by(ctx, one, zero, gap, nonneg, [(unit, neg(one))])  # 1 ≤ 0
+        loop = _use(ctx, lt_of_lt_of_le, (zero, one, zero), ctx.thm(RE.zero_lt_one), bad)
+        ctx.exact(ctx.mp(_law(ctx, RE.lt_irrefl, zero), loop))
+
+
+@analysis.theorem
+def scale_exists() -> Prop:
+    """For 0 < k and 0 < e some 0 < d has d·k = e (d = e/k)."""
+    d = Var("d", Real)
+    return ForAll([k, e], lt(zero, k) >> (lt(zero, e) >> Exists(d, lt(zero, d) & Eq(mul(d, k), e))))
+
+
+@analysis.proof(scale_exists)
+def _prove_scale_exists(ctx: ProofContext) -> None:
+    k0, e0 = ctx.intro(), ctx.intro()
+    hk, he = ctx.intro(), ctx.intro()
+    unit = _use(ctx, RE.mul_inv, (k0,), ne_of_pos(ctx, k0, hk))
+    d0 = mul(e0, inv(k0))
+    ctx.exists(d0)
+    pos = _use(ctx, RE.mul_pos, (e0, inv(k0)), he, _use(ctx, inv_pos, (k0,), hk))
+    ctx.exact(ctx.and_intro(pos, RE.linear(ctx, mul(d0, k0), e0, [(unit, e0)])))
+
+
+def half(ctx: ProofContext, total: Term, pos: Fact) -> tuple[Term, Fact, Fact]:
+    """A fresh d with 0 < d and d + d = total, from 0 < total."""
+    one_pos = ctx.thm(RE.zero_lt_one)
+    two = add(one, one)
+    two_pos = _use(ctx, add_pos, (one, one), one_pos, one_pos)
+    d0, rest = ctx.obtain(_use(ctx, scale_exists, (two, total), two_pos, pos))
+    halves = RE.linear(ctx, add(d0, d0), total, [(ctx.and_right(rest), one)])
+    return d0, ctx.and_left(rest), halves
+
+
+# --- the absolute value ---------------------------------------------------------------------
+
+
+def _abs_value(t: Term) -> Term:
+    return add(RE.plus_part(t), RE.minus_part(t))
+
+
+@analysis.theorem
+def abs_exists() -> Prop:
+    g = Var("g", Fun(Real, Real))
+    return Exists(g, ForAll(x, Eq(g(x), _abs_value(x))))
+
+
+@analysis.proof(abs_exists)
+def _prove_abs_exists(ctx: ProofContext) -> None:
+    ctx.exists(Lam(x, _abs_value(x)))
+    x0 = ctx.intro()
+    ctx.exact(ctx.refl(_abs_value(x0)))
+
+
+_abs = analysis.specify("abs", abs_exists)
+
+
+def abs_(term: Term) -> Term:
+    """|term| = term⁺ + term⁻."""
+    RE._check(term)
+    return as_term(_abs(term))
+
+
+@analysis.theorem
+def abs_of_nonneg() -> Prop:
+    return ForAll(x, le(zero, x) >> Eq(abs_(x), x))
+
+
+@analysis.proof(abs_of_nonneg)
+def _prove_abs_of_nonneg(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    hx = ctx.intro()
+    plus = _use(ctx, RE.pmul_one, (x0,), hx)
+    minus = _use(ctx, RE.pmul_zero, (neg(x0), one), _use(ctx, RE.neg_nonpos, (x0,), hx))
+    law = ctx.subst(minus, ctx.subst(plus, _law(ctx, _abs, x0)))  # |x| = x + 0
+    ctx.exact(ctx.trans(law, _law(ctx, RE.add_zero, x0)))
+
+
+@analysis.theorem
+def abs_of_nonpos() -> Prop:
+    return ForAll(x, le(x, zero) >> Eq(abs_(x), neg(x)))
+
+
+@analysis.proof(abs_of_nonpos)
+def _prove_abs_of_nonpos(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    hx = ctx.intro()
+    plus = _use(ctx, RE.pmul_zero, (x0, one), hx)
+    minus = _use(ctx, RE.pmul_one, (neg(x0),), _use(ctx, RE.neg_nonneg, (x0,), hx))
+    law = ctx.subst(minus, ctx.subst(plus, _law(ctx, _abs, x0)))  # |x| = 0 + −x
+    ctx.exact(ctx.trans(law, _law(ctx, RE.zero_add, neg(x0))))
+
+
+def _signs(ctx: ProofContext, t: Term) -> tuple[Fact, Fact]:
+    """Split the goal on 0 ≤ t or t ≤ 0 (classical.em through le_total)."""
+    return ctx.cases(_law(ctx, RE.le_total, zero, t))
+
+
+@analysis.theorem
+def abs_nonneg() -> Prop:
+    return ForAll(x, le(zero, abs_(x)))
+
+
+@analysis.proof(abs_nonneg)
+def _prove_abs_nonneg(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    pos, nonpos = _signs(ctx, x0)
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonneg, (x0,), pos))
+        ctx.exact(pos)
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonpos, (x0,), nonpos))
+        ctx.exact(_use(ctx, RE.neg_nonneg, (x0,), nonpos))
+
+
+@analysis.theorem
+def le_abs() -> Prop:
+    return ForAll(x, le(x, abs_(x)))
+
+
+@analysis.proof(le_abs)
+def _prove_le_abs(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    pos, nonpos = _signs(ctx, x0)
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonneg, (x0,), pos))
+        ctx.exact(_law(ctx, RE.le_refl, x0))
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonpos, (x0,), nonpos))
+        flip = _use(ctx, RE.neg_nonneg, (x0,), nonpos)
+        ctx.exact(_use(ctx, RE.le_trans, (x0, zero, neg(x0)), nonpos, flip))
+
+
+@analysis.theorem
+def neg_le_abs() -> Prop:
+    return ForAll(x, le(neg(x), abs_(x)))
+
+
+@analysis.proof(neg_le_abs)
+def _prove_neg_le_abs(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    pos, nonpos = _signs(ctx, x0)
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonneg, (x0,), pos))
+        flip = _use(ctx, RE.neg_nonpos, (x0,), pos)
+        ctx.exact(_use(ctx, RE.le_trans, (neg(x0), zero, x0), flip, pos))
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonpos, (x0,), nonpos))
+        ctx.exact(_law(ctx, RE.le_refl, neg(x0)))
+
+
+@analysis.theorem
+def abs_lt() -> Prop:
+    """x < e and −x < e give |x| < e."""
+    return ForAll([x, e], lt(x, e) >> (lt(neg(x), e) >> lt(abs_(x), e)))
+
+
+@analysis.proof(abs_lt)
+def _prove_abs_lt(ctx: ProofContext) -> None:
+    x0, _ = ctx.intro(), ctx.intro()
+    above, below = ctx.intro(), ctx.intro()
+    pos, nonpos = _signs(ctx, x0)
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonneg, (x0,), pos))
+        ctx.exact(above)
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonpos, (x0,), nonpos))
+        ctx.exact(below)
+
+
+@analysis.theorem
+def abs_le() -> Prop:
+    """x ≤ e and −x ≤ e give |x| ≤ e."""
+    return ForAll([x, e], le(x, e) >> (le(neg(x), e) >> le(abs_(x), e)))
+
+
+@analysis.proof(abs_le)
+def _prove_abs_le(ctx: ProofContext) -> None:
+    x0, _ = ctx.intro(), ctx.intro()
+    above, below = ctx.intro(), ctx.intro()
+    pos, nonpos = _signs(ctx, x0)
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonneg, (x0,), pos))
+        ctx.exact(above)
+    with ctx.focus():
+        ctx.rewrite(_use(ctx, abs_of_nonpos, (x0,), nonpos))
+        ctx.exact(below)
+
+
+@analysis.theorem
+def abs_zero() -> Prop:
+    return Eq(abs_(zero), zero)
+
+
+@analysis.proof(abs_zero)
+def _prove_abs_zero(ctx: ProofContext) -> None:
+    ctx.exact(_use(ctx, abs_of_nonneg, (zero,), _law(ctx, RE.le_refl, zero)))
+
+
+@analysis.theorem
+def abs_neg() -> Prop:
+    return ForAll(x, Eq(abs_(neg(x)), abs_(x)))
+
+
+@analysis.proof(abs_neg)
+def _prove_abs_neg(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    pos, nonpos = _signs(ctx, x0)
+    with ctx.focus():
+        flipped = _use(ctx, abs_of_nonpos, (neg(x0),), _use(ctx, RE.neg_nonpos, (x0,), pos))
+        ctx.exact(
+            chain(
+                ctx,
+                flipped,
+                _law(ctx, RE.neg_neg, x0),
+                ctx.symm(_use(ctx, abs_of_nonneg, (x0,), pos)),
+            )
+        )
+    with ctx.focus():
+        flipped = _use(ctx, abs_of_nonneg, (neg(x0),), _use(ctx, RE.neg_nonneg, (x0,), nonpos))
+        ctx.exact(ctx.trans(flipped, ctx.symm(_use(ctx, abs_of_nonpos, (x0,), nonpos))))
+
+
+@analysis.theorem
+def abs_sub_comm() -> Prop:
+    return ForAll([x, y], Eq(abs_(sub(x, y)), abs_(sub(y, x))))
+
+
+@analysis.proof(abs_sub_comm)
+def _prove_abs_sub_comm(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    ctx.rewrite(RE.group_eq(ctx, sub(y0, x0), neg(sub(x0, y0))))
+    ctx.exact(ctx.symm(_law(ctx, abs_neg, sub(x0, y0))))
+
+
+@analysis.theorem
+def abs_add() -> Prop:
+    """The triangle inequality |x + y| ≤ |x| + |y|."""
+    return ForAll([x, y], le(abs_(add(x, y)), add(abs_(x), abs_(y))))
+
+
+@analysis.proof(abs_add)
+def _prove_abs_add(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    bound = add(abs_(x0), abs_(y0))
+    upper = _use(
+        ctx,
+        add_le_add,
+        (x0, abs_(x0), y0, abs_(y0)),
+        _law(ctx, le_abs, x0),
+        _law(ctx, le_abs, y0),
+    )
+    lower = _use(
+        ctx,
+        add_le_add,
+        (neg(x0), abs_(x0), neg(y0), abs_(y0)),
+        _law(ctx, neg_le_abs, x0),
+        _law(ctx, neg_le_abs, y0),
+    )
+    lower = ctx.subst(RE.group_eq(ctx, add(neg(x0), neg(y0)), neg(add(x0, y0))), lower)
+    ctx.exact(_use(ctx, abs_le, (add(x0, y0), bound), upper, lower))
+
+
+@analysis.theorem
+def abs_add_lt() -> Prop:
+    """|x| < u and |y| < v give |x + y| < u + v."""
+    return ForAll(
+        [x, y, u, v],
+        lt(abs_(x), u) >> (lt(abs_(y), v) >> lt(abs_(add(x, y)), add(u, v))),
+    )
+
+
+@analysis.proof(abs_add_lt)
+def _prove_abs_add_lt(ctx: ProofContext) -> None:
+    x0, y0, u0, v0 = (ctx.intro() for _ in range(4))
+    h1, h2 = ctx.intro(), ctx.intro()
+    sums = _use(ctx, add_lt_add, (abs_(x0), u0, abs_(y0), v0), h1, h2)
+    middle = add(abs_(x0), abs_(y0))
+    ctx.exact(
+        _use(
+            ctx,
+            lt_of_le_of_lt,
+            (abs_(add(x0, y0)), middle, add(u0, v0)),
+            _law(ctx, abs_add, x0, y0),
+            sums,
+        )
+    )
+
+
+def _abs_case(ctx: ProofContext, t: Term, nonneg: bool, fact: Fact) -> tuple[Term, Fact, Fact]:
+    """(|t| as t or −t, the equation |t| = that, 0 ≤ that) in one sign case."""
+    if nonneg:
+        return t, _use(ctx, abs_of_nonneg, (t,), fact), fact
+    return neg(t), _use(ctx, abs_of_nonpos, (t,), fact), _use(ctx, RE.neg_nonneg, (t,), fact)
+
+
+@analysis.theorem
+def abs_mul() -> Prop:
+    return ForAll([x, y], Eq(abs_(mul(x, y)), mul(abs_(x), abs_(y))))
+
+
+@analysis.proof(abs_mul)
+def _prove_abs_mul(ctx: ProofContext) -> None:
+    x0, y0 = ctx.intro(), ctx.intro()
+    product = mul(x0, y0)
+    for sign_x, case_x in zip((True, False), _signs(ctx, x0), strict=True):
+        with ctx.focus():
+            for sign_y, case_y in zip((True, False), _signs(ctx, y0), strict=True):
+                with ctx.focus():
+                    ex, eq_x, nonneg_x = _abs_case(ctx, x0, sign_x, case_x)
+                    ey, eq_y, nonneg_y = _abs_case(ctx, y0, sign_y, case_y)
+                    value = mul(ex, ey)
+                    nonneg = _use(ctx, RE.mul_nonneg, (ex, ey), nonneg_x, nonneg_y)
+                    parts = congr_args(ctx, mul, (abs_(x0), abs_(y0)), (eq_x, eq_y))
+                    if sign_x == sign_y:
+                        w = _var("_w", Real, x0, y0)
+                        moved = ctx.subst(RE.ring_eq(ctx, value, product), nonneg, (w, le(zero, w)))
+                        known = _use(ctx, abs_of_nonneg, (product,), moved)
+                        ctx.exact(
+                            chain(ctx, known, RE.ring_eq(ctx, product, value), ctx.symm(parts))
+                        )
+                    else:
+                        below = le_by(ctx, product, zero, value, nonneg)
+                        known = _use(ctx, abs_of_nonpos, (product,), below)
+                        ctx.exact(
+                            chain(ctx, known, RE.ring_eq(ctx, neg(product), value), ctx.symm(parts))
+                        )
+
+
+@analysis.theorem
+def abs_pos() -> Prop:
+    return ForAll(x, ~Eq(x, zero) >> lt(zero, abs_(x)))
+
+
+@analysis.proof(abs_pos)
+def _prove_abs_pos(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    nonzero = ctx.intro()
+    different = ctx.have(~Eq(zero, abs_(x0)))
+    with ctx.focus():
+        same = ctx.intro()  # 0 = |x|
+        pos, nonpos = _signs(ctx, x0)
+        with ctx.focus():
+            value = _use(ctx, abs_of_nonneg, (x0,), pos)
+            ctx.exact(ctx.mp(nonzero, ctx.trans(ctx.symm(value), ctx.symm(same))))
+        with ctx.focus():
+            value = _use(ctx, abs_of_nonpos, (x0,), nonpos)
+            flipped = ctx.trans(ctx.symm(value), ctx.symm(same))  # −x = 0
+            w = _var("_w", Real, x0)
+            back = chain(
+                ctx,
+                RE.group_eq(ctx, x0, neg(neg(x0))),
+                ctx.congr(flipped, (w, neg(w))),
+                RE.group_eq(ctx, neg(zero), zero),
+            )
+            ctx.exact(ctx.mp(nonzero, back))
+    both = _law(ctx, RE.lt_iff_le_ne, zero, abs_(x0))
+    ctx.exact(ctx.mp(ctx.and_right(both), ctx.and_intro(_law(ctx, abs_nonneg, x0), different)))
+
+
+@analysis.theorem
+def ne_zero_of_abs_pos() -> Prop:
+    return ForAll(x, lt(zero, abs_(x)) >> ~Eq(x, zero))
+
+
+@analysis.proof(ne_zero_of_abs_pos)
+def _prove_ne_zero_of_abs_pos(ctx: ProofContext) -> None:
+    ctx.intro()
+    h = ctx.intro()
+    same = ctx.intro()
+    at_zero = ctx.subst(ctx.thm(abs_zero), ctx.subst(same, h))
+    ctx.exact(ctx.mp(_law(ctx, RE.lt_irrefl, zero), at_zero))
+
+
+@analysis.theorem
+def zero_of_small() -> Prop:
+    """A real whose absolute value is below every positive real is 0 (uses classical.em)."""
+    return ForAll(x, ForAll(e, lt(zero, e) >> lt(abs_(x), e)) >> Eq(x, zero))
+
+
+@analysis.proof(zero_of_small)
+def _prove_zero_of_small(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    small = ctx.intro()
+    yes, no = RE.em_cases(ctx, Eq(x0, zero))
+    with ctx.focus():
+        ctx.exact(yes)
+    with ctx.focus():
+        ctx.exfalso()
+        size = abs_(x0)
+        below = ctx.mp(ctx.spec(small, size), _use(ctx, abs_pos, (x0,), no))
+        ctx.exact(ctx.mp(_law(ctx, RE.lt_irrefl, size), below))
+
+
+def _move_abs(ctx: ProofContext, fact: Fact, old: Term, new: Term, bound: Term) -> Fact:
+    """|new| < bound from fact : |old| < bound when old = new is a ring identity."""
+    w = _var("_w", Real, old, new, bound)
+    return ctx.subst(RE.ring_eq(ctx, old, new), fact, (w, lt(abs_(w), bound)))
+
+
+# --- eventually -------------------------------------------------------------------------------
+
+
+def eventually(pred: Term) -> Prop:
+    """∃N. ∀n. N ≤ n → pred(n), for pred : Nat → Prop."""
+    if not isinstance(pred, Term) or pred.sort != NatPred:
+        raise AxwTypeError(f"eventually expects a term of sort Nat → Prop, got {pred!r}")
+    big = _var("N", Nat, pred)
+    n0 = _var("n", Nat, pred, big)
+    gap = _var("k", Nat, pred, big, n0)  # N ≤ n is ∃k. N + k = n, as in arith.order
+    return Exists(big, ForAll(n0, Exists(gap, Eq(PE.add(big, gap), n0)) >> as_prop(pred(n0))))
+
+
+def _both_pred(first: Term, second: Term) -> Term:
+    n0 = _var("n", Nat, first, second)
+    return Lam(n0, as_prop(first(n0)) & as_prop(second(n0)))
+
+
+@analysis.theorem
+def eventually_and() -> Prop:
+    return ForAll([P, Q], eventually(P) >> (eventually(Q) >> eventually(_both_pred(P, Q))))
+
+
+@analysis.proof(eventually_and)
+def _prove_eventually_and(ctx: ProofContext) -> None:
+    ctx.intro()
+    ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    n1, f1 = ctx.obtain(h1)
+    n2, f2 = ctx.obtain(h2)
+    big = PE.add(n1, n2)
+    ctx.exists(big)
+    m0 = ctx.intro()
+    hm = ctx.intro()
+    first = _use(ctx, NO.le_trans, (n1, big, m0), _law(ctx, NO.le_add, n1, n2), hm)
+    swapped = ctx.subst(_law(ctx, PE.add_comm, n2, n1), _law(ctx, NO.le_add, n2, n1))
+    second = _use(ctx, NO.le_trans, (n2, big, m0), swapped, hm)
+    ctx.exact(ctx.and_intro(ctx.mp(ctx.spec(f1, m0), first), ctx.mp(ctx.spec(f2, m0), second)))
+
+
+def both(
+    ctx: ProofContext, first: tuple[Fact, Term], second: tuple[Fact, Term]
+) -> tuple[Fact, Term]:
+    """eventually(λn. A n ∧ B n) from eventually(A) and eventually(B), with its predicate."""
+    (f1, p1), (f2, p2) = first, second
+    return _use(ctx, eventually_and, (p1, p2), f1, f2), _both_pred(p1, p2)
+
+
+# --- convergence ------------------------------------------------------------------------------
+
+
+def _check_seq(seq: Term) -> None:
+    if not isinstance(seq, Term) or seq.sort != Seq:
+        raise AxwTypeError(f"expected a sequence of sort Nat → Real, got {seq!r}")
+
+
+def _near(seq: Term, limit: Term, eps: Term) -> Term:
+    """λn. |seq(n) − limit| < eps."""
+    n0 = _var("n", Nat, seq, limit, eps)
+    return Lam(n0, lt(abs_(sub(as_term(seq(n0)), limit)), eps))
+
+
+def tends(seq: Term, limit: Term) -> Prop:
+    """seq → limit: ∀e. 0 < e → ∃N. ∀n. N ≤ n → |seq(n) − limit| < e."""
+    _check_seq(seq)
+    RE._check(limit)
+    eps = _var("e", Real, seq, limit)
+    return ForAll(eps, lt(zero, eps) >> eventually(_near(seq, limit, eps)))
+
+
+def close(
+    ctx: ProofContext, fact: Fact, seq: Term, limit: Term, eps: Term, pos: Fact
+) -> tuple[Fact, Term]:
+    """eventually |seq(n) − limit| < eps from fact : tends(seq, limit) and pos : 0 < eps."""
+    return ctx.mp(ctx.spec(fact, eps), pos), _near(seq, limit, eps)
+
+
+def _at_index(ctx: ProofContext, fact: Fact) -> tuple[Term, Fact]:
+    """For a goal eventually(…) and fact : eventually(…): take the same N, intro n and
+    n's bound, and return n with the instance of the fact at n."""
+    big, every = ctx.obtain(fact)
+    ctx.exists(big)
+    n0 = ctx.intro()
+    hn = ctx.intro()
+    return n0, ctx.mp(ctx.spec(every, n0), hn)
+
+
+@analysis.theorem
+def tends_unique() -> Prop:
+    """A sequence has at most one limit."""
+    return ForAll([s, L, M], tends(s, L) >> (tends(s, M) >> Eq(L, M)))
+
+
+@analysis.proof(tends_unique)
+def _prove_tends_unique(ctx: ProofContext) -> None:
+    s0, l0, m0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    gap = sub(l0, m0)
+    vanishes = ctx.have(Eq(gap, zero))
+    with ctx.focus():
+        ctx.apply(_law(ctx, zero_of_small, gap))
+        e0 = ctx.intro()
+        pos = ctx.intro()
+        d0, d_pos, halves = half(ctx, e0, pos)
+        joint, _ = both(ctx, close(ctx, h1, s0, l0, d0, d_pos), close(ctx, h2, s0, m0, d0, d_pos))
+        big, every = ctx.obtain(joint)
+        here = ctx.mp(ctx.spec(every, big), _law(ctx, NO.le_refl, big))
+        point = as_term(s0(big))
+        first = ctx.subst(_law(ctx, abs_sub_comm, point, l0), ctx.and_left(here))  # |L − s N| < d
+        total = _use(
+            ctx, abs_add_lt, (sub(l0, point), sub(point, m0), d0, d0), first, ctx.and_right(here)
+        )
+        moved = _move_abs(ctx, total, add(sub(l0, point), sub(point, m0)), gap, add(d0, d0))
+        ctx.exact(ctx.subst(halves, moved))
+    ctx.exact(RE.linear(ctx, l0, m0, [(vanishes, one)]))
+
+
+@analysis.theorem
+def tends_const() -> Prop:
+    return ForAll(x, tends(Lam(_n, x), x))
+
+
+@analysis.proof(tends_const)
+def _prove_tends_const(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    ctx.intro()
+    pos = ctx.intro()
+    ctx.exists(PE.zero)
+    ctx.intro()
+    ctx.intro()
+    ctx.rewrite(RE.group_eq(ctx, sub(x0, x0), zero))
+    ctx.rewrite(ctx.thm(abs_zero))
+    ctx.exact(pos)
+
+
+@analysis.theorem
+def tends_add() -> Prop:
+    total = Lam(_n, add(as_term(s(_n)), as_term(t(_n))))
+    return ForAll([s, t, L, M], tends(s, L) >> (tends(t, M) >> tends(total, add(L, M))))
+
+
+@analysis.proof(tends_add)
+def _prove_tends_add(ctx: ProofContext) -> None:
+    s0, t0, l0, m0 = (ctx.intro() for _ in range(4))
+    h1, h2 = ctx.intro(), ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    d0, d_pos, halves = half(ctx, e0, pos)
+    joint, _ = both(ctx, close(ctx, h1, s0, l0, d0, d_pos), close(ctx, h2, t0, m0, d0, d_pos))
+    n0, here = _at_index(ctx, joint)
+    a0, b0 = sub(as_term(s0(n0)), l0), sub(as_term(t0(n0)), m0)
+    total = _use(ctx, abs_add_lt, (a0, b0, d0, d0), ctx.and_left(here), ctx.and_right(here))
+    target = sub(add(as_term(s0(n0)), as_term(t0(n0))), add(l0, m0))
+    ctx.exact(ctx.subst(halves, _move_abs(ctx, total, add(a0, b0), target, add(d0, d0))))
+
+
+@analysis.theorem
+def tends_neg() -> Prop:
+    return ForAll([s, L], tends(s, L) >> tends(Lam(_n, neg(as_term(s(_n)))), neg(L)))
+
+
+@analysis.proof(tends_neg)
+def _prove_tends_neg(ctx: ProofContext) -> None:
+    s0, l0 = ctx.intro(), ctx.intro()
+    h = ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    n0, here = _at_index(ctx, close(ctx, h, s0, l0, e0, pos)[0])
+    diff = sub(as_term(s0(n0)), l0)
+    flipped = ctx.subst(ctx.symm(_law(ctx, abs_neg, diff)), here)  # |−(s n − L)| < e
+    ctx.exact(_move_abs(ctx, flipped, neg(diff), sub(neg(as_term(s0(n0))), neg(l0)), e0))
+
+
+@analysis.theorem
+def tends_sub() -> Prop:
+    diff = Lam(_n, sub(as_term(s(_n)), as_term(t(_n))))
+    return ForAll([s, t, L, M], tends(s, L) >> (tends(t, M) >> tends(diff, sub(L, M))))
+
+
+@analysis.proof(tends_sub)
+def _prove_tends_sub(ctx: ProofContext) -> None:
+    s0, t0, l0, m0 = (ctx.intro() for _ in range(4))
+    h1, h2 = ctx.intro(), ctx.intro()
+    flipped = _use(ctx, tends_neg, (t0, m0), h2)
+    ctx.exact(_use(ctx, tends_add, (s0, Lam(_n, neg(as_term(t0(_n)))), l0, neg(m0)), h1, flipped))
+
+
+def _bounded_pred(seq: Term, bound: Term) -> Term:
+    n0 = _var("n", Nat, seq, bound)
+    return Lam(n0, lt(abs_(as_term(seq(n0))), bound))
+
+
+@analysis.theorem
+def tends_bounded() -> Prop:
+    """A convergent sequence is eventually bounded."""
+    return ForAll([s, L], tends(s, L) >> Exists(k, lt(zero, k) & eventually(_bounded_pred(s, k))))
+
+
+@analysis.proof(tends_bounded)
+def _prove_tends_bounded(ctx: ProofContext) -> None:
+    s0, l0 = ctx.intro(), ctx.intro()
+    h = ctx.intro()
+    one_pos = ctx.thm(RE.zero_lt_one)
+    size = abs_(l0)
+    bound = add(one, size)
+    ctx.exists(bound)
+    above_one = le_by(ctx, one, bound, size, _law(ctx, abs_nonneg, l0))
+    pos = _use(ctx, lt_of_lt_of_le, (zero, one, bound), one_pos, above_one)
+    later = ctx.have(eventually(_bounded_pred(s0, bound)))
+    with ctx.focus():
+        n0, here = _at_index(ctx, close(ctx, h, s0, l0, one, one_pos)[0])
+        point = as_term(s0(n0))
+        diff = sub(point, l0)
+        split = add(abs_(diff), size)
+        tri = _law(ctx, abs_add, diff, l0)  # |(s n − L) + L| ≤ |s n − L| + |L|
+        w = _var("_w", Real, point, l0)
+        tri = ctx.subst(RE.ring_eq(ctx, add(diff, l0), point), tri, (w, le(abs_(w), split)))
+        strict = _use(
+            ctx,
+            add_lt_add_of_lt_of_le,
+            (abs_(diff), one, size, size),
+            here,
+            _law(ctx, RE.le_refl, size),
+        )
+        ctx.exact(_use(ctx, lt_of_le_of_lt, (abs_(point), split, bound), tri, strict))
+    ctx.exact(ctx.and_intro(pos, later))
+
+
+@analysis.theorem
+def tends_mul() -> Prop:
+    product = Lam(_n, mul(as_term(s(_n)), as_term(t(_n))))
+    return ForAll([s, t, L, M], tends(s, L) >> (tends(t, M) >> tends(product, mul(L, M))))
+
+
+@analysis.proof(tends_mul)
+def _prove_tends_mul(ctx: ProofContext) -> None:
+    s0, t0, l0, m0 = (ctx.intro() for _ in range(4))
+    h1, h2 = ctx.intro(), ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    one_pos = ctx.thm(RE.zero_lt_one)
+    k0, bounded = ctx.obtain(_use(ctx, tends_bounded, (t0, m0), h2))
+    k_pos, later = ctx.and_left(bounded), ctx.and_right(bounded)
+    d0, d_pos, halves = half(ctx, e0, pos)
+    d1, rest = ctx.obtain(_use(ctx, scale_exists, (k0, d0), k_pos, d_pos))  # d1·K = d
+    d1_pos, d1_scale = ctx.and_left(rest), ctx.and_right(rest)
+    size = abs_(l0)
+    k2 = add(size, one)
+    size_below = _use(ctx, lt_add_pos, (size, one), one_pos)  # |L| < |L| + 1
+    k2_pos = _use(ctx, lt_of_le_of_lt, (zero, size, k2), _law(ctx, abs_nonneg, l0), size_below)
+    d2, rest = ctx.obtain(_use(ctx, scale_exists, (k2, d0), k2_pos, d_pos))  # d2·K2 = d
+    d2_pos, d2_scale = ctx.and_left(rest), ctx.and_right(rest)
+    joint = both(ctx, close(ctx, h1, s0, l0, d1, d1_pos), close(ctx, h2, t0, m0, d2, d2_pos))
+    joint = both(ctx, joint, (later, _bounded_pred(t0, k0)))
+    n0, here = _at_index(ctx, joint[0])
+    first, second = ctx.and_left(ctx.and_left(here)), ctx.and_right(ctx.and_left(here))
+    third = ctx.and_right(here)
+    point_s, point_t = as_term(s0(n0)), as_term(t0(n0))
+    a0, b0 = sub(point_s, l0), sub(point_t, m0)
+    left = _use(
+        ctx,
+        mul_lt_mul,
+        (abs_(a0), d1, abs_(point_t), k0),
+        _law(ctx, abs_nonneg, a0),
+        first,
+        _law(ctx, abs_nonneg, point_t),
+        third,
+    )  # |a|·|t n| < d1·K
+    left = ctx.subst(d1_scale, ctx.subst(ctx.symm(_law(ctx, abs_mul, a0, point_t)), left))
+    right = _use(
+        ctx,
+        mul_lt_mul,
+        (size, k2, abs_(b0), d2),
+        _law(ctx, abs_nonneg, l0),
+        size_below,
+        _law(ctx, abs_nonneg, b0),
+        second,
+    )  # |L|·|b| < K2·d2
+    right = ctx.subst(ctx.symm(_law(ctx, abs_mul, l0, b0)), right)
+    right = ctx.subst(RE.linear(ctx, mul(k2, d2), d0, [(d2_scale, one)]), right)
+    total = _use(ctx, abs_add_lt, (mul(a0, point_t), mul(l0, b0), d0, d0), left, right)
+    old = add(mul(a0, point_t), mul(l0, b0))
+    target = sub(mul(point_s, point_t), mul(l0, m0))
+    ctx.exact(ctx.subst(halves, _move_abs(ctx, total, old, target, add(d0, d0))))
+
+
+@analysis.theorem
+def tends_inv() -> Prop:
+    """If s → L and L ≠ 0 then 1/s → 1/L."""
+    return ForAll(
+        [s, L], tends(s, L) >> (~Eq(L, zero) >> tends(Lam(_n, inv(as_term(s(_n)))), inv(L)))
+    )
+
+
+@analysis.proof(tends_inv)
+def _prove_tends_inv(ctx: ProofContext) -> None:
+    s0, l0 = ctx.intro(), ctx.intro()
+    h, nonzero = ctx.intro(), ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    size = abs_(l0)
+    d0, d_pos, halves = half(ctx, size, _use(ctx, abs_pos, (l0,), nonzero))  # d + d = |L|
+    ed = mul(e0, d0)
+    ed_pos = _use(ctx, RE.mul_pos, (e0, d0), pos, d_pos)
+    delta = mul(ed, size)
+    delta_pos = _use(ctx, RE.mul_pos, (ed, size), ed_pos, _use(ctx, abs_pos, (l0,), nonzero))
+    joint, _ = both(ctx, close(ctx, h, s0, l0, d0, d_pos), close(ctx, h, s0, l0, delta, delta_pos))
+    n0, here = _at_index(ctx, joint)
+    near, closer = ctx.and_left(here), ctx.and_right(here)
+    point = as_term(s0(n0))
+    diff = sub(point, l0)
+    far = ctx.have(lt(d0, abs_(point)))  # |s n| > d
+    with ctx.focus():
+        yes, no = ctx.cases(_law(ctx, lt_or_le, d0, abs_(point)))
+        with ctx.focus():
+            ctx.exact(yes)
+        with ctx.focus():
+            ctx.exfalso()
+            split = add(abs_(sub(l0, point)), abs_(point))
+            tri = _law(ctx, abs_add, sub(l0, point), point)
+            w = _var("_w", Real, l0, point)
+            tri = ctx.subst(
+                RE.ring_eq(ctx, add(sub(l0, point), point), l0), tri, (w, le(abs_(w), split))
+            )
+            tri = ctx.subst(_law(ctx, abs_sub_comm, l0, point), tri)  # |L| ≤ |s n − L| + |s n|
+            small = _use(ctx, add_lt_add_of_lt_of_le, (abs_(diff), d0, abs_(point), d0), near, no)
+            small = ctx.subst(halves, small)  # |s n − L| + |s n| < |L|
+            middle = add(abs_(diff), abs_(point))
+            loop = _use(ctx, lt_of_le_of_lt, (size, middle, size), tri, small)
+            ctx.exact(ctx.mp(_law(ctx, RE.lt_irrefl, size), loop))
+    point_pos = _use(ctx, lt_trans, (zero, d0, abs_(point)), d_pos, far)
+    unit_s = _use(ctx, RE.mul_inv, (point,), _use(ctx, ne_zero_of_abs_pos, (point,), point_pos))
+    unit_l = _use(ctx, RE.mul_inv, (l0,), nonzero)
+    w0 = sub(inv(point), inv(l0))
+    identity = RE.linear(
+        ctx, mul(mul(w0, point), l0), sub(l0, point), [(unit_s, l0), (unit_l, neg(point))]
+    )  # (1/s n − 1/L)·s n·L = L − s n
+    z = _var("_w", Real, w0, point, l0)
+    split_abs = chain(
+        ctx,
+        _law(ctx, abs_mul, mul(w0, point), l0),
+        ctx.congr(_law(ctx, abs_mul, w0, point), (z, mul(z, size))),
+    )  # |(w·s n)·L| = (|w|·|s n|)·|L|
+    value = chain(
+        ctx,
+        ctx.symm(split_abs),
+        ctx.congr(identity, (z, abs_(z))),
+        _law(ctx, abs_sub_comm, l0, point),
+    )  # (|w|·|s n|)·|L| = |s n − L|
+    yes, no = ctx.cases(_law(ctx, lt_or_le, abs_(w0), e0))
+    with ctx.focus():
+        ctx.exact(yes)
+    with ctx.focus():
+        ctx.exfalso()
+        step = _use(
+            ctx,
+            mul_le_mul,
+            (e0, abs_(w0), d0, abs_(point)),
+            _use(ctx, RE.le_of_lt, (zero, e0), pos),
+            no,
+            _use(ctx, RE.le_of_lt, (zero, d0), d_pos),
+            _use(ctx, RE.le_of_lt, (d0, abs_(point)), far),
+        )  # e·d ≤ |w|·|s n|
+        step = _use(
+            ctx,
+            mul_le_mul_right,
+            (ed, mul(abs_(w0), abs_(point)), size),
+            step,
+            _law(ctx, abs_nonneg, l0),
+        )
+        step = ctx.subst(value, step)  # δ ≤ |s n − L|
+        loop = _use(ctx, lt_of_le_of_lt, (delta, abs_(diff), delta), step, closer)
+        ctx.exact(ctx.mp(_law(ctx, RE.lt_irrefl, delta), loop))
+
+
+@analysis.theorem
+def tends_div() -> Prop:
+    """If s → L, t → M and M ≠ 0 then s/t → L/M."""
+    quotient = Lam(_n, RE.div(as_term(s(_n)), as_term(t(_n))))
+    return ForAll(
+        [s, t, L, M],
+        tends(s, L) >> (tends(t, M) >> (~Eq(M, zero) >> tends(quotient, RE.div(L, M)))),
+    )
+
+
+@analysis.proof(tends_div)
+def _prove_tends_div(ctx: ProofContext) -> None:
+    s0, t0, l0, m0 = (ctx.intro() for _ in range(4))
+    h1, h2, nonzero = ctx.intro(), ctx.intro(), ctx.intro()
+    flipped = _use(ctx, tends_inv, (t0, m0), h2, nonzero)
+    ctx.exact(_use(ctx, tends_mul, (s0, Lam(_n, inv(as_term(t0(_n)))), l0, inv(m0)), h1, flipped))

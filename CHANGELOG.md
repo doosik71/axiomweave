@@ -4,6 +4,12 @@
 
 ## 미배포 (Unreleased)
 
+### 기초 해석학 1단계 (M12e)
+
+- 라이브러리 `num.analysis` ([language-spec §22](docs/language-spec.md#22-기초-해석학-라이브러리-m12e)): 절댓값 `abs`(상수 명세 $|x| = x^+ + x^-$)와 삼각 부등식·곱셈성, 수열의 수렴 `tends`와 `eventually`(커널 밖의 약어), 극한의 유일성, 상수·합·부호·차·곱·역수·몫의 극한 법칙(역수와 몫은 분모의 극한이 0이 아닐 때). 실수의 순서 보조 정리(`lt_trans`, `lt_or_le`, `add_lt_add`, `mul_lt_mul`, `inv_pos`, `scale_exists` 등)를 함께 둔다.
+- `classical.em`은 부호에 따른 경우 나눔과 체 법칙을 쓰는 정리에 나타나며, Lean 교차 검증의 `Classical.choice`와 정확히 일치한다. 선택 원리는 쓰지 않는다. 새 공리는 없다.
+- 예제 `examples/numbers/analysis.py`: 제곱·평균·상대 변화의 극한, 상수 수열의 극한.
+
 ### 데데킨트 실수 2단계 (M12d)
 
 - `num.real` ([language-spec §21](docs/language-spec.md#21-실수-라이브러리-m12d)): 양의 부분의 곱 `pmul`(절단)과 그 반환 법칙, 분해 $x = x^+ - x^-$(`decompose`), 이 둘에서 정의한 곱셈 `mul`과 `mul_rep`, 가환환 법칙과 실수의 `ring_eq`·`linear`, 역수 `inv`(`inv(0) = 0`, `mul_inv`), 순서체 법칙 `mul_pos`·`mul_nonneg`, `of_rat_mul`, 제곱근 `sqrt`의 존재(`sqrt_mul_self`)와 유일성(`sqrt_unique`).

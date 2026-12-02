@@ -1866,3 +1866,50 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 - **Lean 교차 검증** (Lean 4.36.0): `num.real` 인증서 전체가 약 1분에 검사되고 `#print axioms`가 커널과 일치한다. `Classical.choice`는 `classical.em`을 쓰는 정리와 `classical.dne`, `classical.peirce`에만 나타난다. Lean은 `Classical.em`을 `Classical.choice`로 증명하기 때문이며(interop-spec §3.6의 대응), AxiomWeave의 공리 의존에는 선택 원리가 없다. 예외로 `mem_pinv`, `pinv_nonneg`, `pinv_zero`는 커널에서는 `classical.em`에 의존하지만 Lean에서는 `Classical.choice`가 없다: 명세 상수는 Lean에서 법칙과 함께 매개변수가 되므로(logic-spec §19.6), 법칙만 쓰는 정리는 존재 정리의 공리를 물려받지 않는다. 커널의 의존 집합이 더 보수적이다.
 - **증명 크기:** 실수 증명에 필요한 유리수 항등식은 원자에 대한 ∀-보조 정리로 한 번 증명하고 인스턴스로 쓴다 (`gap_two`, `gap_neg`, `two_quarters`, `half_quarter`). 역수와 제곱근의 ε 추정도 ε을 존재 정리 뒤에 감춘 유리수 보조 정리(`inv_approx`, `sq_approx`)로 둔다. 중점이나 ε 같은 합성 항을 그대로 두면 정규화기가 리터럴 1/2를 원자로 다루다가 대표에 의한 증명으로 물러나, 한 정리가 2 GB를 넘었다. 이런 값은 존재 명제에서 새 변수로 얻고 필요한 성질만 가설로 남긴다.
 - 덧셈군 정규화기(`group_eq`)는 `num.rat`의 정규화기를 곱셈 없이 쓰며, 곱셈 법칙을 증명한 뒤 같은 정규화기로 실수의 `ring_eq`를 만든다 (`dec_*` 보조 정리).
+
+## 22. 기초 해석학 라이브러리 (M12e)
+
+> **상태:** 1단계 구현됨 (`axiomweave.lib.numbers.analysis`, M12e): 절댓값, 수열의 수렴, 극한의 유일성과 사칙 연산 법칙. 코시 완비성(2단계)과 연속성·중간값 정리(3단계)는 진행 중이다. 예제: [examples/numbers/analysis.py](../examples/numbers/analysis.py). 단편 `L4T`, 외연 정책(`--policy extensional`)으로 검증한다.
+
+### 22.1. 정의
+
+- `num.analysis`는 `num.real`을 가져온다. 수열은 함수 $\mathit{Nat} \to \mathit{Real}$(`Seq`)이다.
+- **절댓값** `abs`는 상수 명세이며 법칙은 $|x| = x^+ + x^-$이다 (`plus_part`, `minus_part`). 새 상수는 이것 하나이다.
+- **수렴**은 Nat의 `le`처럼 커널 밖의 약어이다 (M12a 결정 D3에 따라 고차 명시 정의는 없다). `tends(s, l)`은 다음 명제를 만든다.
+
+  $$\forall e.\ 0 < e \to \exists N.\ \forall n.\ N \le n \to |s\,n - l| < e$$
+
+  `eventually(p)`($p : \mathit{Nat} \to \mathsf{Prop}$)는 $\exists N.\ \forall n.\ N \le n \to p\,n$이고, $N \le n$은 `arith.order`와 같이 $\exists k.\ N + k = n$이다. 두 약어는 인자의 정렬을 검사하며, 묶는 변수의 이름은 인자의 자유 변수를 피한다.
+- 수열 연산은 람다 항으로 쓴다: `Lam(n, add(s(n), t(n)))`. 항은 늘 β-정규형이므로 정리를 람다 항으로 인스턴스화한 결과가 약어로 만든 명제와 α 동치이다.
+- **고전 논리:** 부호에 따른 경우 나눔(`le_total`, `lt_or_le`)과 `num.real`의 체 법칙이 `classical.em`을 쓴다. 절단에서 직접 증명한 순서 정리(`lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`), `abs_exists`, `eventually_and`에는 `classical.em`이 없다. 선택 원리는 쓰지 않는다.
+
+### 22.2. API
+
+| 이름 | 의미 |
+| ---- | ---- |
+| `Seq` | 정렬 $\mathit{Nat} \to \mathit{Real}$ |
+| `abs_(x)` | $\lvert x \rvert$ (명세 상수 `abs`) |
+| `tends(s, l)` (축약) | $s \to l$ |
+| `eventually(p)` (축약) | 충분히 큰 모든 $n$에서 $p\,n$ |
+| `lt_by(ctx, lo, hi, gap, pos, facts=())`, `le_by(…)` | $0 < \mathit{gap}$(또는 $0 \le$)과 환 항등식 $lo + gap = hi$에서 $lo < hi$($lo \le hi$) |
+| `gap_pos`, `gap_nonneg` | $lo < hi$에서 $0 < hi - lo$ (≤도 같음) |
+| `half(ctx, t, pos)` | $0 < t$에서 새 변수 $d$와 $0 < d$, $d + d = t$ |
+| `both(ctx, (f₁, p₁), (f₂, p₂))` | `eventually(p₁)`, `eventually(p₂)`에서 `eventually(λn. p₁ n ∧ p₂ n)` |
+| `close(ctx, fact, s, l, e, pos)` | `tends(s, l)`과 $0 < e$에서 `eventually(λn. |s n − l| < e)` |
+
+### 22.3. 정리 목록
+
+| 분류 | 정리 |
+| ---- | ---- |
+| 순서 | `lt_trans`, `lt_of_lt_of_le`, `lt_of_le_of_lt`, `lt_or_le`, `add_lt_add_left`, `lt_add_pos`, `sub_pos`, `sub_nonneg`, `add_pos`, `add_pos_of_nonneg`, `add_lt_add`, `add_lt_add_of_lt_of_le`, `add_le_add` |
+| 곱과 순서 | `mul_le_mul_right`, `mul_le_mul` ($0 \le x \le y$, $0 \le u \le v$에서 $xu \le yv$), `mul_lt_mul`, `inv_pos`, `scale_exists` ($0 < k$, $0 < e$이면 $d k = e$인 $d > 0$) |
+| 절댓값 | `abs_of_nonneg`, `abs_of_nonpos`, `abs_nonneg`, `le_abs`, `neg_le_abs`, `abs_lt`, `abs_le`, `abs_zero`, `abs_neg`, `abs_sub_comm`, `abs_add` (삼각 부등식), `abs_add_lt`, `abs_mul`, `abs_pos`, `ne_zero_of_abs_pos`, `zero_of_small` (모든 $e > 0$에 대해 $\lvert x \rvert < e$이면 $x = 0$) |
+| 수열 | `eventually_and`, `tends_unique`, `tends_const`, `tends_add`, `tends_neg`, `tends_sub`, `tends_bounded` (수렴하는 수열은 결국 유계), `tends_mul`, `tends_inv` ($L \ne 0$), `tends_div` ($M \ne 0$) |
+
+### 22.4. 결과
+
+이 절은 비규범적이다 (2026-12-02).
+
+- 1단계: `num.analysis`의 선언 46개(`spec` 1, 정리 45), 가져온 Theory를 포함한 검사 약 10초, 인증서 약 19.6 MB(그중 `num.analysis`는 약 1.7 MB).
+- **Lean 교차 검증:** 인증서 전체가 약 1분에 검사되고 `#print axioms`가 커널과 일치한다. `Classical.choice`는 커널에서 `classical.em`에 의존하는 정리에 정확히 나타난다.
+- **증명 방식:** 부등식은 "양수인 차 + 환 항등식"(`lt_by`, `le_by`)으로, ε의 분배는 존재 정리 `scale_exists`가 주는 새 변수로 한다. 역수의 극한은 분모 $|s\,n| > |L|/2$를 귀류법으로 얻고, $(1/s\,n - 1/L)\, s\,n\, L = L - s\,n$을 `linear`로 증명해 역수의 단조성 없이 추정한다.
