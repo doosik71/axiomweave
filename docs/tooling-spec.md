@@ -1,7 +1,7 @@
 # AxiomWeave 도구 명세 (Tooling Specification)
 
-> **문서 상태:** 초안(Draft) · §2 확정 · 구현됨 (`axiomweave.knowledge.graph`, `axw graph`) · §3 확정 · 구현됨 (`axiomweave.display`) · §4 확정 · 구현됨 (`axw lsp`)  
-> 상위 문서: [specification.md](specification.md). 이 문서는 증명 결과를 보여 주고 탐색하는 도구 계층(M6: 지식 그래프, Jupyter, IDE)을 정의한다. 인증서의 의존 그래프(AxiomGraph, §2), Jupyter 표시(§3), 언어 서버(§4)를 다룬다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
+> **문서 상태:** 초안(Draft) · §2 확정 · 구현됨 (`axiomweave.knowledge.graph`, `axw graph`) · §3 확정 · 구현됨 (`axiomweave.display`) · §4 확정 · 구현됨 (`axw lsp`) · §5 확정 · 미구현  
+> 상위 문서: [specification.md](specification.md). 이 문서는 증명 결과를 보여 주고 탐색하는 도구 계층(M6: 지식 그래프, Jupyter, IDE)을 정의한다. 인증서의 의존 그래프(AxiomGraph, §2), Jupyter 표시(§3), 언어 서버(§4), 증명 과정의 수식 표시(§5)를 다룬다. 규범적 표현은 [specification.md §1.1](specification.md#11-규범적-표현)을 따른다.
 
 ## 1. 범위와 원칙
 
@@ -10,6 +10,7 @@
 | 커널이 수락한 인증서의 의존 그래프와 질의 (§2)  | 그래프 데이터베이스 저장, 대화형 위젯, 편집기 확장 |
 | Jupyter의 HTML 표시와 예제 노트북 (§3)          |                                                    |
 | 표준 입출력 언어 서버와 `axw check --json` (§4) |                                                    |
+| 명제의 LaTeX 표기와 증명 과정의 기록·표시 (§5)  |                                                    |
 
 1. **도구는 비신뢰 계층이다.** 도구는 검증 상태나 인증서를 바꾸지 않으며, 커널은 도구를 호출하지 않는다.
 2. **입력은 커널이 수락한 결과이다.** 도구가 보여 주는 의존 관계는 커널이 실제로 검사한 인증서에서 얻는다. Python 증명 코드를 실행하지 않는다.
@@ -126,6 +127,7 @@ classical.peirce -> classical.em
 ### 3.4. 범위 밖
 
 - 대화형 위젯(증명 단계 실행 버튼), 그래프 그림(SVG) 표시, 노트북 셀 단위의 증명 작성 모드는 포함하지 않는다.
+- 이 절의 표는 명제를 유니코드 평문으로 보인다. 수식(LaTeX) 표기와 증명 과정의 표시는 §5에서 다룬다.
 
 ## 4. 언어 서버 (LSP)
 
@@ -201,3 +203,190 @@ vim.lsp.start({ name = "axiomweave", cmd = { "uv", "run", "axw", "lsp" },
 
 - 저장하지 않은 내용의 검사, 증분 검사, 완성(completion), 정의로 이동, 증명 단계별 목표 표시(커서 위치의 목표)는 포함하지 않는다.
 - VS Code 등 편집기 전용 확장은 포함하지 않는다.
+
+## 5. 증명 과정의 수식 표시
+
+> **상태:** 확정 · 미구현. 공개 API와 출력 규칙을 정한다. 구현은 이후 단계에서 한다.
+
+### 5.1. 목적과 지위
+
+튜토리얼 노트북에서 정리와 증명 과정을 사람이 읽는 수식으로 보여 준다. 두 가지를 더한다.
+
+1. **명제와 항의 LaTeX 표기** (§5.2–§5.4): 수 표기([language-spec.md §23.1](language-spec.md#23-수-표기와-자동화-m12f))와 표시 등록(§5.3)으로 약어, 비교, 수 리터럴을 접어서 보인다. 예를 들어 실수의 `x < y`는 펼친 정의(`∃q:Rat. …`) 대신 $x < y$로 보인다.
+2. **증명 과정의 기록과 표시** (§5.5–§5.6): `thy.check(trace=True)`가 증명 스크립트의 전술마다 적용 전후의 목표를 기록하고, 노트북은 이를 단계 목록으로 보인다.
+
+- 둘 다 비신뢰 표시 계층이다 (§1 원칙 1). 커널, 인증서, 선언 해시, 검증 상태를 바꾸지 않는다. 증명 과정은 Elaboration 중의 관찰이며 커널이 검사하지 않는다. 증명의 정당성은 여전히 인증서가 보증한다.
+- 증명 과정은 Python 증명 코드를 실행하는 `check` 중에 얻으므로 §1 원칙 2(입력은 인증서)의 예외이다. 기록은 `check`가 원래 하는 실행을 관찰할 뿐이며, 증명 코드를 따로 다시 실행하지 않는다.
+- 출력은 결정적이다 (§1 원칙 3). 같은 명제, 같은 등록, 같은 증명 스크립트에 대해 같은 문자열을 낸다. Jupyter, IPython, MathJax에 의존하지 않고 문자열만 만든다.
+
+### 5.2. 공개 API
+
+| API                                                               | 내용                                                                                               |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `axiomweave.display.latex(x) -> str`                              | `Prop`, `Term`, `Sort`, `GoalView`, `Fact`의 LaTeX 문자열 (수식 구분 기호 `$` 없음)                |
+| `axiomweave.display.formula(x)`                                   | 위 객체와 `ProofContext`를 감싸 Markdown 수식으로 보이는 표시 객체 (`_repr_markdown_`)             |
+| `Prop._repr_latex_`, `Term._repr_latex_`                          | `$` + `latex(x)` + `$`. 셀의 마지막 식이 명제나 항이면 수식으로 보인다                             |
+| `axiomweave.language.notation.typeset(target, template, args=())` | 종, 상수, 약어의 LaTeX 틀을 등록한다 (§5.3)                                                        |
+| `Theory.check(..., trace=False)`                                  | `trace=True`이면 이 Theory에서 선언한 정리마다 증명 과정을 기록한다 (§5.5). 기본값은 기록하지 않음 |
+| `TheoremResult.trace: ProofTrace \| None`                         | 기록한 증명 과정. 기록하지 않았거나 증명 함수가 없으면 `None`                                      |
+| `CheckReport.trace(theorem) -> ProofTrace`                        | 정리 핸들이나 정규 이름으로 증명 과정을 찾는다. 기록이 없으면 `KeyError`                           |
+| `ProofTrace`, `ProofStep`                                         | 증명 과정과 그 한 단계 (§5.5). `_repr_markdown_`(§5.6)과 `__str__`(유니코드 평문)                  |
+
+- `TheoremResult.trace`는 마지막 필드로 더하며 기본값은 `None`이다. 기존 필드와 생성 방식은 바뀌지 않는다.
+- 기존 객체의 `_repr_html_`(§3)은 그대로 둔다. HTML 출력 안의 수식은 프런트엔드에 따라(예: VS Code 노트북) 그려지지 않으므로, 수식은 Markdown(`text/markdown`)과 LaTeX(`text/latex`) 출력으로만 낸다. §3의 객체를 수식으로 보려면 `formula(ctx)`처럼 감싼다. JupyterLab, Jupyter Notebook, VS Code는 Markdown 출력의 `$…$`, `$$…$$`를 수식으로 그린다.
+- `latex`는 모르는 객체에 `TypeError`를 낸다.
+
+### 5.3. 표시 등록 (`typeset`)
+
+```python
+typeset(target, template, args=())
+```
+
+| `target`                                | 접는 대상             | 예                                                             |
+| --------------------------------------- | --------------------- | -------------------------------------------------------------- |
+| 종(`Sort`)                              | 종의 기호             | `typeset(Real, r"\mathbb{R}")`                                 |
+| 상수(함수 상수, 술어 상수, 정의된 상수) | 그 상수의 적용        | `typeset(RE.sqrt, r"\sqrt{#1}")`, `typeset(fact, r"#1!")`      |
+| 약어(명제나 항을 돌려주는 Python 함수)  | 약어를 펼친 명제나 항 | `typeset(AN.tends, r"#1 \to #2", args=(Fun(Nat, Real), Real))` |
+
+- 틀의 `#k`는 k번째 인자의 표기이다. 인자의 표기가 원자가 아니면(§5.4의 우선순위) 괄호로 싼다. 단 `{#k}`처럼 중괄호 바로 안에 있으면 싸지 않는다.
+- 약어는 `args`의 종으로 만든 변수에 약어를 적용해 틀을 만들고, 명제나 항이 그 틀에 맞으면 접는다. 맞춘 인자로 약어를 다시 펼친 결과가 원래 명제와 구조적으로 같을 때만 접는다. 이는 비교의 인식(`notation.comparison`, language-spec §23.1)과 같은 방법이다.
+- 상수와 약어의 틀이 만든 표기는 명제이면 관계(§5.4의 비교와 같은 우선순위)로, 항이면 원자로 다룬다.
+- 등록은 표시에만 쓰인다. 커널, 증명, 표기의 연산(`+`, `<` 등)에는 영향이 없다. 같은 `target`을 다시 등록하면 나중 등록이 이긴다. 약어는 등록 순서대로 맞추어 보고, 처음 맞는 것을 쓴다.
+- 라이브러리는 모듈을 가져올 때 등록한다. 사용자도 자기 정의와 약어를 등록할 수 있다.
+
+라이브러리가 제공할 등록은 다음과 같다. 정확한 틀은 구현에서 정하며 아래는 비규범 예이다.
+
+| 라이브러리                       | 등록                                                                                                                 |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `axiomweave.lib.arithmetic`      | `Nat` $\mathbb{N}$, `dvd` $a \mid b$, `cong` $a \equiv b \pmod{n}$, `fact` $n!$, `power` $a^{n}$, `gcd` $\gcd(a, b)$ |
+| `num.int`, `num.rat`, `num.real` | `Int` $\mathbb{Z}$, `Rat` $\mathbb{Q}$, `Real` $\mathbb{R}$, `inv` $x^{-1}$                                          |
+| `num.real`                       | `sqrt` $\sqrt{x}$                                                                                                    |
+| `num.analysis`                   | `abs` $\lvert x \rvert$, `tends` $a \to L$, `cauchy`, `continuous_at`, `continuous_on`                               |
+
+### 5.4. LaTeX 표기 규칙
+
+명제와 항은 바깥에서 안으로 다음 순서로 표기한다. 먼저 등록된 약어(§5.3)를 맞추어 보고, 다음으로 비교(language-spec §23.1)를 인식하고, 다음으로 수 표기의 보기(`NumberSystem.view`)와 등록된 상수를 쓴다. 어느 것에도 맞지 않으면 구조 그대로 표기한다.
+
+| 대상                      | 표기                                                                                                                                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 거짓, 참                  | `\bot`, `\top` (`⊥ → ⊥`)                                                                                                                                                           |
+| `A → ⊥`                   | `\neg A`. `A`가 등식이면 `a \ne b`                                                                                                                                                 |
+| `(A → B) ∧ (B → A)`       | `A \leftrightarrow B`                                                                                                                                                              |
+| `∧`, `∨`, `→`             | `\land`, `\lor`, `\to`                                                                                                                                                             |
+| `∀`, `∃`                  | `\forall x, y \in \mathbb{R}.\ ` (연속한 같은 양화사와 같은 종은 묶는다). 종에 등록 기호가 없으면 `x : S`                                                                          |
+| 등식                      | `a = b`                                                                                                                                                                            |
+| 비교 `lt`, `le`           | `a < b`, `a \le b`                                                                                                                                                                 |
+| 수 연산                   | `a + b`, `a - b` (`a + (-b)`), `a \cdot b`, `-a`                                                                                                                                   |
+| 수 리터럴                 | 정수 `3`, `-3`. 유리수 `\frac{1}{2}`, `-\frac{1}{2}`. `Nat`의 $\mathrm{succ}^n(0)$은 `n`                                                                                           |
+| 등록된 상수와 약어        | 틀 (§5.3)                                                                                                                                                                          |
+| 등록되지 않은 상수의 적용 | `\operatorname{name}(a, b)` (짧은 이름)                                                                                                                                            |
+| 변수의 적용, λ            | `f(a)`, `\lambda x.\, t`                                                                                                                                                           |
+| 종                        | 등록 기호, 함수 종 `A \to B`, 그 밖은 `\mathrm{name}`                                                                                                                              |
+| 변수와 가정 이름          | 끝의 숫자는 아래 첨자 (`x0` → `x_{0}`, `h12` → `h_{12}`). 그리스 문자 이름은 기호 (`eps`, `epsilon` → `\varepsilon`, `delta` → `\delta`). 그 밖의 두 글자 이상 이름은 `\mathit{…}` |
+
+- 우선순위는 낮은 것부터 양화사, `\to`(오른쪽 결합), `\lor`, `\land`, `\neg`, 관계(`=`, `<`, `\le`, `\ne`, 등록된 명제 틀), `+`·`-`(왼쪽 결합), `\cdot`(왼쪽 결합), 단항 `-`, 원자(변수, 리터럴, 적용, 등록된 항 틀)이다. 우선순위가 낮은 부분식은 괄호로 싼다. 양화사의 몸체는 가능한 한 오른쪽 끝까지 이어진다.
+- 같은 `\land`나 `\lor`가 오른쪽에 겹치면 현재 평문 표기(`Prop.__str__`)와 같이 괄호로 싼다.
+- 접기는 표시만 바꾼다. 접을 수 없는 명제(예: 약어를 일부만 펼친 명제)는 펼친 대로 보인다.
+
+### 5.5. 증명 과정의 기록
+
+`thy.check(trace=True)`는 이 Theory에서 선언한 정리(가져온 Theory의 정리는 제외)마다 증명 함수가 받은 `ProofContext`에 대한 호출을 기록한다. `trace=False`(기본값)이면 기록하지 않으며 비용도 없다.
+
+**단계.** 증명 함수가 그 `ProofContext`에 직접 호출한, 목표를 바꾸는 전술 하나가 한 단계이다.
+
+| 구분                        | 메서드                                                                                                                                                                                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 단계로 기록 (목표를 바꿈)   | `intro`, `split`, `left`, `right`, `cases`, `exfalso`, `apply`, `exact`, `assumption`, `have`, `exists`, `obtain`, `rfl`, `rewrite`, `induction`, `funext`, `propext`, `auto`, `prove`, `ring`, `linarith`, `norm_num`, `decide`, `interval_cases` |
+| 출처로만 기록 (사실을 만듦) | `thm`, `spec`, `mp`, `and_intro`, `and_left`, `and_right`, `or_inl`, `or_inr`, `absurd`, `refl`, `symm`, `trans`, `congr`, `subst`, `lift`, `ring_eq`, `eval_num`                                                                                  |
+| 기록하지 않음               | `goals`, `finish`, `focus`, `search`, `counterexample`                                                                                                                                                                                             |
+
+- 자동 전술(`auto`, `prove`, `ring`, `linarith` 등)은 한 단계이다. 그 안에서 일어나는 호출은 기록하지 않는다.
+- 사실을 만드는 호출은 단계가 아니다. 그 사실이 단계의 인자로 쓰이면 출처를 함께 보인다. 출처는 선언의 짧은 이름(`add_zero`), 가정 이름(`h1`), 또는 호출의 식(`spec(add_zero, x0)`, `mp(h1, h2)`)이다.
+- `focus` 안의 단계도 차례대로 이어서 기록한다.
+
+```python
+@dataclass(frozen=True)
+class ProofStep:
+    index: int                        # 1부터
+    tactic: str                       # 메서드 이름, 예: "intro"
+    arguments: tuple[Term | Prop | str, ...]  # 항·명제는 그대로, 사실은 출처, 그 밖은 repr
+    line: int | None                  # 증명 함수 파일에서의 호출 줄
+    before: GoalView                  # 전술이 작용한 목표 (현재 목표)
+    after: tuple[GoalView, ...]       # 전술 뒤의 열린 목표 전체 (현재 목표가 먼저)
+    error: str | None = None          # 이 단계에서 예외가 났으면 그 메시지
+
+@dataclass(frozen=True)
+class ProofTrace:
+    theorem: str                      # 정규 이름
+    statement: Prop
+    status: Status                    # 그 정리의 최종 상태
+    steps: tuple[ProofStep, ...]
+```
+
+- 전술이 예외를 내면 그 호출이 마지막 단계가 되고 `error`에 메시지가 남는다 (`REJECTED`). 증명이 열린 목표를 남긴 채 끝나면 마지막 단계의 `after`가 그 목표들이다 (`UNPROVEN`).
+- 커널 단계에서 거부된 정리(`REJECTED`)도 기록은 남는다. 상태는 `status`로 구분한다.
+- 기록은 목표 객체의 참조만 모으므로(명제는 불변) 메모리 비용은 단계 수에 비례한다.
+
+### 5.6. 노트북 표시
+
+`ProofTrace._repr_markdown_`은 다음 형태의 Markdown을 낸다.
+
+1. 머리: 정리 이름(코드), 상태, 그리고 정리의 명제를 블록 수식(`$$…$$`)으로 보인다.
+2. 단계마다 번호 목록의 한 항목: 전술 이름(코드)과 인자, 줄 번호를 보이고, 그 뒤에 결과를 보인다. 인자 중 항과 명제는 인라인 수식(`$…$`)으로, 사실의 출처와 그 밖의 값은 코드로 보인다 (예: `exact` `spec(add_zero, x0)`, `exists` $\frac{1}{2}$).
+   - 목표 수가 줄고 새 목표가 없으면 "목표를 닫음"이라고 적는다.
+   - 새로 생긴 목표마다 블록 수식 `가정들 \vdash 목표`를 보인다. 가정은 `before`에 없던 것만 보인다. 새 변수는 `x \in \mathbb{R}`, 새 가정은 `h_{1} : x < y` 꼴이며 `,\ `로 잇는다.
+   - `error`가 있으면 "실패"와 메시지를 보인다.
+3. 끝: 열린 목표가 없으면 "증명 완료", 있으면 남은 목표를 보인다.
+
+`__str__`은 같은 구조를 유니코드 평문으로 보인다. `formula(ctx)`는 `ProofContext`의 열린 목표를 목표마다 블록 수식으로 보인다 (모든 가정 포함).
+
+### 5.7. 예 (비규범)
+
+```python
+from axiomweave.display import latex
+
+x, y = Var("x", Real), Var("y", Real)
+
+@thy.theorem
+def step_up() -> Prop:
+    return ForAll([x, y], Implies(x < y, x < y + 1))
+
+@thy.proof(step_up)
+def _(ctx: ProofContext) -> None:
+    ctx.intro()
+    ctx.intro()
+    ctx.intro()
+    ctx.linarith()
+
+report = thy.check(trace=True)
+latex(step_up.statement)   # '\forall x, y \in \mathbb{R}.\ x < y \to x < y + 1'
+report.trace(step_up)      # 셀의 마지막 식: 아래 Markdown으로 표시된다
+```
+
+```markdown
+**`demo.step_up`** · VERIFIED
+
+$$\forall x, y \in \mathbb{R}.\ x < y \to x < y + 1$$
+
+1. `intro` · 9행
+   $$x \in \mathbb{R} \vdash \forall y \in \mathbb{R}.\ x < y \to x < y + 1$$
+2. `intro` · 10행
+   $$y \in \mathbb{R} \vdash x < y \to x < y + 1$$
+3. `intro` · 11행
+   $$h_{1} : x < y \vdash x < y + 1$$
+4. `linarith` · 12행 · 목표를 닫음
+
+증명 완료
+```
+
+### 5.8. 검사
+
+- `latex`는 논리 연결사, 양화사 묶기, 비교, 수 연산, 리터럴, 등록된 상수와 약어, 괄호 규칙, 이름 규칙마다 기대 문자열을 비교하는 단위 테스트로 확인한다.
+- 증명 과정은 수동 증명, 자동 전술, 실패한 전술, 열린 목표가 남는 증명에 대해 단계 수, 전술 이름, 목표, 상태를 확인한다. `trace=False`이면 모든 `TheoremResult.trace`가 `None`이고 검사 결과와 인증서가 `trace=True`일 때와 같음을 확인한다.
+- `examples/notebooks/tour.ipynb`에 증명 과정 표시 셀을 더하고, 노트북 테스트(§3.3)가 그 셀의 출력에 `text/markdown`이 있음을 확인한다.
+
+### 5.9. 범위 밖
+
+- 자연 연역 증명 트리나 인증서의 규칙 단위 표시, 자동 전술 내부 단계의 표시는 포함하지 않는다.
+- HTML 표(§3) 안의 수식, PDF·이미지 내보내기, 명령행(`axw check`)과 언어 서버(§4)의 단계 표시는 포함하지 않는다.
+- 긴 수식의 줄바꿈은 프런트엔드에 맡긴다.
