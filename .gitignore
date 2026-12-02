@@ -9,3 +9,6 @@ wheels/
 # Virtual environments
 .venv
 PROMPTS.md
+
+# Local Jupyter notebooks
+/notebooks/

@@ -29,17 +29,17 @@
 
 ## 2. 문서 체계
 
-| 문서                                        | 역할                                                     | 상태   |
-| ------------------------------------------- | -------------------------------------------------------- | ------ |
-| `docs/specification.md` (이 문서)           | 명세 개요, 공통 용어, 핵심 설계 결정, 적합성 기준        | 초안   |
-| [`docs/logic-spec.md`](logic-spec.md)       | 타입·항 문법, 판단(Judgment), 추론 규칙, 공리 체계       | 초안   |
-| [`docs/kernel-spec.md`](kernel-spec.md)     | 증명 객체 및 인증서 형식, 검증 알고리즘, 환경, 신뢰 기반 | 초안   |
-| [`docs/language-spec.md`](language-spec.md) | Python DSL 표면 문법, Elaboration, 전술 인터페이스       | 초안   |
-| [`docs/interop-spec.md`](interop-spec.md)   | 외부 시스템 연계: Lean 4 내보내기와 교차 검증            | 초안   |
-| [`docs/ai-spec.md`](ai-spec.md)             | 자동화(AxiomAI): 명제 논리 결정 절차와 이후 탐색          | 초안   |
+| 문서                                        | 역할                                                          | 상태   |
+| ------------------------------------------- | ------------------------------------------------------------- | ------ |
+| `docs/specification.md` (이 문서)           | 명세 개요, 공통 용어, 핵심 설계 결정, 적합성 기준             | 초안   |
+| [`docs/logic-spec.md`](logic-spec.md)       | 타입·항 문법, 판단(Judgment), 추론 규칙, 공리 체계            | 초안   |
+| [`docs/kernel-spec.md`](kernel-spec.md)     | 증명 객체 및 인증서 형식, 검증 알고리즘, 환경, 신뢰 기반      | 초안   |
+| [`docs/language-spec.md`](language-spec.md) | Python DSL 표면 문법, Elaboration, 전술 인터페이스            | 초안   |
+| [`docs/interop-spec.md`](interop-spec.md)   | 외부 시스템 연계: Lean 4 내보내기와 교차 검증                 | 초안   |
+| [`docs/ai-spec.md`](ai-spec.md)             | 자동화(AxiomAI): 명제 논리 결정 절차와 이후 탐색              | 초안   |
 | [`docs/tooling-spec.md`](tooling-spec.md)   | 도구: 인증서 의존 그래프(AxiomGraph), Jupyter 표시, 언어 서버 | 초안   |
-| [`docs/proposal.md`](proposal.md)           | 개발 배경과 장기 목표 (비규범적)                         | 작성됨 |
-| [`README.md`](../README.md)                 | 프로젝트 소개 및 개발 환경 (비규범적)                    | 작성됨 |
+| [`docs/proposal.md`](proposal.md)           | 개발 배경과 장기 목표 (비규범적)                              | 작성됨 |
+| [`README.md`](../README.md)                 | 프로젝트 소개 및 개발 환경 (비규범적)                         | 작성됨 |
 
 ### 2.1. 우선순위
 
@@ -155,17 +155,17 @@ v0.1 커널은 단순 타입 이론 중 다음 단편만 수용해야 한다.
 
 다음 순서로 단편을 확장한다. 각 단계는 `logic-spec.md` 개정, 실패 사례 테스트 추가, 커널 검토를 거친 뒤에만 커널에 반영해야 한다.
 
-| 단계 | 추가 내용                                          | 로드맵    | 명세 상태                                                                              |
-| ---- | -------------------------------------------------- | --------- | -------------------------------------------------------------------------------------- |
-| L0   | 직관주의 명제 논리 (이 문서의 v0.1 단편)           | M1–M2     | 확정, 구현됨                                                                           |
-| L1   | 람다 추상, 기본 타입, 전칭·존재 양화사 (일차 단편) | M3        | 확정, 구현됨 ([logic-spec.md §12](logic-spec.md#12-단편-l1-일차-술어-논리)) |
-| L2   | 등식과 등식 추론                                   | M3        | 확정, 구현됨 ([logic-spec.md §13](logic-spec.md#13-단편-l2-등식))                                                                                 |
-| L3   | 자연수와 귀납 원리 (표준 산술 공리)                | M3        | 확정, 구현됨 ([logic-spec.md §14](logic-spec.md#14-단계-l3-자연수와-귀납)) |
-| L2S  | 공리·정리의 종 매개변수 (L5 다형성 가운데 종 스키마만) | 이후      | 확정, 구현됨 ([logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수)) |
-| L2D  | 정의 선언: 명시 정의와 `Nat`의 원시 재귀 정의 (보존적 확장) | M8        | 확정, 구현됨 ([logic-spec.md §17](logic-spec.md#17-단편-l2d-정의)) |
-| L4   | 고차 논리 (양화 대상을 함수·명제 타입으로 확장)    | M11       | 확정, 구현됨 ([logic-spec.md §18](logic-spec.md#18-단편-l4-고차-논리)) |
-| L4T  | 타입 정의와 상수 명세 (M12의 수 체계 구성)          | M12       | 확정, 구현됨 (M12b, [logic-spec.md §19](logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)) |
-| L5   | 다형성, 귀납적 자료형, 의존 타입                   | 장기 연구 | 미작성                                                                                 |
+| 단계 | 추가 내용                                                   | 로드맵    | 명세 상태                                                                                      |
+| ---- | ----------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
+| L0   | 직관주의 명제 논리 (이 문서의 v0.1 단편)                    | M1–M2     | 확정, 구현됨                                                                                   |
+| L1   | 람다 추상, 기본 타입, 전칭·존재 양화사 (일차 단편)          | M3        | 확정, 구현됨 ([logic-spec.md §12](logic-spec.md#12-단편-l1-일차-술어-논리))                    |
+| L2   | 등식과 등식 추론                                            | M3        | 확정, 구현됨 ([logic-spec.md §13](logic-spec.md#13-단편-l2-등식))                              |
+| L3   | 자연수와 귀납 원리 (표준 산술 공리)                         | M3        | 확정, 구현됨 ([logic-spec.md §14](logic-spec.md#14-단계-l3-자연수와-귀납))                     |
+| L2S  | 공리·정리의 종 매개변수 (L5 다형성 가운데 종 스키마만)      | 이후      | 확정, 구현됨 ([logic-spec.md §15](logic-spec.md#15-단편-l2s-종-매개변수))                      |
+| L2D  | 정의 선언: 명시 정의와 `Nat`의 원시 재귀 정의 (보존적 확장) | M8        | 확정, 구현됨 ([logic-spec.md §17](logic-spec.md#17-단편-l2d-정의))                             |
+| L4   | 고차 논리 (양화 대상을 함수·명제 타입으로 확장)             | M11       | 확정, 구현됨 ([logic-spec.md §18](logic-spec.md#18-단편-l4-고차-논리))                         |
+| L4T  | 타입 정의와 상수 명세 (M12의 수 체계 구성)                  | M12       | 확정, 구현됨 (M12b, [logic-spec.md §19](logic-spec.md#19-단편-l4t-타입-정의와-상수-명세-m12a)) |
+| L5   | 다형성, 귀납적 자료형, 의존 타입                            | 장기 연구 | 미작성                                                                                         |
 
 L1은 양화사를 상수 $\forall_S$, $\exists_S$와 람다 추상으로 표현하되 커널이 정규 항(람다는 양화사 인자로만 등장)만 받도록 하여, 일반 β·η 변환 없이 항의 동등성을 α-동치로 유지한다. 종과 상수는 Theory 선언으로 도입하고, 커널 인코딩은 de Bruijn 인덱스를 사용한다.
 
@@ -290,23 +290,23 @@ v0.1 구현은 다음을 모두 만족해야 한다.
 
 2026-11-29 기준으로 각 기준과 그것을 확인하는 테스트는 다음과 같다. 모든 테스트가 통과한다. 이 표는 기준의 충족을 추적하기 위한 것이며, 건전성의 증명이 아니다.
 
-| 기준 | 확인하는 테스트 |
-| ---- | --------------- |
-| 1. §4.2의 모든 추론 규칙 | `tests/unit/test_kernel_accepts.py` (규칙마다 수락 사례), `tests/unit/test_propositional.py` (정리 34개) |
-| 2. 인증서 저장과 별도 프로세스 재검증 | `tests/integration/test_cli.py::test_verify_exported_certificate` (`axw verify`를 새 프로세스로 실행) |
-| 3. 잘못된 증명 거부 | `tests/soundness/test_kernel_rejects.py` (아래), L1·L2는 `test_kernel_l1_rejects.py`, `test_kernel_l2_rejects.py` |
+| 기준                                  | 확인하는 테스트                                                                                                   |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1. §4.2의 모든 추론 규칙              | `tests/unit/test_kernel_accepts.py` (규칙마다 수락 사례), `tests/unit/test_propositional.py` (정리 34개)          |
+| 2. 인증서 저장과 별도 프로세스 재검증 | `tests/integration/test_cli.py::test_verify_exported_certificate` (`axw verify`를 새 프로세스로 실행)             |
+| 3. 잘못된 증명 거부                   | `tests/soundness/test_kernel_rejects.py` (아래), L1·L2는 `test_kernel_l1_rejects.py`, `test_kernel_l2_rejects.py` |
 
-| 실패 유형          | 거부 테스트 (`tests/soundness/test_kernel_rejects.py`) | 오류 코드 |
-| ------------------ | ------------------------------------------------------ | --------- |
-| 규칙 전제 불일치   | `test_rule_premise_mismatch`, `test_main_connective_mismatch`, `test_or_elimination_branches_must_agree` | `E_RULE_MISMATCH` |
-| 해제되지 않은 가정 | `test_undischarged_hypothesis` | `E_HYP_UNKNOWN` |
-| 잘못된 가정 참조   | `test_hypothesis_out_of_scope`, `test_hypothesis_name_not_fresh` | `E_HYP_UNKNOWN`, `E_HYP_NOT_FRESH` |
-| 결론 불일치        | `test_conclusion_mismatch` | `E_CONCLUSION_MISMATCH` |
-| 타입 오류          | `test_type_error_wrong_arity`, `test_type_error_reserved_atom_name` | `E_FORMAT`, `E_NAME` |
-| 단편 위반          | `test_fragment_violation` | `E_FRAGMENT` |
-| 미검증 정리 참조   | `test_reference_to_rejected_theorem` | `E_UNKNOWN_DECL` |
-| 순환 참조          | `test_self_reference`, `test_reference_to_later_declaration` | `E_UNKNOWN_DECL` |
-| 미등록 공리        | `test_unlisted_axiom`, `test_axiom_with_standard_name_but_other_statement`, `test_classical_axiom_needs_policy` | `E_AXIOM_NOT_ALLOWED` |
+| 실패 유형          | 거부 테스트 (`tests/soundness/test_kernel_rejects.py`)                                                                                                                          | 오류 코드                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 규칙 전제 불일치   | `test_rule_premise_mismatch`, `test_main_connective_mismatch`, `test_or_elimination_branches_must_agree`                                                                        | `E_RULE_MISMATCH`                      |
+| 해제되지 않은 가정 | `test_undischarged_hypothesis`                                                                                                                                                  | `E_HYP_UNKNOWN`                        |
+| 잘못된 가정 참조   | `test_hypothesis_out_of_scope`, `test_hypothesis_name_not_fresh`                                                                                                                | `E_HYP_UNKNOWN`, `E_HYP_NOT_FRESH`     |
+| 결론 불일치        | `test_conclusion_mismatch`                                                                                                                                                      | `E_CONCLUSION_MISMATCH`                |
+| 타입 오류          | `test_type_error_wrong_arity`, `test_type_error_reserved_atom_name`                                                                                                             | `E_FORMAT`, `E_NAME`                   |
+| 단편 위반          | `test_fragment_violation`                                                                                                                                                       | `E_FRAGMENT`                           |
+| 미검증 정리 참조   | `test_reference_to_rejected_theorem`                                                                                                                                            | `E_UNKNOWN_DECL`                       |
+| 순환 참조          | `test_self_reference`, `test_reference_to_later_declaration`                                                                                                                    | `E_UNKNOWN_DECL`                       |
+| 미등록 공리        | `test_unlisted_axiom`, `test_axiom_with_standard_name_but_other_statement`, `test_classical_axiom_needs_policy`                                                                 | `E_AXIOM_NOT_ALLOWED`                  |
 | 인증서 변조        | `test_tampered_bundle_hash`, `test_tampered_declaration_with_all_hashes_recomputed`, `test_tampered_reference_hash`, `test_tampered_axiom_list`, `test_hidden_axiom_dependency` | `E_HASH_MISMATCH`, `E_AXIOMS_MISMATCH` |
 
 - v0.1의 범위를 넘어 구현된 단편(L1, L2)과 단계(L3)의 거부 사례는 각 단편의 건전성 테스트에 있으며, 커널 검사는 변이 시험(검사를 하나씩 끈 커널이 테스트에서 실패하는지 확인)으로 점검하였다.
@@ -315,23 +315,23 @@ v0.1 구현은 다음을 모두 만족해야 한다.
 
 하위 명세에서 다음을 확정해야 한다.
 
-| 항목                                           | 확정 문서          | 상태                                                                                                                                                        |
-| ---------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| β·η 변환 및 정의 전개(δ)의 v0.1 포함 여부      | `logic-spec.md`    | 확정: 미포함, 구문적 동일성 ([§2](logic-spec.md#2-설계-결정-요약))                                                                                          |
-| 가정 이름의 해제 및 약화 규칙의 정확한 형식    | `logic-spec.md`    | 확정: 신선한 이름 강제, 약화는 $\mathrm{Hyp}$에 내장                                                                                                        |
-| v0.1 환경에서 정의(Definition) 선언 지원 여부  | `logic-spec.md`    | 확정: 미지원, 파생 연산자는 커널 밖 축약 표기                                                                                                               |
-| 고전 원리 공리 스키마의 표현 방식              | `logic-spec.md`    | 확정: 균일 치환으로 인스턴스화하는 공리 스키마                                                                                                              |
-| 이름 표현 방식 (이름, de Bruijn 등)            | `kernel-spec.md`   | L0 확정: 이름 기반 ([§2](kernel-spec.md#2-설계-결정-요약)). L1 확정: 속박 변수는 de Bruijn 인덱스 ([§13](kernel-spec.md#13-단편-l1-인코딩과-검사)) |
-| L1 양화사 표현, 종·상수 선언, 스키마 술어 변수 | `logic-spec.md`    | L1 확정 ([§12](logic-spec.md#12-단편-l1-일차-술어-논리))                                                                                 |
-| L2 등식 표현, 반사·대입 규칙, 등식 전술          | `logic-spec.md`    | L2 확정 ([§13](logic-spec.md#13-단편-l2-등식)) |
-| L3 자연수: 공리적 표준 Theory `arith`, 귀납 공리 스키마 | `logic-spec.md`    | L3 확정 ([§14](logic-spec.md#14-단계-l3-자연수와-귀납)) |
-| 종에 대한 스키마(다형성)                       | `logic-spec.md`    | 확정: L2S의 종 매개변수 ([§15](logic-spec.md#15-단편-l2s-종-매개변수)). 다형 상수·종은 미결 ([§16](logic-spec.md#16-확장-시-유의-사항)) |
-| 매개변수를 받는 정리 선언                      | `language-spec.md` | 미결: L1에 포함하지 않음 ([§16](language-spec.md#16-확장-시-유의-사항))                                                                              |
-| 증명 객체 인코딩 (도출 트리 또는 증명 항)      | `kernel-spec.md`   | 확정: 규칙 태그 도출 트리 ([§5](kernel-spec.md#5-도출-트리-인코딩))                                                                                         |
-| 인증서 직렬화 형식과 해시 알고리즘             | `kernel-spec.md`   | 확정: 자기완결 번들, 정규 JSON, SHA-256 ([§6–7](kernel-spec.md#6-인증서-번들))                                                                              |
-| 허용 공리 목록의 형식과 전달 방식              | `kernel-spec.md`   | 확정: 이름→선언 해시 사상, 검증자가 지정 ([§9](kernel-spec.md#9-허용-공리-정책))                                                                            |
-| 명제 원자·가정 이름의 구문                     | `kernel-spec.md`   | 확정: ASCII 식별자 ([§3](kernel-spec.md#3-이름-구문))                                                                                                       |
-| DSL 연산자 대응과 v0.1 전술 목록               | `language-spec.md` | 확정 ([§4](language-spec.md#4-명제), [§6](language-spec.md#6-증명-문맥))                                                                                    |
+| 항목                                                    | 확정 문서          | 상태                                                                                                                                               |
+| ------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| β·η 변환 및 정의 전개(δ)의 v0.1 포함 여부               | `logic-spec.md`    | 확정: 미포함, 구문적 동일성 ([§2](logic-spec.md#2-설계-결정-요약))                                                                                 |
+| 가정 이름의 해제 및 약화 규칙의 정확한 형식             | `logic-spec.md`    | 확정: 신선한 이름 강제, 약화는 $\mathrm{Hyp}$에 내장                                                                                               |
+| v0.1 환경에서 정의(Definition) 선언 지원 여부           | `logic-spec.md`    | 확정: 미지원, 파생 연산자는 커널 밖 축약 표기                                                                                                      |
+| 고전 원리 공리 스키마의 표현 방식                       | `logic-spec.md`    | 확정: 균일 치환으로 인스턴스화하는 공리 스키마                                                                                                     |
+| 이름 표현 방식 (이름, de Bruijn 등)                     | `kernel-spec.md`   | L0 확정: 이름 기반 ([§2](kernel-spec.md#2-설계-결정-요약)). L1 확정: 속박 변수는 de Bruijn 인덱스 ([§13](kernel-spec.md#13-단편-l1-인코딩과-검사)) |
+| L1 양화사 표현, 종·상수 선언, 스키마 술어 변수          | `logic-spec.md`    | L1 확정 ([§12](logic-spec.md#12-단편-l1-일차-술어-논리))                                                                                           |
+| L2 등식 표현, 반사·대입 규칙, 등식 전술                 | `logic-spec.md`    | L2 확정 ([§13](logic-spec.md#13-단편-l2-등식))                                                                                                     |
+| L3 자연수: 공리적 표준 Theory `arith`, 귀납 공리 스키마 | `logic-spec.md`    | L3 확정 ([§14](logic-spec.md#14-단계-l3-자연수와-귀납))                                                                                            |
+| 종에 대한 스키마(다형성)                                | `logic-spec.md`    | 확정: L2S의 종 매개변수 ([§15](logic-spec.md#15-단편-l2s-종-매개변수)). 다형 상수·종은 미결 ([§16](logic-spec.md#16-확장-시-유의-사항))            |
+| 매개변수를 받는 정리 선언                               | `language-spec.md` | 미결: L1에 포함하지 않음 ([§16](language-spec.md#16-확장-시-유의-사항))                                                                            |
+| 증명 객체 인코딩 (도출 트리 또는 증명 항)               | `kernel-spec.md`   | 확정: 규칙 태그 도출 트리 ([§5](kernel-spec.md#5-도출-트리-인코딩))                                                                                |
+| 인증서 직렬화 형식과 해시 알고리즘                      | `kernel-spec.md`   | 확정: 자기완결 번들, 정규 JSON, SHA-256 ([§6–7](kernel-spec.md#6-인증서-번들))                                                                     |
+| 허용 공리 목록의 형식과 전달 방식                       | `kernel-spec.md`   | 확정: 이름→선언 해시 사상, 검증자가 지정 ([§9](kernel-spec.md#9-허용-공리-정책))                                                                   |
+| 명제 원자·가정 이름의 구문                              | `kernel-spec.md`   | 확정: ASCII 식별자 ([§3](kernel-spec.md#3-이름-구문))                                                                                              |
+| DSL 연산자 대응과 v0.1 전술 목록                        | `language-spec.md` | 확정 ([§4](language-spec.md#4-명제), [§6](language-spec.md#6-증명-문맥))                                                                           |
 
 ## 10. 변경 관리
 

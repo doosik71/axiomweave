@@ -32,7 +32,16 @@ symbolic = ["sympy"]
 smt = ["z3-solver"]
 
 [dependency-groups]
-dev = ["pytest", "pytest-cov", "hypothesis", "ruff", "mypy", "sympy", "z3-solver"]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "hypothesis",
+    "ruff",
+    "mypy",
+    "sympy",
+    "z3-solver",
+    "jupyter>=1.1.1",
+]
 
 [tool.ruff]
 line-length = 100
