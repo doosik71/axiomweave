@@ -46,6 +46,9 @@ def test_the_limit_laws_are_verified(report) -> None:  # type: ignore[no-untyped
         "tends_mul",
         "tends_inv",
         "tends_div",
+        "tends_cauchy",
+        "cauchy_tends",
+        "cauchy_iff_tends",
     ):
         assert own[name].status.name == "VERIFIED", name
     without_em = {n for n, r in own.items() if not (r.axioms and "classical.em" in r.axioms)}
@@ -66,6 +69,9 @@ def test_abbreviations_check_sorts() -> None:
         AN.tends(s, n)
     with pytest.raises(AxwTypeError):
         AN.eventually(s)
+    with pytest.raises(AxwTypeError):
+        AN.cauchy(Var("x", Real))
+    assert AN.cauchy(s).tag == "forall"
     assert AN.tends(Lam(n, Var("x", Real)), Var("x", Real)).tag == "forall"
 
 

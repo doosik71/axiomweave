@@ -5,13 +5,15 @@ Run: uv run axw check examples/numbers/analysis.py --policy extensional
 `num.analysis` defines convergence of real sequences by ε–N, as an abbreviation
 (`tends(s, l)`), and proves uniqueness of limits and the limit laws for constants, sums,
 differences, products, inverses and quotients (the denominator's limit must not be 0).
+Every Cauchy sequence converges (`cauchy_tends`), to the least upper bound of its eventual
+lower bounds, without choice.
 """
 
-from axiomweave import Eq, ForAll, Lam, ProofContext, Prop, Theory, Var
+from axiomweave import Eq, Exists, ForAll, Lam, ProofContext, Prop, Theory, Var
 from axiomweave.lib.arithmetic.peano import Nat
 from axiomweave.lib.numbers import analysis as AN
 from axiomweave.lib.numbers import real as RE
-from axiomweave.lib.numbers.analysis import Seq, tends
+from axiomweave.lib.numbers.analysis import Seq, cauchy, tends
 from axiomweave.lib.numbers.rational import Rat
 from axiomweave.lib.numbers.real import Real
 
@@ -89,3 +91,34 @@ def _prove_constant_limit(ctx: ProofContext) -> None:
     h = ctx.intro()
     unique = ctx.spec(ctx.thm(AN.tends_unique), Lam(n, c0), l0, c0)
     ctx.exact(ctx.mp(ctx.mp(unique, h), ctx.spec(ctx.thm(AN.tends_const), c0)))
+
+
+@thy.theorem
+def cauchy_sum() -> Prop:
+    """The sum of two Cauchy sequences is Cauchy (through their limits)."""
+    total = Lam(n, RE.add(s(n), t(n)))
+    return ForAll([s, t], cauchy(s) >> (cauchy(t) >> cauchy(total)))
+
+
+@thy.proof(cauchy_sum)
+def _prove_cauchy_sum(ctx: ProofContext) -> None:
+    s0, t0 = ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    l0, first = ctx.obtain(ctx.mp(ctx.spec(ctx.thm(AN.cauchy_tends), s0), h1))
+    m0, second = ctx.obtain(ctx.mp(ctx.spec(ctx.thm(AN.cauchy_tends), t0), h2))
+    total = ctx.mp(ctx.mp(ctx.spec(ctx.thm(AN.tends_add), s0, t0, l0, m0), first), second)
+    sums = Lam(n, RE.add(s0(n), t0(n)))
+    ctx.exact(ctx.mp(ctx.spec(ctx.thm(AN.tends_cauchy), sums, RE.add(l0, m0)), total))
+
+
+@thy.theorem
+def has_limit_of_cauchy() -> Prop:
+    """A Cauchy sequence has a limit (one half of `cauchy_iff_tends`)."""
+    return ForAll(s, cauchy(s) >> Exists(L, tends(s, L)))
+
+
+@thy.proof(has_limit_of_cauchy)
+def _prove_has_limit_of_cauchy(ctx: ProofContext) -> None:
+    s0 = ctx.intro()
+    both = ctx.spec(ctx.thm(AN.cauchy_iff_tends), s0)
+    ctx.exact(ctx.and_left(both))

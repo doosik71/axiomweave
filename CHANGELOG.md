@@ -4,6 +4,11 @@
 
 ## 미배포 (Unreleased)
 
+### 기초 해석학 2단계 (M12e)
+
+- `num.analysis` ([language-spec §22](docs/language-spec.md#22-기초-해석학-라이브러리-m12e)): 코시 수열 `cauchy`(약어), 수렴하는 수열은 코시(`tends_cauchy`), 코시 수열은 수렴(`cauchy_tends`), 둘의 동치 `cauchy_iff_tends`. 극한은 결국 하계인 실수들의 최소 상계이며 `lub_exists`에서 선택 없이 얻는다.
+- 예제에 코시 수열의 합과 코시 수열의 극한을 더하였다.
+
 ### 기초 해석학 1단계 (M12e)
 
 - 라이브러리 `num.analysis` ([language-spec §22](docs/language-spec.md#22-기초-해석학-라이브러리-m12e)): 절댓값 `abs`(상수 명세 $|x| = x^+ + x^-$)와 삼각 부등식·곱셈성, 수열의 수렴 `tends`와 `eventually`(커널 밖의 약어), 극한의 유일성, 상수·합·부호·차·곱·역수·몫의 극한 법칙(역수와 몫은 분모의 극한이 0이 아닐 때). 실수의 순서 보조 정리(`lt_trans`, `lt_or_le`, `add_lt_add`, `mul_lt_mul`, `inv_pos`, `scale_exists` 등)를 함께 둔다.

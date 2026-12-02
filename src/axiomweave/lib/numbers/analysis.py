@@ -10,7 +10,7 @@ laws of `num.real`), and the axiom dependencies show where.
 from collections.abc import Sequence
 from typing import Any
 
-from axiomweave import Eq, Exists, ForAll, Fun, Lam, Prop, Term, Theory, Var
+from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Term, Theory, Var
 from axiomweave.errors import AxwTypeError
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.lib.arithmetic import order as NO
@@ -1219,3 +1219,219 @@ def _prove_tends_div(ctx: ProofContext) -> None:
     h1, h2, nonzero = ctx.intro(), ctx.intro(), ctx.intro()
     flipped = _use(ctx, tends_inv, (t0, m0), h2, nonzero)
     ctx.exact(_use(ctx, tends_mul, (s0, Lam(_n, inv(as_term(t0(_n)))), l0, inv(m0)), h1, flipped))
+
+
+# === step 2: Cauchy completeness ================================================================
+#
+# A Cauchy sequence converges to the least upper bound of its eventual lower bounds
+# S = {x | eventually x ≤ s n} (its lim inf). S is not empty and bounded above because a Cauchy
+# sequence is eventually within 1 of one of its terms; `lub_exists` gives the bound without
+# choice, and the Cauchy condition at ε/2 puts it within ε of the tail.
+
+
+@analysis.theorem
+def abs_sub_lt() -> Prop:
+    """|x − y| < e gives x < y + e and y < x + e."""
+    return ForAll([x, y, e], lt(abs_(sub(x, y)), e) >> (lt(x, add(y, e)) & lt(y, add(x, e))))
+
+
+@analysis.proof(abs_sub_lt)
+def _prove_abs_sub_lt(ctx: ProofContext) -> None:
+    x0, y0, e0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h = ctx.intro()
+    diff = sub(x0, y0)
+    above = _use(ctx, lt_of_le_of_lt, (diff, abs_(diff), e0), _law(ctx, le_abs, diff), h)
+    below = _use(ctx, lt_of_le_of_lt, (neg(diff), abs_(diff), e0), _law(ctx, neg_le_abs, diff), h)
+    first = lt_by(ctx, x0, add(y0, e0), sub(e0, diff), gap_pos(ctx, diff, e0, above))
+    second = lt_by(ctx, y0, add(x0, e0), sub(e0, neg(diff)), gap_pos(ctx, neg(diff), e0, below))
+    ctx.exact(ctx.and_intro(first, second))
+
+
+@analysis.theorem
+def abs_sub_le_of() -> Prop:
+    """x ≤ y + e and y ≤ x + e give |x − y| ≤ e."""
+    return ForAll([x, y, e], le(x, add(y, e)) >> (le(y, add(x, e)) >> le(abs_(sub(x, y)), e)))
+
+
+@analysis.proof(abs_sub_le_of)
+def _prove_abs_sub_le_of(ctx: ProofContext) -> None:
+    x0, y0, e0 = ctx.intro(), ctx.intro(), ctx.intro()
+    h1, h2 = ctx.intro(), ctx.intro()
+    diff = sub(x0, y0)
+    gap1 = sub(add(y0, e0), x0)
+    gap2 = sub(add(x0, e0), y0)
+    above = le_by(ctx, diff, e0, gap1, gap_nonneg(ctx, x0, add(y0, e0), h1))
+    below = le_by(ctx, neg(diff), e0, gap2, gap_nonneg(ctx, y0, add(x0, e0), h2))
+    ctx.exact(_use(ctx, abs_le, (diff, e0), above, below))
+
+
+def _nat_le(lo: Term, hi: Term, *avoid: Term) -> Prop:
+    """lo ≤ hi on Nat, ∃k. lo + k = hi (k avoids the names of `avoid`)."""
+    gap = _var("k", Nat, lo, hi, *avoid)
+    return Exists(gap, Eq(PE.add(lo, gap), hi))
+
+
+def cauchy(seq: Term) -> Prop:
+    """seq is Cauchy: ∀e. 0 < e → ∃N. ∀m. N ≤ m → ∀n. N ≤ n → |seq(m) − seq(n)| < e."""
+    _check_seq(seq)
+    eps = _var("e", Real, seq)
+    big = _var("N", Nat, seq)
+    m0 = _var("m", Nat, seq, big)
+    n0 = _var("n", Nat, seq, big, m0)
+    body = lt(abs_(sub(as_term(seq(m0)), as_term(seq(n0)))), eps)
+    tail = ForAll(m0, _nat_le(big, m0, seq) >> ForAll(n0, _nat_le(big, n0, seq) >> body))
+    return ForAll(eps, lt(zero, eps) >> Exists(big, tail))
+
+
+@analysis.theorem
+def tends_cauchy() -> Prop:
+    """A convergent sequence is Cauchy."""
+    return ForAll([s, L], tends(s, L) >> cauchy(s))
+
+
+@analysis.proof(tends_cauchy)
+def _prove_tends_cauchy(ctx: ProofContext) -> None:
+    s0, l0 = ctx.intro(), ctx.intro()
+    h = ctx.intro()
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    d0, d_pos, halves = half(ctx, e0, pos)
+    big, every = ctx.obtain(close(ctx, h, s0, l0, d0, d_pos)[0])
+    ctx.exists(big)
+    m0 = ctx.intro()
+    hm = ctx.intro()
+    n0 = ctx.intro()
+    hn = ctx.intro()
+    point_m, point_n = as_term(s0(m0)), as_term(s0(n0))
+    first = ctx.mp(ctx.spec(every, m0), hm)
+    second = ctx.subst(
+        _law(ctx, abs_sub_comm, point_n, l0), ctx.mp(ctx.spec(every, n0), hn)
+    )  # |L − s n| < d
+    total = _use(ctx, abs_add_lt, (sub(point_m, l0), sub(l0, point_n), d0, d0), first, second)
+    old = add(sub(point_m, l0), sub(l0, point_n))
+    ctx.exact(ctx.subst(halves, _move_abs(ctx, total, old, sub(point_m, point_n), add(d0, d0))))
+
+
+def _lower_set(seq: Term) -> Term:
+    """λw. eventually w ≤ seq(n): the eventual lower bounds of seq."""
+    w = _var("w", Real, seq)
+    n0 = _var("n", Nat, seq, w)
+    return Lam(w, eventually(Lam(n0, le(w, as_term(seq(n0))))))
+
+
+def _cauchy_at(ctx: ProofContext, every: Fact, m0: Term, hm: Fact, n0: Term, hn: Fact) -> Fact:
+    """|s m − s n| < d from the Cauchy tail ∀m. N ≤ m → ∀n. N ≤ n → …"""
+    return ctx.mp(ctx.spec(ctx.mp(ctx.spec(every, m0), hm), n0), hn)
+
+
+def _lower_member(ctx: ProofContext, seq: Term, big: Term, every: Fact, d0: Term) -> Fact:
+    """s N − d is an eventual lower bound of s, from the Cauchy tail at d after N."""
+    point = as_term(seq(big))
+    value = sub(point, d0)
+    member = ctx.have(as_prop(_lower_set(seq)(value)))
+    with ctx.focus():
+        ctx.exists(big)
+        n0 = ctx.intro()
+        hn = ctx.intro()
+        near = _cauchy_at(ctx, every, n0, hn, big, _law(ctx, NO.le_refl, big))
+        other = as_term(seq(n0))
+        above = ctx.and_right(_use(ctx, abs_sub_lt, (other, point, d0), near))  # s N < s n + d
+        gap = sub(add(other, d0), point)
+        below = lt_by(ctx, value, other, gap, gap_pos(ctx, point, add(other, d0), above))
+        ctx.exact(_use(ctx, RE.le_of_lt, (value, other), below))
+    return member
+
+
+def _upper_bound(ctx: ProofContext, seq: Term, big: Term, every: Fact, d0: Term) -> Fact:
+    """s N + d bounds the eventual lower bounds of s, from the Cauchy tail at d after N."""
+    point = as_term(seq(big))
+    bound = add(point, d0)
+    upper = ctx.have(RE.is_upper(_lower_set(seq), bound))
+    with ctx.focus():
+        w0 = ctx.intro()
+        later, below = ctx.obtain(ctx.intro())  # ∀n. N′ ≤ n → w ≤ s n
+        index = PE.add(big, later)
+        after_big = _law(ctx, NO.le_add, big, later)
+        after_later = ctx.subst(
+            _law(ctx, PE.add_comm, later, big), _law(ctx, NO.le_add, later, big)
+        )
+        value = as_term(seq(index))
+        at_index = ctx.mp(ctx.spec(below, index), after_later)  # w ≤ s m
+        near = _cauchy_at(ctx, every, index, after_big, big, _law(ctx, NO.le_refl, big))
+        close_up = ctx.and_left(_use(ctx, abs_sub_lt, (value, point, d0), near))  # s m < s N + d
+        strict = _use(ctx, lt_of_le_of_lt, (w0, value, bound), at_index, close_up)
+        ctx.exact(_use(ctx, RE.le_of_lt, (w0, bound), strict))
+    return upper
+
+
+@analysis.theorem
+def cauchy_tends() -> Prop:
+    """Every Cauchy sequence of reals converges (completeness, without choice)."""
+    return ForAll(s, cauchy(s) >> Exists(L, tends(s, L)))
+
+
+@analysis.proof(cauchy_tends)
+def _prove_cauchy_tends(ctx: ProofContext) -> None:
+    s0 = ctx.intro()
+    h = ctx.intro()
+    lower = _lower_set(s0)
+    w, u_ = Var("w", Real), Var("u", Real)
+    one_pos = ctx.thm(RE.zero_lt_one)
+    first, tail = ctx.obtain(ctx.mp(ctx.spec(h, one), one_pos))
+    nonempty = ctx.have(Exists(w, as_prop(lower(w))))
+    with ctx.focus():
+        ctx.exists(sub(as_term(s0(first)), one))
+        ctx.exact(_lower_member(ctx, s0, first, tail, one))
+    bounded = ctx.have(Exists(u_, RE.is_upper(lower, u_)))
+    with ctx.focus():
+        ctx.exists(add(as_term(s0(first)), one))
+        ctx.exact(_upper_bound(ctx, s0, first, tail, one))
+    l0, sup = ctx.obtain(_use(ctx, RE.lub_exists, (lower,), nonempty, bounded))
+    is_bound, least = ctx.and_left(sup), ctx.and_right(sup)
+    ctx.exists(l0)
+    e0 = ctx.intro()
+    pos = ctx.intro()
+    d0, d_pos, halves = half(ctx, e0, pos)
+    big, every = ctx.obtain(ctx.mp(ctx.spec(h, d0), d_pos))
+    point = as_term(s0(big))
+    low = sub(point, d0)
+    below = ctx.mp(ctx.spec(is_bound, low), _lower_member(ctx, s0, big, every, d0))  # s N − d ≤ L
+    above = ctx.mp(ctx.spec(least, add(point, d0)), _upper_bound(ctx, s0, big, every, d0))
+    raised = le_by(ctx, point, add(l0, d0), sub(l0, low), gap_nonneg(ctx, low, l0, below))
+    near_sup = _use(ctx, abs_sub_le_of, (point, l0, d0), raised, above)  # |s N − L| ≤ d
+    ctx.exists(big)
+    n0 = ctx.intro()
+    hn = ctx.intro()
+    other = as_term(s0(n0))
+    near = _cauchy_at(ctx, every, n0, hn, big, _law(ctx, NO.le_refl, big))  # |s n − s N| < d
+    split = add(abs_(sub(other, point)), abs_(sub(point, l0)))
+    tri = _law(ctx, abs_add, sub(other, point), sub(point, l0))
+    z = _var("_w", Real, other, point, l0)
+    whole = add(sub(other, point), sub(point, l0))
+    tri = ctx.subst(RE.ring_eq(ctx, whole, sub(other, l0)), tri, (z, le(abs_(z), split)))
+    strict = _use(
+        ctx,
+        add_lt_add_of_lt_of_le,
+        (abs_(sub(other, point)), d0, abs_(sub(point, l0)), d0),
+        near,
+        near_sup,
+    )
+    result = _use(ctx, lt_of_le_of_lt, (abs_(sub(other, l0)), split, add(d0, d0)), tri, strict)
+    ctx.exact(ctx.subst(halves, result))
+
+
+@analysis.theorem
+def cauchy_iff_tends() -> Prop:
+    """A real sequence is Cauchy exactly when it converges."""
+    return ForAll(s, Iff(cauchy(s), Exists(L, tends(s, L))))
+
+
+@analysis.proof(cauchy_iff_tends)
+def _prove_cauchy_iff_tends(ctx: ProofContext) -> None:
+    s0 = ctx.intro()
+    ctx.split()
+    with ctx.focus():
+        ctx.exact(_law(ctx, cauchy_tends, s0))
+    with ctx.focus():
+        l0, limit = ctx.obtain(ctx.intro())
+        ctx.exact(_use(ctx, tends_cauchy, (s0, l0), limit))
