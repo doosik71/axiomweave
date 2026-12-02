@@ -103,6 +103,18 @@ class SchemaFact:
         return f"{self.ref.name} (sort parameters {', '.join(self.ref.sort_params)} undetermined)"
 
 
+def unify_sort(p: Sort, t: Sort, params: frozenset[str], mapping: dict[str, Sort]) -> bool:
+    """Match the sort `p`, whose sort parameters `params` are holes, against `t`;
+    extends `mapping` (parameter -> sort)."""
+    if p.name in params:
+        return mapping.setdefault(p.name, t) == t
+    if isinstance(p, Fun) and isinstance(t, Fun):
+        return unify_sort(p.domain, t.domain, params, mapping) and unify_sort(
+            p.codomain, t.codomain, params, mapping
+        )
+    return p == t
+
+
 def unify_sorts(
     pattern: object, target: object, params: frozenset[str], mapping: dict[str, Sort]
 ) -> bool:
@@ -110,11 +122,7 @@ def unify_sorts(
     holes; extends `mapping` (parameter -> sort). Names and shapes must agree."""
 
     def sort(p: Sort, t: Sort) -> bool:
-        if p.name in params:
-            return mapping.setdefault(p.name, t) == t
-        if isinstance(p, Fun) and isinstance(t, Fun):
-            return sort(p.domain, t.domain) and sort(p.codomain, t.codomain)
-        return p == t
+        return unify_sort(p, t, params, mapping)
 
     def term(p: Term, t: Term) -> bool:
         pn, tn = p._node, t._node
@@ -738,7 +746,8 @@ class ProofContext:
             body = f.statement
             for term in terms:
                 t = self._value(term)
-                if body.tag != "forall" or not unify_sorts(body.var, t, params, mapping):
+                # only the sorts must agree: t may be any term (a constant, an application)
+                if body.tag != "forall" or not unify_sort(body.var.sort, t.sort, params, mapping):
                     raise TacticError(f"spec: {t} does not fit {f}")
                 body = body.body
             if set(mapping) != params:

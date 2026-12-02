@@ -1023,6 +1023,11 @@ class Prop:
         """Capture-avoiding substitution of `term` for the free variable `var`."""
         return _substitute(self, {var.key: term}, {})
 
+    def subst_vars(self, pairs: Iterable[tuple[Term, Term]]) -> "Prop":
+        """Simultaneous capture-avoiding substitution of terms for free variables:
+        (a, b), (b, a) swaps a and b (repeated `subst_var` would not)."""
+        return _substitute(self, {var.key: term for var, term in pairs}, {})
+
     def abstract(self, term: Term, var: Term) -> "Prop":
         """Replace every free occurrence of `term` by the variable `var`
         (language-spec §13.3). `var` must not occur free in this proposition; bound

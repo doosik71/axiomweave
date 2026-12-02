@@ -197,6 +197,7 @@ def _terms(props: Iterable[Prop]) -> list[Term]:
 
 
 MAX_WITNESSES = 64
+MAX_COMBINATIONS = 4096  # instance combinations of one lemma's patterns
 
 
 def _function_symbols(props: Iterable[Prop]) -> list[Any]:
@@ -503,12 +504,14 @@ def _instances(p: Prop, terms: Sequence[Term]) -> list[tuple[tuple[Term, ...], P
                     subst = {}
                     if _match(pattern, t, keys, subst):
                         options.append(subst)
+                # a pattern that fits no term leaves no options, so the lemma gets no
+                # instance: a relevance filter that the provers rely on (kept on purpose)
                 choices.append(options)
                 covered |= mine
         for v in variables:
             if v.key not in covered:
                 choices.append([{v.key: t} for t in terms if t.sort == v.sort])
-        for combination in itertools.product(*choices):
+        for combination in itertools.islice(itertools.product(*choices), MAX_COMBINATIONS):
             merged: dict[VarKey, Term] = {}
             if all(
                 merged.setdefault(key, value) == value

@@ -267,7 +267,7 @@ L4 인증서의 변환과 공리 의존성 확인은 [language-spec.md §18.8](l
 - `Classical.choose`, `Classical.choice`를 쓰지 않는다. `#print axioms` 대조는 L4와 같고, 명세 매개변수는 Lean의 공리가 아니므로 의존 공리에 나타나지 않는다.
 - **결과 (2026-12-01):** [examples/logic/type_definitions.py](../examples/logic/type_definitions.py)의 인증서(선언 93개, 정리 84개)를 Lean 4.36.0이 오류 없이 검사하였고, `#print axioms`가 커널의 의존 공리와 맞으며 `Classical.choice`가 나타나지 않는다 (`tests/unit/test_typedef.py`).
 
-Z3 반례 탐색(§4)은 목표나 전제에 `typedef` 종이나 명세 상수가 있으면 `unknown`을 낸다 (수 체계 `Int`·`Rat`·`Real`은 예외로 산술로 번역한다, §4.7). 인코딩이 그 기호를 해석되지 않은 종과 함수로 다루어 T1, T2, T4와 명세 법칙을 무시하므로, 그런 모델은 §4.1의 `found` 근거를 갖지 않는다.
+Z3 반례 탐색(§4)은 목표나 전제에 `typedef` 종이나 명세 상수가 있으면 `unknown`을 낸다 (수 체계 `Int`·`Rat`·`Real`은 예외로 산술로 번역한다, §4.7). 정의(L2D)의 상수도 정의 등식을 인코딩하지 않으므로 같은 이유로 `unknown`이다 (예: 참인 `double(n) = n + n`에 가짜 반례 `double(1) = 3`을 내지 않는다). 인코딩이 그 기호를 해석되지 않은 종과 함수로 다루어 T1, T2, T4와 명세 법칙을 무시하므로, 그런 모델은 §4.1의 `found` 근거를 갖지 않는다.
 
 ## 4. SMT 반례 탐색
 
@@ -401,6 +401,7 @@ counterexample(ForAll([m, n], Eq(add(m, n), add(n, m))))   # none: ℕ에서 참
 
 - **충실성:** `Int`는 $\mathbb{Z}$, `Real`은 데데킨트 완비 순서체로 $\mathbb{R}$과 동형이므로 Z3의 정수·실수 산술과 같은 모델이다 (`Real`의 양화사도 허용). `inv`와 `abs`는 라이브러리 법칙(`inv_zero`, `mul_inv`, `abs_of_nonneg`, `abs_of_nonpos`)으로 값이 유일하게 정해지는 함수이다. `Rat`은 $\mathbb{R}$의 부분체이므로 양화사가 없는 명제만 번역하고, 모델의 `Rat` 값이 유리수일 때만 `found`이다 (무리수 값이면 `unknown`, 예: $p^2 \ne 2$).
 - 그 밖의 기호(다른 명세 상수, `sqrt`, `of_rat`, 절단 소속, Nat 항)와 `Rat`의 양화사는 `unknown`이며 이유를 적는다.
+- Z3 변수의 이름에는 종을 넣는다 (`x:num.rat.Rat`). `Rat`과 `Real`은 모두 Z3 실수이므로, 이름만 쓰면 같은 이름의 두 변수가 하나로 합쳐진다. 모델 표시는 이름이 겹칠 때만 종을 붙인다.
 - 목표 앞의 ∀는 비교로 인식되는 곳에서 멈추어 연다 (실수의 `≤`는 정의상 ∀q로 시작한다).
 - **재검산:** 양화사가 없으면 모델 값을 Python 분수로 두고 같은 인식기로 명제를 직접 계산해 확인한다 (`checked`). 확인되지 않으면 `unknown`이다.
 

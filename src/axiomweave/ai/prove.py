@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from axiomweave.core.expressions import ForAll, Prop, Term
-from axiomweave.errors import AxwError, TacticError
+from axiomweave.errors import AxwError, ProofNotFound, TacticError
 
 if TYPE_CHECKING:
     from axiomweave.language.proof import Fact, GoalView, ProofContext
@@ -180,13 +180,10 @@ def execute(ctx: "ProofContext", plan: Plan) -> None:
         except AxwError:
             ctx.auto(limit=PLAN_AUTO_LIMIT)
     elif plan.kind == "interval":
-        from axiomweave.language.proof import Fact, _hyp
-
-        _intro_prefix(ctx)
-        goal = ctx._current()
         assert plan.on is not None
-        name = next(n for n, prop in goal.context if prop == plan.on)
-        count = ctx.interval_cases(Fact(plan.on, _hyp(name), goal.names))
+        # the bound may be a hypothesis or a conjunct of one, as in _forward
+        bound = next(f for f in _hypothesis_facts(ctx) if f.prop == plan.on)
+        count = ctx.interval_cases(bound)
         for _ in range(count):
             with ctx.focus():
                 execute(ctx, plan.subs[0])
@@ -305,9 +302,7 @@ def _applicable(
             if any(v.key not in subst for v in variables):
                 continue
             terms = tuple(subst[v.key] for v in variables)
-            instance = conclusion
-            for v, t in zip(variables, terms, strict=True):
-                instance = instance.subst_var(v, t)
+            instance = conclusion.subst_vars(zip(variables, terms, strict=True))
             if instance in seen:
                 continue
             instances = _instances(premises, variables, terms)
@@ -343,12 +338,7 @@ def _apply(
 
 
 def _instances(premises: list[Prop], variables: list[Term], terms: tuple[Term, ...]) -> list[Prop]:
-    result = []
-    for premise in premises:
-        for v, t in zip(variables, terms, strict=True):
-            premise = premise.subst_var(v, t)
-        result.append(premise)
-    return result
+    return [p.subst_vars(zip(variables, terms, strict=True)) for p in premises]
 
 
 def _keep(ctx: "ProofContext", derived: "Fact") -> "Fact":
@@ -581,7 +571,10 @@ def _prop_match(pattern: Prop, prop: Prop, keys: frozenset[Any], subst: dict[Any
         inner[pattern.var.key] = prop.var
         if not _prop_match(pattern.body, prop.body, keys | {pattern.var.key}, inner):
             return False
-        subst.update({key: t for key, t in inner.items() if key != pattern.var.key})
+        new = {key: t for key, t in inner.items() if key != pattern.var.key and key not in subst}
+        if any(prop.var.key in t.free_vars() for t in new.values()):
+            return False  # a lemma variable would stand for a term with the bound variable
+        subst.update(new)
         return True
     return pattern == prop  # atoms and ⊥
 
@@ -945,14 +938,18 @@ def _refutable(ctx: "ProofContext", view: "GoalView") -> bool:
     return True
 
 
-def _refuted(ctx: "ProofContext", view: "GoalView") -> bool:
-    """The counterexample search before planning; False when it does not apply."""
+def _refuted(ctx: "ProofContext", view: "GoalView", timeout: float | None = None) -> bool:
+    """The counterexample search before planning; False when it does not apply. It takes
+    at most REFUTE_TIMEOUT_MS, and no more than the time limit of prove()."""
     if importlib.util.find_spec("z3") is None or not _refutable(ctx, view):
         return False
     from axiomweave.backends.smt import counterexample
 
+    limit = REFUTE_TIMEOUT_MS if timeout is None else min(REFUTE_TIMEOUT_MS, int(timeout * 1000))
+    if limit <= 0:
+        return False
     try:
-        return counterexample(view, timeout_ms=REFUTE_TIMEOUT_MS).found
+        return counterexample(view, timeout_ms=limit).found
     except AxwError:  # e.g. a construct the encoder does not support
         return False
 
@@ -969,7 +966,7 @@ def prove(
     """Find a plan for the current goal, replay it on `ctx`, and return it."""
     start = time.perf_counter()
     view = ctx.goals[0]
-    if refute and _refuted(ctx, view):
+    if refute and _refuted(ctx, view, timeout):
         if trace is not None:
             seconds = round(time.perf_counter() - start, 4)
             trace.append(
@@ -980,7 +977,7 @@ def prove(
                     "seconds": seconds,
                 }
             )
-        raise TacticError("prove: the goal has a counterexample")
+        raise ProofNotFound("prove: the goal has a counterexample")
     deadline = None if timeout is None else start + timeout
     planner = Planner(ctx, lemmas, max_plans, deadline, trace)
     try:
@@ -988,11 +985,11 @@ def prove(
     except _OutOfPlans:
         plan = None
     except _OutOfTime:
-        raise TacticError(
+        raise ProofNotFound(
             f"prove: time limit of {timeout} s reached ({planner.tried - 1} plans tried)"
         ) from None
     if plan is None:
-        raise TacticError(f"prove: no plan found ({min(planner.tried, max_plans)} plans tried)")
+        raise ProofNotFound(f"prove: no plan found ({min(planner.tried, max_plans)} plans tried)")
     try:
         execute(ctx, plan)
     except AxwError as exc:  # pragma: no cover - plans are deterministic

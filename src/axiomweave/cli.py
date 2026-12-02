@@ -342,7 +342,7 @@ def _axioms(path: Path, allowed: list[str] | None = None) -> int:
 
 def _prove(path: Path, allowed: list[str] | None = None) -> int:
     """`axw prove` (language-spec §8): check with ctx.prove() as the missing proofs."""
-    from axiomweave.errors import TacticError
+    from axiomweave.errors import ProofNotFound
     from axiomweave.language.theory import Theorem
 
     roots = _roots(path)
@@ -356,10 +356,9 @@ def _prove(path: Path, allowed: list[str] | None = None) -> int:
         def proof(ctx: Any) -> None:
             try:
                 ctx.prove()
-            except TacticError as exc:
-                if not str(exc).startswith("prove: no plan found"):
-                    raise  # a replay failure is a defect and is reported as REJECTED
-                return  # open goals leave the theorem UNPROVEN
+            except ProofNotFound:
+                return  # no plan, a counterexample or the time limit: UNPROVEN
+            # any other error (e.g. a failed replay) is a defect and is reported as REJECTED
             found.add(theorem.name)
 
         return proof

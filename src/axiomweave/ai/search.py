@@ -165,9 +165,7 @@ class _Matcher:
             self.predicates[p.name] = (params, t)
             return
         old_params, body = known
-        renamed = body
-        for old, new in zip(old_params, params, strict=True):
-            renamed = renamed.subst_var(old, new)
+        renamed = body.subst_vars(zip(old_params, params, strict=True))
         if renamed != t:
             raise _NoMatch
 

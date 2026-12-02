@@ -30,6 +30,7 @@ from axiomweave.errors import (
     AxwTypeError,
     BackendUnavailableError,
     DeclarationError,
+    ProofNotFound,
     ScopeError,
     TacticError,
 )
@@ -76,6 +77,7 @@ __all__ = [
     "Or",
     "PredicateSymbol",
     "ProofContext",
+    "ProofNotFound",
     "Prop",
     "ScopeError",
     "Sort",

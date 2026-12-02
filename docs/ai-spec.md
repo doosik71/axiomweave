@@ -527,7 +527,7 @@ ctx.prove(induction_depth=1, max_plans=50)
 | `induction_depth` | 계획 안의 `induction` 중첩 한도. 기본값 1.                                      |
 | `max_plans`       | 시험할 계획 수의 한도. 기본값 50.                                               |
 | 성공              | 현재 목표를 닫는다. 도출은 기존 전술의 도출이다.                                |
-| 실패              | `TacticError: prove: no plan found (N plans tried)`. 증명 상태는 바뀌지 않는다. |
+| 실패              | `ProofNotFound: prove: no plan found (N plans tried)`. 증명 상태는 바뀌지 않는다. |
 
 ### 7.3. 보조 정리 선택
 
@@ -638,13 +638,15 @@ ctx.prove(induction_depth=1, max_plans=50)
 ctx.prove(timeout=20.0)      # 초. None(기본)이면 한도 없음
 ```
 
-- 시험할 계획마다(§7.4) 시작 전에 시계를 보고, 한도를 넘었으면 `TacticError: prove: time limit of T s reached (N plans tried)`로 실패한다. 한 계획의 시험 도중에는 멈추지 않으므로 한도를 조금 넘을 수 있다.
+- 시험할 계획마다(§7.4) 시작 전에 시계를 보고, 한도를 넘었으면 `ProofNotFound: prove: time limit of T s reached (N plans tried)`로 실패한다. 한 계획의 시험 도중에는 멈추지 않으므로 한도를 조금 넘을 수 있다.
 - 시간은 기계에 따라 다르므로 라이브러리의 증명은 이 인자를 쓰지 않는다. 계획 수(`max_plans`)와 `auto`의 단계 한도는 그대로 결정적이다.
 - `axw bench --timeout T`(기본 60)가 `prove` 풀이기에 이 한도를 준다. 기본값은 dev 모음에서 가장 오래 걸리는 provable 문제(`prime_dvd_square`, 약 34초)보다 넉넉하게 정했다. 처음의 20초는 이 문제를 잘라 회귀를 낳았다.
 
 ### 8.4. 거짓 목표의 조기 반박
 
-`ctx.prove()`는 계획을 찾기 전에 현재 목표에 대해 Z3 반례 탐색(interop-spec §4, 시간 한도 2초)을 한다. 반례가 있으면 목표는 증명할 수 없으므로 `TacticError: prove: the goal has a counterexample`로 바로 실패한다. 반례 탐색은 다음을 모두 만족할 때만 한다.
+`ctx.prove()`는 계획을 찾기 전에 현재 목표에 대해 Z3 반례 탐색(interop-spec §4, 시간 한도 2초, `timeout`이 더 짧으면 그 값)을 한다. 반례가 있으면 목표는 증명할 수 없으므로 `ProofNotFound: prove: the goal has a counterexample`로 바로 실패한다.
+
+`ProofNotFound`는 `TacticError`의 하위 클래스이며, 증명을 찾지 못한 세 경우(계획 없음, 시간 한도, 반례)에만 쓴다. 계획의 재생 실패 같은 결함은 `TacticError`이다. `axw prove`는 `ProofNotFound`인 정리를 `UNPROVEN`으로 남긴다. 반례 탐색은 다음을 모두 만족할 때만 한다.
 
 1. 환경의 공리가 모두 표준 공리(kernel-spec §9.2의 이름과 해시) 또는 외연 공리(`hol.funext`, `hol.propext`)이다. 표준 산술 공리는 $\mathbb{N}$에서 참이고 `classical.em`과 외연 공리는 고전 집합 모델에서 참이므로, Z3의 모델은 환경의 모든 정리를 만족한다 (M12f에서 외연 공리를 더하였다).
 2. 목표(가정 포함)에 정의(L2D)의 기호가 없다. Z3는 정의된 기호를 해석되지 않은 함수로 다루므로, 정의 등식을 어기는 가짜 반례를 낼 수 있다 (예: $\mathrm{fact}(2) = 2$). 타입 정의(L4T)는 수 체계 `Int`·`Rat`·`Real`이고 번역할 수 있을 때만 허용한다 (interop-spec §4.7).

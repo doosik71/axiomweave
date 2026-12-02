@@ -260,6 +260,8 @@
 
 #### 3단계 — 반례 탐색과 자동 증명의 오판·크래시 (P0-3, P1-4, P1-6 – P1-9, P2 자동화) · 중
 
+> **완료 (2026-12-02):** 동시 치환은 새 `Prop.subst_vars`로 하고, 증명을 찾지 못한 경우는 `ProofNotFound`(`TacticError`의 하위 클래스)로 구분하였다. `numeric.truth()`의 비대칭 단락 평가는 고치지 않았다: `decide`의 반박 증명(`refute_goal`)이 같은 순서로 거짓인 쪽을 고르므로, 평가만 대칭으로 바꾸면 거짓이라고 판정하고도 증명을 만들지 못한다. 지금은 판정할 수 없는 쪽이 있으면 `decide`가 거절하며 이는 일관된 동작이다. `propositional.py`에서 맞는 항이 없는 패턴이 인스턴스를 막는 동작도 고치지 않았다: 그 변수들을 모든 항으로 채우게 바꾸자 후보가 늘어 `dev` 모음의 `arith.add_left_cancel`이 풀리지 않았다 (`prove` 74 → 73). 이는 보조 정리의 관련성 필터로 보고 그대로 두고, 조합 상한만 더하였다. 회귀 테스트는 `tests/unit/test_automation_fixes.py`이다.
+
 - `smt_numbers.py`: Z3 변수 이름에 종을 넣는다 (`x:num.rat.Rat`처럼 구분).
 - `smt.py`: `display()`를 `_NotEvaluable` 처리 안으로 옮기고, `Definition` 상수가 있으면 typedef·spec처럼 `unknown`을 낸다 (정의 등식의 인코딩은 이후 과제).
 - `prove.py`: 연언 가정에서 꺼낸 한계를 문맥에 넣은 뒤 `interval_cases`를 쓴다 (P1-7). 다변수 인스턴스화는 동시 치환으로 바꾼다 (P1-8, `search.py`도 같음). `_prop_match`의 바운드 변수 탈출을 검사한다. `_refuted()`가 `timeout`을 따르게 한다.

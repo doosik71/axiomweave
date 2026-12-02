@@ -176,7 +176,9 @@ class Encoder(_Walker):
             return bound[term.key]
         key = (term.name, term.sort.name)
         if key not in self.variables:
-            self.variables[key] = (term, self.z3.Const(term.name, self._sort(system)))
+            # the name carries the sort: x:Rat and x:Real are both Z3 reals but different
+            const = self.z3.Const(f"{term.name}:{term.sort.name}", self._sort(system))
+            self.variables[key] = (term, const)
         return self.variables[key][1]
 
     def constant(self, value: Fraction, system: Any) -> Any:
@@ -244,6 +246,12 @@ class Evaluator(_Walker):
         return abs(values[0])
 
 
+def _label(term: Term, encoder: Encoder) -> str:
+    """The variable's name, with its sort if another variable has the same name."""
+    same = [t for t, _ in encoder.variables.values() if t.name == term.name]
+    return term.name if len(same) == 1 else f"{term.name}:{term.sort}"
+
+
 def search(
     z3: Any, target: Prop, assumptions: Sequence[Prop], timeout_ms: int
 ) -> tuple[str, list[tuple[str, str]] | None, str, bool]:
@@ -281,10 +289,10 @@ def search(
             if term.sort.name == "num.rat.Rat":
                 return "unknown", None, f"the model gives {term.name} an irrational value", False
             exact = False
-            shown.append((term.name, value.sexpr()))
+            shown.append((_label(term, encoder), value.sexpr()))
             continue
         env[key] = number
-        shown.append((term.name, str(number)))
+        shown.append((_label(term, encoder), str(number)))
     checked = False
     if exact and not encoder.quantified:
         evaluator = Evaluator(env)

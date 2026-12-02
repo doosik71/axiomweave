@@ -128,6 +128,9 @@ def counterexample(
         status, shown, reason, checked = search(z3, target, assumptions, timeout_ms)
         model = Model((), tuple(shown)) if shown is not None else None
         return Counterexample(status, model, reason, checked, premises, solver_name)  # type: ignore[arg-type]
+    if any(_uses_definitions(p) for p in (target, *assumptions)):  # ai-spec §8.4 condition 2
+        reason = "a defined constant (its defining equations are not encoded)"
+        return Counterexample("unknown", None, reason, False, premises, solver_name)
     target = _open_universals(target, assumptions)
     encoder = _Encoder(z3)
     solver = z3.Solver()
@@ -158,7 +161,13 @@ def counterexample(
         reason = "the independent evaluator does not confirm the Z3 model"
         return Counterexample("unknown", None, reason, False, premises, solver_name)
     checked = holds is True
-    return Counterexample("found", reader.display(), "", checked, premises, solver_name)
+    try:
+        displayed = reader.display()
+    except _NotEvaluable as exc:  # e.g. Z3 dropped a sort that only occurs in the goal
+        return Counterexample(
+            "found", None, f"model not shown: {exc}", checked, premises, solver_name
+        )
+    return Counterexample("found", displayed, "", checked, premises, solver_name)
 
 
 def _is_comparison(prop: Prop) -> bool:
@@ -178,6 +187,15 @@ def _open_universals(target: Prop, premises: Sequence[Prop], stop: Any = None) -
         taken.add(name)
         target = target.open(term_var(name, var.sort))
     return target
+
+
+def _uses_definitions(prop: Prop) -> bool:
+    """True if `prop` mentions a defined constant (fragment L2D). Z3 would interpret it
+    freely, ignoring its defining equations, and could report a false counterexample."""
+    from axiomweave.language.theory import Definition
+
+    _, consts = prop.symbols()
+    return any(isinstance(c, Definition) for c in consts)
 
 
 def _uses_type_definitions(prop: Prop) -> bool:

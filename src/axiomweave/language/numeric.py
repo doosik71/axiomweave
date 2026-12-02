@@ -116,9 +116,18 @@ class Numeric:
         kind, args = classify(term)
         if kind == "atom":
             return None
-        values = [self.value(a) for a in args]
+        values: list[int | None] = []
+        too_large: TacticError | None = None
+        for a in args:  # an atom in any argument makes the term open, whatever the others
+            try:
+                values.append(self.value(a))
+            except TacticError as exc:
+                values.append(0)
+                too_large = too_large or exc
         if any(v is None for v in values):
             return None
+        if too_large is not None:
+            raise too_large
         known = [v for v in values if v is not None]
         if kind == "zero":
             result = 0
@@ -464,6 +473,8 @@ class Numeric:
         if kind != "add" or args[1] != prop.var:
             return None
         lhs = args[0]
+        if prop.var.key in lhs.free_vars() or prop.var.key in bound.free_vars():
+            return None  # e.g. ∃k. k + k = 2 is not le(k, 2)
         if lhs.is_var:
             return False, lhs, bound
         inner_kind, inner = classify(lhs)
