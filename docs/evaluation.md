@@ -248,6 +248,8 @@
 
 #### 2단계 — 식과 증명 상태의 무결성 (P0-4, P0-5, P0-6, P2 이름 누수) · 중
 
+> **완료 (2026-12-02):** 치환은 먼저 그대로 하고, 이름이 두 종을 갖게 될 때만 묶인 변수를 바꾸어 다시 한다 (성공하던 치환의 결과와 표시는 그대로). `linarith`는 소거를 먼저 하도록 재구성하는 대신 증명 상태를 저장했다가 실패하면 되돌리는 `ProofContext._atomic()`으로 감쌌다. 회귀 테스트는 `tests/unit/test_integrity.py`이다.
+
 - `core/expressions.py`: `_rebind()`가 들어오는 식의 자유 변수뿐 아니라 이름 전체(`_names`)를 피하도록 고친다. `_abstract()`는 내부 바인더와 겹치면 α-이름바꾸기를 한다.
 - 보조 변수 이름(`typedef.py`의 `x1`·`g`·`t`·`u`, `ring.py`·`linform.py`·`linarith.py`·`numeric.py`의 `_fresh`·`_hole`)을 한 곳의 신선한 이름 생성기로 모으고, 그 생성기는 자유·바운드 이름을 모두 피한다.
 - `ProofContext.focus()`에 `try/finally`를 더한다.

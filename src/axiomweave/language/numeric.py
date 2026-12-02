@@ -154,7 +154,7 @@ class Numeric:
         left, right = fact.prop.sides
         if left == right:
             return self.ctx.refl(build(left))
-        taken = {name for t in (build(left), right) for name, _ in t.free_vars()}
+        taken = {name for t in (build(left), right) for name in (t._names or ())}
         i = 0
         while f"_n{i}" in taken:
             i += 1

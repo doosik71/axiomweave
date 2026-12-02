@@ -50,6 +50,10 @@ def is_local_name(name: object) -> bool:
     )
 
 
+class NameSortError(AxwTypeError):
+    """One variable name used with two sorts in one proposition (language-spec §12.3)."""
+
+
 def _merge_sorts(*maps: Mapping[str, "Sort"] | None) -> dict[str, "Sort"] | None:
     """Union of name -> sort maps; the same name may not have two sorts (language-spec §12.3)."""
     result: dict[str, Sort] | None = None
@@ -62,7 +66,7 @@ def _merge_sorts(*maps: Mapping[str, "Sort"] | None) -> dict[str, "Sort"] | None
         for name, sort in m.items():
             previous = result.setdefault(name, sort)
             if previous != sort:
-                raise AxwTypeError(
+                raise NameSortError(
                     f"variable name {name!r} is used with sorts {previous} and {sort}"
                 )
     return result
@@ -423,8 +427,18 @@ class Term:
         self, terms: Mapping[VarKey, "Term"], schema: Mapping[str, SchemaValue] | None = None
     ) -> "Term":
         """Capture-avoiding substitution of variables (and schematic variables inside
-        propositions used as terms); λ-redexes it creates are reduced."""
-        schema = schema or {}
+        propositions used as terms); λ-redexes it creates are reduced. Bound variables are
+        renamed where a name would otherwise get two sorts (language-spec §12.3)."""
+        schema = dict(schema or {})
+        try:
+            return self._subst(terms, schema)
+        except NameSortError:
+            target, untangled, schema = _untangle(self, dict(terms), schema)
+            assert isinstance(target, Term)
+            return target._subst(untangled, schema)
+
+    def _subst(self, terms: Mapping[VarKey, "Term"], schema: Mapping[str, SchemaValue]) -> "Term":
+        """The recursion of `_replace` (names already untangled)."""
         touches = (terms and self._free & terms.keys()) or (
             schema and self._schemas & schema.keys()
         )
@@ -435,14 +449,14 @@ class Term:
             return terms[self.key]
         if tag == "app":
             const, args = self._node[1], self._node[2]
-            return Term(("app", const, tuple(a._replace(terms, schema) for a in args)), self.sort)
+            return Term(("app", const, tuple(a._subst(terms, schema) for a in args)), self.sort)
         if tag == "call":
-            head = self._node[1]._replace(terms, schema)
-            return apply_term(head, tuple(a._replace(terms, schema) for a in self._node[2]))
+            head = self._node[1]._subst(terms, schema)
+            return apply_term(head, tuple(a._subst(terms, schema) for a in self._node[2]))
         if tag == "lam":
             var, body = self._node[1], self._node[2]
             var, inner = _rebind(var, terms, schema, set(body._names or ()) | _names_of(self))
-            new_body = body._replace(inner, schema)
+            new_body = body._subst(inner, schema)
             return Term(("lam", var, new_body), Fun(var.sort, new_body.sort))
         return to_term(_replace(self._node[1], dict(terms), dict(schema)))
 
@@ -1003,15 +1017,22 @@ class Prop:
 
     def instantiate(self, schema: Mapping[str, SchemaValue]) -> "Prop":
         """Simultaneous schematic substitution with capture avoidance (logic-spec §12.6)."""
-        return _replace(self, {}, dict(schema))
+        return _substitute(self, {}, dict(schema))
 
     def subst_var(self, var: Term, term: Term) -> "Prop":
         """Capture-avoiding substitution of `term` for the free variable `var`."""
-        return _replace(self, {var.key: term}, {})
+        return _substitute(self, {var.key: term}, {})
 
     def abstract(self, term: Term, var: Term) -> "Prop":
         """Replace every free occurrence of `term` by the variable `var`
-        (language-spec §13.3). `var` must not occur in this proposition."""
+        (language-spec §13.3). `var` must not occur free in this proposition; bound
+        variables named like `var` are renamed first, so that `var` is not captured."""
+        names = self._names or {}
+        if var.name in names and var.key not in self._free:
+            avoid = set(names) | _names_of(term) | {var.name}
+            renamed = _rename_bound(self, {var.name}, avoid)
+            assert isinstance(renamed, Prop)
+            return _abstract(renamed, term, var)
         return _abstract(self, term, var)
 
     def contains(self, term: Term) -> bool:
@@ -1227,22 +1248,112 @@ def _replace(prop: Prop, terms: dict[VarKey, Term], schema: dict[str, SchemaValu
     if tag == "atom":
         return schema[prop.name][1]
     if tag in ("pvar", "pred"):
-        args = tuple(a._replace(terms, schema) for a in prop.args)
+        args = tuple(a._subst(terms, schema) for a in prop.args)
         if tag == "pvar" and prop.name in schema:
             params, body = schema[prop.name]
-            return _replace(body, {p.key: a for p, a in zip(params, args, strict=True)}, {})
+            return _substitute(body, {p.key: a for p, a in zip(params, args, strict=True)}, {})
         return Prop((tag, prop._node[1], args))
     if tag in _BINARY:
         return Prop((tag, _replace(prop.left, terms, schema), _replace(prop.right, terms, schema)))
     if tag == "eq":
         left, right = prop.sides
-        return Prop(("eq", left._replace(terms, schema), right._replace(terms, schema)))
+        return Prop(("eq", left._subst(terms, schema), right._subst(terms, schema)))
     if tag == "term":
-        return _as_prop(prop.term._replace(terms, schema))
+        return _as_prop(prop.term._subst(terms, schema))
     # quantifier
     avoid = prop.body.var_names() | {name for name, _ in prop._free}
     var, inner = _rebind(prop.var, terms, schema, set(avoid))
     return Prop((tag, var, _replace(prop.body, inner, schema)))
+
+
+def _substitute(prop: Prop, terms: dict[VarKey, Term], schema: dict[str, SchemaValue]) -> Prop:
+    """`_replace`; if a variable name would get two sorts, bound variables are renamed
+    first and the substitution is repeated (successful substitutions are unchanged)."""
+    try:
+        return _replace(prop, terms, schema)
+    except NameSortError:
+        target, terms, schema = _untangle(prop, terms, schema)
+        assert isinstance(target, Prop)
+        return _replace(target, terms, schema)
+
+
+def _untangle(
+    target: "Prop | Term", terms: dict[VarKey, Term], schema: dict[str, SchemaValue]
+) -> tuple["Prop | Term", dict[VarKey, Term], dict[str, SchemaValue]]:
+    """Rename bound variables so that no variable name has two sorts after substituting
+    `terms` and `schema` into `target` (a name has one sort in a whole proposition,
+    language-spec §12.3). The target's binders are renamed first; a clash with a free
+    variable of the target is resolved by renaming the binders of the incoming values."""
+    values: list[Prop | Term] = [*terms.values(), *(body for _, body in schema.values())]
+    names = target._names or {}
+    clash = {
+        name
+        for value in values
+        for name, sort in (value._names or {}).items()
+        if name in names and names[name] != sort
+    }
+    if not clash:
+        return target, terms, schema
+    avoid = set(names) | {name for value in values for name in (value._names or {})}
+    target = _rename_bound(target, clash, avoid)
+    free = {name for name, _ in target._free} & clash
+    if free:
+        terms = {key: _rename_bound(t, free, avoid) for key, t in terms.items()}  # type: ignore[misc]
+        schema = {
+            key: (params, _rename_bound(body, free - {p.name for p in params}, avoid))  # type: ignore[misc]
+            for key, (params, body) in schema.items()
+        }
+    return target, terms, schema
+
+
+def _rename_bound(expr: "Prop | Term", names: set[str], avoid: set[str]) -> "Prop | Term":
+    """`expr` with every bound variable named in `names` renamed to a fresh name (added to
+    `avoid`). Free variables are left alone."""
+    if not set(expr._names or ()) & names:
+        return expr
+    if isinstance(expr, Term):
+        tag = expr._node[0]
+        if tag == "var":
+            return expr
+        if tag == "app":
+            args = tuple(_rename_bound(a, names, avoid) for a in expr._node[2])
+            return Term(("app", expr._node[1], args), expr.sort)
+        if tag == "call":
+            head = _rename_bound(expr._node[1], names, avoid)
+            args = tuple(_rename_bound(a, names, avoid) for a in expr._node[2])
+            return apply_term(head, args)  # type: ignore[arg-type]
+        if tag == "lam":
+            var, body = _rename_binder(expr._node[1], expr._node[2], names, avoid)
+            return Term(("lam", var, body), expr.sort)
+        return to_term(_rename_bound(expr._node[1], names, avoid))
+    tag = expr.tag
+    if tag in ("atom", "false"):
+        return expr
+    if tag in ("pvar", "pred"):
+        args = tuple(_rename_bound(a, names, avoid) for a in expr.args)
+        return Prop((tag, expr._node[1], args))
+    if tag == "eq":
+        left, right = expr.sides
+        return Prop(("eq", _rename_bound(left, names, avoid), _rename_bound(right, names, avoid)))
+    if tag == "term":
+        return _as_prop(_rename_bound(expr.term, names, avoid))  # type: ignore[arg-type]
+    if tag in _BINARY:
+        first = _rename_bound(expr.left, names, avoid)
+        return Prop((tag, first, _rename_bound(expr.right, names, avoid)))
+    var, body = _rename_binder(expr.var, expr.body, names, avoid)
+    return Prop((tag, var, body))
+
+
+def _rename_binder(var: Term, body: Any, names: set[str], avoid: set[str]) -> tuple[Term, Any]:
+    if var.name in names:
+        fresh = term_var(_fresh_name(var.name, avoid), var.sort)
+        avoid.add(fresh.name)
+        if isinstance(body, Term):
+            body = body._subst({var.key: fresh}, {})
+        else:
+            body = _replace(body, {var.key: fresh}, {})
+        var = fresh
+    return var, _rename_bound(body, names, avoid)
 
 
 def _abstract(prop: Prop, term: Term, var: Term) -> Prop:

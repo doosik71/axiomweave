@@ -61,6 +61,13 @@ def _closure(variables: Sequence[Any], body: Prop) -> Prop:
     return ForAll(list(variables), body) if variables else body
 
 
+def _pick(name: str, avoid: set[str]) -> str:
+    """`name`, or a fresh variant of it if it is in `avoid`; the result is added to `avoid`."""
+    chosen = name if name not in avoid else _fresh_name(name, avoid)
+    avoid.add(chosen)
+    return chosen
+
+
 def _curried(args: Sequence[Sort], result: Sort) -> Sort:
     return Fun(*args, result) if args else result
 
@@ -77,7 +84,7 @@ class TypeDef(Sort):
         domain, rho = split_type(over)
         result = None if rho == PROP_TYPE else rho
         self.rep_const = Const(f"{name}.rep", f"{short}.rep", (self, *domain), result, theory)
-        t, u = Var("t", self), Var("u", self)
+        t, u = Var("t", self), Var("u", self)  # pred's binders are renamed by substitution
         self.pred_law = TypedefLaw(self, "typedef_pred", ForAll(t, self.holds(self.rep(t))))
         injective = ForAll([t, u], Implies(Eq(self.rep(t), self.rep(u)), Eq(t, u)))
         self.inj_law = TypedefLaw(self, "typedef_inj", injective)
@@ -117,9 +124,11 @@ class TypeDef(Sort):
 
     def lift_law(self, sigmas: Sequence[Sort]) -> Prop:
         """T4 for the types σ1, …, σk: ∀F. (∀s̄. P (F s̄)) → ∃g. ∀s̄. rep (g s̄) = F s̄."""
-        s = [Var(f"s{i + 1}", sigma) for i, sigma in enumerate(sigmas)]
-        f = Var("F", _curried(sigmas, self.over))
-        g = Var("g", _curried(sigmas, self))
+        # the hypothesis keeps pred's bound names next to g and s̄ of the conclusion
+        avoid = set(self.pred._names or ())
+        s = [Var(_pick(f"s{i + 1}", avoid), sigma) for i, sigma in enumerate(sigmas)]
+        f = Var(_pick("F", avoid), _curried(sigmas, self.over))
+        g = Var(_pick("g", avoid), _curried(sigmas, self))
         hypothesis = _closure(s, self.holds(_app(f, s)))
         conclusion = Exists(g, _closure(s, Eq(self.rep(_app(g, s)), _app(f, s))))
         return ForAll(f, Implies(hypothesis, conclusion))

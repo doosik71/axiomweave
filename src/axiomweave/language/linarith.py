@@ -329,7 +329,7 @@ def _prove(
 
 
 def _fresh(sort: Sort, *terms: Term) -> Term:
-    taken = {n for t in terms for n, _ in t.free_vars()}
+    taken = {n for t in terms for n in (t._names or ())}  # free and bound
     name = "_lin_w"
     while name in taken:
         name += "_"

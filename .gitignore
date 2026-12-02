@@ -12,3 +12,4 @@ PROMPTS.md
 
 # Local Jupyter notebooks
 /notebooks/
+.ipynb_checkpoints/

@@ -306,6 +306,27 @@ class ProofContext:
     def _replace(self, new_goals: list[_Goal]) -> None:
         self._stack[-1][0:1] = new_goals
 
+    def _check_names(
+        self, hypotheses: Sequence[str | None], variables: Sequence[str | None]
+    ) -> None:
+        """Raise the errors of `_fresh` / `_fresh_var` before any state changes, so that a
+        tactic that fails on a name leaves the proof as it was."""
+        given = [n for n in hypotheses if n is not None]
+        for name in given:
+            if not is_local_name(name):
+                raise TacticError(f"invalid hypothesis name {name!r}")
+            if name in self._used_names:
+                raise TacticError(f"hypothesis name {name!r} is already used in this proof")
+        if len(set(given)) != len(given):
+            raise TacticError(f"hypothesis names {given} must be different")
+        for var_name in variables:
+            if var_name is None:
+                continue
+            if not is_local_name(var_name):
+                raise TacticError(f"invalid variable name {var_name!r}")
+            if var_name in self._used_vars:
+                raise TacticError(f"variable name {var_name!r} is already used in this proof")
+
     def _fresh(self, name: str | None) -> str:
         if name is None:
             while True:
@@ -478,6 +499,7 @@ class ProofContext:
         self._in_scope(fact, goal)
         a, b = self._expect(fact.prop, "or", "cases")
         first, second = names if names is not None else (None, None)
+        self._check_names((first, second), ())
         h1, h2 = self._fresh(first), self._fresh(second)
         left = goal.extended(h1, a, goal.target)
         right = goal.extended(h2, b, goal.target)
@@ -599,6 +621,7 @@ class ProofContext:
         prop = fact.prop
         self._expect_quantifier(prop, "exists", "obtain")
         var_name, hyp_name = names if names is not None else (None, None)
+        self._check_names((hyp_name,), (var_name,))
         var = term_var(self._fresh_var(var_name, prop.var, prop, goal), prop.var.sort)
         h = self._fresh(hyp_name)
         opened = prop.open(var)
@@ -618,11 +641,44 @@ class ProofContext:
     def focus(self) -> Iterator[None]:
         """Work on the current goal only; it must be closed when the block ends."""
         goal = self._current()
+        depth = len(self._stack)
         self._stack[-1].pop(0)
         self._stack.append([goal])
-        yield
-        if self._stack.pop():
+
+        def restore() -> None:  # the goal comes back unsolved, as before the block
+            del self._stack[depth:]
+            goal.solution = None
+            self._stack[-1].insert(0, goal)
+
+        try:
+            yield
+        except BaseException:
+            restore()
+            raise
+        if self._stack[-1]:
+            restore()
             raise TacticError("focused goal is not closed at the end of the block")
+        self._stack.pop()
+
+    @contextmanager
+    def _atomic(self) -> Iterator[None]:
+        """Undo every change to the proof state if the block raises: the goal stack, the
+        current goal's solution and the names used. Tactics only change the current goal
+        and the goals they create, so this restores the state before the block."""
+        stack = [list(frame) for frame in self._stack]
+        goal = self._stack[-1][0] if self._stack[-1] else None
+        solution = goal.solution if goal is not None else None
+        used_names, used_vars = set(self._used_names), set(self._used_vars)
+        scopes, counter = dict(self._var_scopes), self._counter
+        try:
+            yield
+        except BaseException:
+            self._stack[:] = stack
+            if goal is not None:
+                goal.solution = solution
+            self._used_names, self._used_vars = used_names, used_vars
+            self._var_scopes, self._counter = scopes, counter
+            raise
 
     # --- forward rules (language-spec §6.4, §12.5) -------------------------------
 
@@ -868,6 +924,7 @@ class ProofContext:
         f, g = self._sides(goal.target, "funext")
         if not isinstance(f.sort, Fun):
             raise TacticError(f"funext needs an equality of functions, got {goal.target}")
+        self._check_names((), (name,))
         sorts = {"A": f.sort.domain, "B": f.sort.codomain}
         fact = self._instance(self._hol("hol.funext"), None, sorts)
         self.apply(self.spec(fact, f, g))
@@ -1059,7 +1116,8 @@ class ProofContext:
         (language-spec §23.4)."""
         from axiomweave.language.linarith import linarith
 
-        linarith(self, using)
+        with self._atomic():  # a failed search leaves the goal as it was
+            linarith(self, using)
 
     def _number_ring(self, t: Term, u: Term) -> Fact:
         """ring over a registered number sort: an optional SymPy pre-check, then the

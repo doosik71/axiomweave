@@ -185,7 +185,7 @@ class Normalizer:
         return self.ctx.congr(fact, (z, build(z)))
 
     def _fresh(self, *terms: Term) -> Term:
-        taken = {name for t in terms for name, _ in t.free_vars()}
+        taken = {name for t in terms for name in (t._names or ())}  # free and bound
         i = 0
         while f"_r{i}" in taken:
             i += 1

@@ -161,7 +161,7 @@ class LinearNormalizer(_Terms):
         return self.ctx.spec(fact, *terms) if terms else fact
 
     def _hole(self, *terms: Term) -> Term:
-        taken = {n for t in terms for n, _ in t.free_vars()}
+        taken = {n for t in terms for n in (t._names or ())}  # free and bound
         i = 0
         while f"_lh{i}" in taken:
             i += 1
@@ -171,7 +171,7 @@ class LinearNormalizer(_Terms):
         """build(a) = build(b) from a = b."""
         left, right = fact.prop.sides
         if left == right:
-            return fact
+            return self.ctx.refl(build(left))  # build(a) = build(a), not the fact a = a
         z = self._hole(left, right, build(self.zero))
         return self.ctx.congr(fact, (z, build(z)))
 
