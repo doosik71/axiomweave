@@ -118,8 +118,16 @@ def counterexample(
     if any(p.is_higher_order() for p in (target, *assumptions)):  # language-spec §18.8
         return Counterexample("unknown", None, "higher-order goal", False, premises, solver_name)
     if any(_uses_type_definitions(p) for p in (target, *assumptions)):  # language-spec §19.3
-        reason = "a type definition or specification (its laws are not encoded)"
-        return Counterexample("unknown", None, reason, False, premises, solver_name)
+        from axiomweave.backends.smt_numbers import search, uses_numbers
+
+        if not any(uses_numbers(p) for p in (target, *assumptions)):
+            reason = "a type definition or specification (its laws are not encoded)"
+            return Counterexample("unknown", None, reason, False, premises, solver_name)
+        # Int, Rat, Real: translated to Z3 arithmetic (interop-spec §4.7)
+        target = _open_universals(target, assumptions, stop=_is_comparison)
+        status, shown, reason, checked = search(z3, target, assumptions, timeout_ms)
+        model = Model((), tuple(shown)) if shown is not None else None
+        return Counterexample(status, model, reason, checked, premises, solver_name)  # type: ignore[arg-type]
     target = _open_universals(target, assumptions)
     encoder = _Encoder(z3)
     solver = z3.Solver()
@@ -153,12 +161,18 @@ def counterexample(
     return Counterexample("found", reader.display(), "", checked, premises, solver_name)
 
 
-def _open_universals(target: Prop, premises: Sequence[Prop]) -> Prop:
+def _is_comparison(prop: Prop) -> bool:
+    from axiomweave.language.notation import comparison
+
+    return comparison(prop) is not None
+
+
+def _open_universals(target: Prop, premises: Sequence[Prop], stop: Any = None) -> Prop:
     """Replace the leading ∀ binders of the target by fresh free variables, as `intro`
     would. The search is unchanged (¬∀x.A is satisfiable iff ¬A[c/x] is, for a new
     constant c), but the witness becomes a displayed constant of the model."""
     taken = {name for p in (target, *premises) for name, _ in p.free_vars()}
-    while target.tag == "forall":
+    while target.tag == "forall" and not (stop is not None and stop(target)):
         var = target.var
         name = var.name if var.name not in taken else _fresh_name(var.name, taken)
         taken.add(name)

@@ -3457,5 +3457,6 @@ register(
     literal=literal,
     ring=ring_eq,
     view=view_of(add, mul, neg, _constant),
+    interpreted={inv.name: "inv"},  # 1/x with 1/0 = 0: inv_zero, mul_inv
 )
 Real.literal = literal

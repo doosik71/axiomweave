@@ -37,6 +37,9 @@ class NumberSystem:
     ring: "Callable[[ProofContext, Term, Term], Fact] | None" = None
     view: View | None = field(default=None)
     linarith: Any = None  # LinearLaws of axiomweave.language.linarith
+    #: constants with a fixed meaning in the standard model, for the counterexample search:
+    #: canonical name ↦ "inv" (1/x with 1/0 = 0) or "abs" (interop-spec §4.7)
+    interpreted: dict[str, str] = field(default_factory=dict)
 
 
 _SYSTEMS: dict[Sort, NumberSystem] = {}
@@ -45,6 +48,8 @@ _SYSTEMS: dict[Sort, NumberSystem] = {}
 def register(sort: Sort, library: str, **operations: Any) -> NumberSystem:
     """Register (or extend) the notation of `sort`; later keywords replace earlier ones."""
     current = _SYSTEMS.get(sort)
+    if current is not None and "interpreted" in operations:
+        operations["interpreted"] = {**current.interpreted, **operations["interpreted"]}
     system = (
         NumberSystem(sort, library, **operations)
         if current is None
@@ -52,6 +57,35 @@ def register(sort: Sort, library: str, **operations: Any) -> NumberSystem:
     )
     _SYSTEMS[sort] = system
     return system
+
+
+def systems() -> list[NumberSystem]:
+    return list(_SYSTEMS.values())
+
+
+def comparison(prop: Any) -> tuple[NumberSystem, str, Term, Term] | None:
+    """(system, "lt" | "le", a, b) if prop is a < b or a ≤ b of a registered number sort:
+    the abbreviation is matched against the prop (language-spec §23.1)."""
+    from axiomweave.core.expressions import Var
+    from axiomweave.language.proof import _match_prop
+
+    for system in _SYSTEMS.values():
+        for kind in ("lt", "le"):
+            relation = system.lt if kind == "lt" else system.le
+            if relation is None:
+                continue
+            a, b = Var("_cmp_a", system.sort), Var("_cmp_b", system.sort)
+            solution: dict[Any, Term] = {}
+            try:
+                matched = _match_prop(relation(a, b), prop, {a.key, b.key}, {}, solution)
+            except AxwTypeError:
+                matched = False
+            if not matched or a.key not in solution or b.key not in solution:
+                continue
+            left, right = solution[a.key], solution[b.key]
+            if relation(left, right) == prop:
+                return system, kind, left, right
+    return None
 
 
 def system_of(sort: Sort) -> NumberSystem | None:

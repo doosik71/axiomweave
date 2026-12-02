@@ -922,19 +922,25 @@ class Planner:
 
 def _refutable(ctx: "ProofContext", view: "GoalView") -> bool:
     """A Z3 model of the goal's negation is a real counterexample (ai-spec §8.4): every
-    axiom of the environment is standard and the goal mentions no defined symbol."""
-    from axiomweave.kernel import STANDARD_AXIOMS
+    axiom of the environment is standard or extensional (true in the standard model), the
+    goal mentions no defined symbol, and its type definitions are number systems that the
+    search translates faithfully (interop-spec §4.7)."""
+    from axiomweave.backends.smt import _uses_type_definitions
+    from axiomweave.backends.smt_numbers import translatable
+    from axiomweave.kernel import EXTENSIONAL_AXIOMS
     from axiomweave.language.theory import Definition
 
     candidates = ctx._candidates() if ctx._candidates is not None else ()
     for handle, _ in candidates:
         ref = ctx._resolve(handle)
-        if ref.kind == "axiom" and STANDARD_AXIOMS.get(ref.name) != ref.hash:
+        if ref.kind == "axiom" and EXTENSIONAL_AXIOMS.get(ref.name) != ref.hash:
             return False
     for prop in (view.target, *(p for _, p in view.context)):
         if any(isinstance(c, Definition) for c in prop.symbols()[1]):
             return False
         if prop.is_higher_order():  # Z3 does not decide these goals (language-spec §18.8)
+            return False
+        if _uses_type_definitions(prop) and not translatable(prop):
             return False
     return True
 

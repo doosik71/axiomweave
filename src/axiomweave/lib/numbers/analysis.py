@@ -2238,6 +2238,7 @@ def _prove_sq_nonneg(ctx: ProofContext) -> None:
 register(
     Real,
     __name__,
+    interpreted={_abs.name: "abs"},  # |x|: abs_of_nonneg, abs_of_nonpos
     linarith=LinearLaws(
         zero_lt_one=rule(RE.zero_lt_one),
         lt_irrefl=rule(RE.lt_irrefl),
