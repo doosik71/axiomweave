@@ -119,6 +119,12 @@ def diagnostics_for(result: dict[str, Any], path: Path) -> tuple[list[Message], 
         line = error.get("line") or 1
         add(line, ERROR, error["message"], f"**load error**\n\n{error['message']}")
     for theory in result.get("theories", ()):
+        for issue in theory.get("rejected", ()):  # no source line: shown on line 1
+            code = f"{issue['code']} " if issue.get("code") else ""
+            message = (
+                f"{issue['name']} ({issue['kind']}): [{issue['stage']}] {code}{issue['message']}"
+            )
+            add(1, ERROR, message, f"**REJECTED** `{issue['name']}` ({issue['kind']})")
         for t in theory["theorems"]:
             own = _same_file(t.get("file"), path)
             decl_line = t.get("line") or 1

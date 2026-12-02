@@ -2,6 +2,15 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## 미배포 (Unreleased)
+
+### 검증 결과와 대조의 정확성 (점검 보고 1단계)
+
+- 고친 결함: 커널이 정리 아닌 선언(상수, 정의, 타입 정의, 명세 등)을 거부해도 `Theory.check()`가 `ok=True`를 내고 그 선언을 인증서로 내보내던 문제. 거부는 새 필드 `CheckReport.rejected`(`DeclarationIssue`)에 보고하고 `export()`에서 뺀다. 번들 전체가 거부되면 정리가 없어도 실패로 보고한다 ([language-spec §5.6](docs/language-spec.md#56-검증)). `axw check`, `--json`(`rejected`), `axw axioms`, Jupyter 표, 언어 서버가 이를 보인다.
+- 고친 결함: 종 없이 인자 없는 상수만 쓰는 Theory를 L0으로 판별해 커널이 거부하던 문제. 상수가 있으면 L1이다.
+- 고친 결함: `ctx.thm(타입 정의)`가 존재하지 않는 공리 참조를 만들던 문제. `T.pred_law`, `T.inj_law`를 안내하는 `TacticError`를 낸다.
+- 고친 결함: Lean 교차 검증(`axw export-lean --check`)이 커널이 쓰지 않았다고 한 사용자 공리에 대한 Lean 의존을 놓치던 문제, 정책이 표준 이름을 다른 해시에 대응시켜도 표준 Lean 증명을 쓰던 문제.
+
 ## 0.8.0 - 2026-12-02
 
 ### 튜토리얼 노트북

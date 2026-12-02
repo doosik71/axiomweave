@@ -60,12 +60,15 @@ def goals_html(goals: Sequence[Any]) -> str:
 
 
 def report_html(report: Any) -> str:
-    """CheckReport: one row per theorem."""
+    """CheckReport: one row per theorem, then one per rejected declaration."""
     rows = []
     for r in report.results:
         axioms = ", ".join(sorted(r.axioms)) if r.axioms else ""
         notes = "<br>".join(escape(str(d).splitlines()[0]) for d in r.diagnostics)
         rows.append([code(r.name), badge(r.status.value), code(axioms) if axioms else "", notes])
+    for issue in report.rejected:
+        note = escape(f"{issue.kind}: " + str(issue.diagnostic).splitlines()[0])
+        rows.append([code(issue.name), badge("REJECTED"), "", note])
     title = f"theory {escape(report.theory)}: {badge('VERIFIED' if report.ok else 'REJECTED')}"
     return section(title, table(("theorem", "status", "axioms", "diagnostics"), rows))
 

@@ -31,10 +31,12 @@ def test_text_is_escaped() -> None:
                 diagnostics=["[elaboration] TacticError: <script>alert(1)</script>"],
             )
         ],
+        rejected=[SimpleNamespace(name="demo.<c>", kind="const", diagnostic="[kernel] <script>")],
     )
     rendered = report_html(fake)
     assert "<script>" not in rendered
     assert "&lt;script&gt;" in rendered and "demo.&lt;x&gt;" in rendered
+    assert "demo.&lt;c&gt;" in rendered  # rejected declarations are escaped too
 
 
 def test_report_goals_and_search_render() -> None:

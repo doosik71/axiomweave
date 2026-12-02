@@ -35,6 +35,7 @@ from axiomweave.core.expressions import (
 from axiomweave.errors import AxwError, AxwTypeError, DeclarationError
 from axiomweave.kernel import (
     EXTENSIONAL_AXIOMS,
+    REJECTED,
     STANDARD_AXIOMS,
     VERIFIED,
     bundle_hash,
@@ -95,13 +96,24 @@ class TheoremResult:
 
 
 @dataclass(frozen=True)
+class DeclarationIssue:
+    """A declaration other than a theorem that the kernel rejected, or the rejected bundle
+    itself (kind "bundle", named after the theory) (language-spec §5.6)."""
+
+    name: str
+    kind: str  # the declaration kind ("const", "definition", "typedef", …) or "bundle"
+    diagnostic: Diagnostic
+
+
+@dataclass(frozen=True)
 class CheckReport:
     theory: str
     results: tuple[TheoremResult, ...]
+    rejected: tuple[DeclarationIssue, ...] = ()
 
     @property
     def ok(self) -> bool:
-        return all(r.status is Status.VERIFIED for r in self.results)
+        return not self.rejected and all(r.status is Status.VERIFIED for r in self.results)
 
     def trace(self, theorem: object) -> ProofTrace:
         """The recorded proof of a theorem (handle or canonical name) after
@@ -120,6 +132,9 @@ class CheckReport:
                 line += f"  [axioms: {', '.join(sorted(r.axioms))}]"
             lines.append(line)
             lines.extend("    " + str(d).replace("\n", "\n    ") for d in r.diagnostics)
+        for issue in self.rejected:
+            lines.append(f"  {'REJECTED':<9} {issue.name} ({issue.kind})")
+            lines.append("    " + str(issue.diagnostic).replace("\n", "\n    "))
         return "\n".join(lines)
 
     def _repr_html_(self) -> str:
@@ -629,13 +644,14 @@ class Theory:
             self._fragment = "L2S"
         elif _uses_equality(bundle_declarations):
             self._fragment = "L2"
-        elif any(isinstance(d, Sort) for d in declarations):
-            self._fragment = "L1"
+        elif any(isinstance(d, Sort | Const) for d in declarations):
+            self._fragment = "L1"  # a constant needs L1 even without a sort (e.g. p : Prop)
         else:
             self._fragment = "L0"
         bundle = self._bundle(bundle_declarations)
         report = check_bundle(canonical_json(bundle), policy)
         verified: list[dict[str, Any]] = []
+        rejected: list[DeclarationIssue] = []
         if not report.bundle_ok:
             assert report.bundle_error is not None
             error = report.bundle_error
@@ -644,6 +660,7 @@ class Theory:
             if error.code == E_AXIOM_NOT_ALLOWED and "'hol." in error.message:
                 message += "; check with allowed_axioms=EXTENSIONAL_AXIOMS (language-spec §18.5)"
             diagnostic = Diagnostic(stage, message, code=error.code)
+            rejected.append(DeclarationIssue(self.name, "bundle", diagnostic))
             for decl in bundle_declarations:
                 if decl["kind"] == "theorem":
                     outcome[decl["name"]] = TheoremResult(
@@ -653,7 +670,14 @@ class Theory:
             by_name = {decl["name"]: decl for decl in bundle_declarations}
             for r in report.results:
                 if r.kind != "theorem":
-                    verified.append(by_name[r.name])
+                    if r.status != REJECTED:
+                        verified.append(by_name[r.name])
+                        continue
+                    assert r.error is not None
+                    diagnostic = Diagnostic(
+                        "kernel", f"{r.error.message} ({r.error.path})", code=r.error.code
+                    )
+                    rejected.append(DeclarationIssue(r.name, r.kind, diagnostic))
                 elif r.status == VERIFIED:
                     axioms = frozenset(r.axioms or ())
                     outcome[r.name] = TheoremResult(r.name, Status.VERIFIED, (), axioms)
@@ -674,8 +698,8 @@ class Theory:
                     steps = recorders[d.name].trace(d.name, d.statement, result.status)
                     result = replace(result, trace=steps)
                 results.append(result)
-        self._export = self._bundle(verified)
-        return CheckReport(self.name, tuple(results))
+        self._export = self._bundle(verified)  # without rejected declarations
+        return CheckReport(self.name, tuple(results), tuple(rejected))
 
     def export(self, path: str | Path) -> Path:
         """Write the self-contained certificate bundle of the last `check()` (kernel-spec §6)

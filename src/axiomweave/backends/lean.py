@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import metadata
 
-from axiomweave.kernel import REJECTED, KernelReport, check_bundle
+from axiomweave.kernel import EXTENSIONAL_AXIOMS, REJECTED, KernelReport, check_bundle
 from axiomweave.kernel.certificate import (
     DEFAULT_LIMITS,
     PROP_RESULT,
@@ -113,7 +113,9 @@ def export_lean(data: bytes, allowed_axioms: Mapping[str, str]) -> LeanExport:
         for d in accepted
         if d.kind == "axiom"
         and d.name in _STANDARD_PROOFS
-        and allowed_axioms.get(d.name) == d.computed_hash
+        # the standard Lean proof fits only the axiom with the standard hash, whatever the
+        # caller's policy maps the name to
+        and EXTENSIONAL_AXIOMS.get(d.name) == d.computed_hash
     }
     writer = _Writer(table, uses_arith=any(name.startswith("arith.") for name in standard))
     blocks = [writer.declaration(d, d.name in standard) for d in accepted]
@@ -144,8 +146,14 @@ def check_axioms(export: LeanExport, lean_output: str) -> list[str]:
             printed[name] = {a.strip() for a in rest.rstrip("]").split(",") if a.strip()}
         elif line.startswith("'") and line.endswith("' does not depend on any axioms"):
             printed[line[1:].split("'", 1)[0]] = set()
-    standard = set(LEAN_AXIOMS)
-    own = {_plain(n) for n in export.exported} - {_plain(n) for n in standard}
+    # Sorts and constants written as Lean `axiom`s stand for themselves; the kernel does
+    # not count them as axioms. User axioms are not included: a theorem may depend on one
+    # only if the kernel says so (then it is in result.axioms).
+    own = {
+        _plain(r.name)
+        for r in export.report.results
+        if r.kind in ("sort", "const") and r.status != REJECTED
+    }
     problems = []
     for result in export.report.results:
         if result.kind != "theorem" or result.axioms is None:

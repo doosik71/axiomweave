@@ -260,7 +260,24 @@ def _check_json(path: Path, allowed: list[str] | None = None) -> int:
                         "diagnostics": diagnostics,
                     }
                 )
-            entries.append({"theory": theory.name, "ok": report.ok, "theorems": theorems})
+            rejected = [
+                {
+                    "name": issue.name,
+                    "kind": issue.kind,
+                    "stage": issue.diagnostic.stage,
+                    "message": issue.diagnostic.message,
+                    "code": issue.diagnostic.code,
+                }
+                for issue in report.rejected
+            ]
+            entries.append(
+                {
+                    "theory": theory.name,
+                    "ok": report.ok,
+                    "theorems": theorems,
+                    "rejected": rejected,
+                }
+            )
         result["theories"] = entries
     print(json.dumps(result, ensure_ascii=False))
     return 0 if ok else 1
@@ -317,6 +334,8 @@ def _axioms(path: Path, allowed: list[str] | None = None) -> int:
             else:
                 detail = r.status.value
             print(f"  {r.name.ljust(width)}{detail}")
+        for issue in report.rejected:
+            print(f"  {issue.name.ljust(width)}REJECTED ({issue.kind}): {issue.diagnostic}")
         print(f"  uses: {', '.join(sorted(used)) or '(none)'}")
     return 0 if ok else 1
 

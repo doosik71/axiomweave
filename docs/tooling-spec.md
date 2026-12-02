@@ -106,13 +106,13 @@ classical.peirce -> classical.em
 
 ### 3.2. 표시하는 객체
 
-| 객체                                  | `_repr_html_`의 내용                                    |
-| ------------------------------------- | ------------------------------------------------------- |
-| `ProofContext`, `GoalView`            | 목표마다 변수·가정(이름, 종 또는 명제)과 `⊢` 목표의 표  |
-| `CheckReport`                         | 정리마다 이름, 상태, 의존 공리, 진단의 첫 줄            |
-| `Counterexample` (interop-spec §4)    | 결과 상태, 고려한 전제, 모델의 정의역과 값, 재검산 여부 |
-| `SearchResult`, `ctx.search()`의 결과 | 이름, 인스턴스 코드, 남는 목표, 의존 공리               |
-| `Graph` (§2)                          | 선언마다 종류, 상태, `uses`, `mentions`, 거부된 선언    |
+| 객체                                  | `_repr_html_`의 내용                                                                    |
+| ------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ProofContext`, `GoalView`            | 목표마다 변수·가정(이름, 종 또는 명제)과 `⊢` 목표의 표                                  |
+| `CheckReport`                         | 정리마다 이름, 상태, 의존 공리, 진단의 첫 줄. 거부된 선언(`rejected`)은 그 뒤에 한 줄씩 |
+| `Counterexample` (interop-spec §4)    | 결과 상태, 고려한 전제, 모델의 정의역과 값, 재검산 여부                                 |
+| `SearchResult`, `ctx.search()`의 결과 | 이름, 인스턴스 코드, 남는 목표, 의존 공리                                               |
+| `Graph` (§2)                          | 선언마다 종류, 상태, `uses`, `mentions`, 거부된 선언                                    |
 
 - `ctx.search()`는 `SearchResults`를 돌려준다. 이는 `tuple`의 하위 클래스이므로 기존의 색인·반복·비교가 그대로 동작하며, 표로 표시된다.
 - 모든 문자열(이름, 명제, 진단)은 HTML로 이스케이프한다. 상태는 색으로 구분한다 (`VERIFIED`·`ACCEPTED` 녹색, `REJECTED` 빨강, `UNPROVEN` 노랑).
@@ -166,23 +166,27 @@ classical.peirce -> classical.em
    "theorems": [{"name": "demo.t", "status": "REJECTED", "axioms": [],
                  "file": "/abs/proofs.py", "line": 10,
                  "diagnostics": [{"stage": "elaboration", "message": "...", "code": null,
-                                  "file": "/abs/proofs.py", "line": 14, "goals": "goal 1/1 ..."}]}]}]}
+                                  "file": "/abs/proofs.py", "line": 14, "goals": "goal 1/1 ..."}]}],
+   "rejected": [{"name": "demo.bad", "kind": "const", "stage": "kernel",
+                 "message": "...", "code": "E_DEFINITION"}]}]}
 ```
 
 - 정리의 `file`, `line`은 정리를 선언한 함수의 위치이다 (데코레이터가 있으면 첫 데코레이터의 줄). 이를 위해 `Theorem` 핸들은 `source`(파일, 줄)를 기록한다.
 - 진단의 `file`, `line`은 Elaboration 오류가 난 증명 코드의 위치이다 (`Diagnostic.location`). 커널·환경 단계의 진단에는 없다.
+- `rejected`는 `CheckReport.rejected`이다 (language-spec §5.6): 커널이 거부한 정리 아닌 선언과 거부된 번들(종류 `bundle`). 선언 위치는 기록하지 않는다.
 - 파일을 가져오는 중 예외가 나면 `error`에 메시지와, 그 파일 안에서 예외가 난 줄을 둔다.
 
 ### 4.4. 진단과 표시 내용
 
-| 결과                                       | 진단 위치                 | 심각도  | 표시 내용(hover)           |
-| ------------------------------------------ | ------------------------- | ------- | -------------------------- |
-| 파일 가져오기 오류                         | 예외가 난 줄 (없으면 1행) | Error   | 오류 메시지                |
-| Elaboration 오류 (같은 파일의 위치가 있음) | 오류가 난 증명 코드의 줄  | Error   | 정리 상태와 목표 상태      |
-| 커널·환경 단계 오류                        | 정리 선언 줄              | Error   | 정리 상태                  |
-| 증명이 닫히지 않은 `UNPROVEN`              | 오류가 난 줄 또는 선언 줄 | Warning | 정리 상태와 목표 상태      |
-| 증명이 없는 `UNPROVEN`                     | 정리 선언 줄              | Warning | 정리 상태                  |
-| `VERIFIED`                                 | (진단 없음)               | —       | 선언 줄에 상태와 의존 공리 |
+| 결과                                        | 진단 위치                 | 심각도  | 표시 내용(hover)           |
+| ------------------------------------------- | ------------------------- | ------- | -------------------------- |
+| 파일 가져오기 오류                          | 예외가 난 줄 (없으면 1행) | Error   | 오류 메시지                |
+| Elaboration 오류 (같은 파일의 위치가 있음)  | 오류가 난 증명 코드의 줄  | Error   | 정리 상태와 목표 상태      |
+| 커널·환경 단계 오류                         | 정리 선언 줄              | Error   | 정리 상태                  |
+| 정리 아닌 선언이나 번들의 거부 (`rejected`) | 1행                       | Error   | 선언 이름과 종류           |
+| 증명이 닫히지 않은 `UNPROVEN`               | 오류가 난 줄 또는 선언 줄 | Warning | 정리 상태와 목표 상태      |
+| 증명이 없는 `UNPROVEN`                      | 정리 선언 줄              | Warning | 정리 상태                  |
+| `VERIFIED`                                  | (진단 없음)               | —       | 선언 줄에 상태와 의존 공리 |
 
 - 가져온 Theory의 정리(다른 파일에 선언됨)는 진단이 없으면 표시하지 않는다.
 - 진단 메시지는 `정리 이름: [단계] 오류 코드 메시지`이고, 목표 상태가 있으면 다음 줄부터 덧붙인다.

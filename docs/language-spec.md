@@ -203,11 +203,15 @@ report = thy.check(allowed_axioms=None)
 
 `CheckReport`는 다음을 제공해야 한다.
 
-| 속성/메서드 | 의미                                                                        |
-| ----------- | --------------------------------------------------------------------------- |
-| `ok`        | 모든 정리가 `VERIFIED`이면 `True`                                           |
-| `results`   | 정리별 상태, 진단 목록, 의존 공리 (가져온 Theory의 정리를 포함한 환경 순서) |
-| `__str__`   | 사람이 읽을 수 있는 요약                                                    |
+| 속성/메서드 | 의미                                                                              |
+| ----------- | --------------------------------------------------------------------------------- |
+| `ok`        | 모든 정리가 `VERIFIED`이고 `rejected`가 비어 있으면 `True`                        |
+| `results`   | 정리별 상태, 진단 목록, 의존 공리 (가져온 Theory의 정리를 포함한 환경 순서)       |
+| `rejected`  | 커널이 거부한 정리 아닌 선언과 거부된 번들 (`DeclarationIssue`: 이름, 종류, 진단) |
+| `__str__`   | 사람이 읽을 수 있는 요약                                                          |
+
+- 커널은 정리 아닌 선언(종, 상수, 공리, 정의, 타입 정의, 명세)도 검사한다 (kernel-spec §8.2). 그중 거부된 것은 `rejected`에 `DeclarationIssue(name, kind, diagnostic)`로 보고하며 (진단 단계 `kernel`), `export()`의 인증서에서 뺀다. 거부된 선언을 쓰는 정리는 커널이 거부하므로 `REJECTED`가 된다.
+- 번들 단계에서 환경 전체가 거부되면(허용되지 않은 공리 등) 종류 `"bundle"`, 이름이 Theory 이름인 항목을 하나 더한다. 따라서 정리가 하나도 없는 Theory도 이 경우 `ok`가 `False`이다.
 
 ### 5.7. 검증 상태 전이
 
@@ -747,8 +751,8 @@ ctx.thm(all_and_left, {P: ([z], Even(z)), Q: ([z], Falsehood)})
 | `thm` (술어 스키마 치환) | $\mathrm{Thm}$/$\mathrm{Ax}$ (`params` 객체 값) |
 
 - Elaborator는 이름 기반 `Prop`을 kernel-spec §13의 de Bruijn 인코딩으로 변환한다. 같은 `Prop`은 항상 같은 인코딩으로 변환되어야 한다.
-- 번들의 `fragment`는 환경에 종 선언이 하나라도 있으면 `"L1"`, 아니면 `"L0"`이다. 상수, 양화사, 인자 있는 스키마 변수는 모두 종을 필요로 하므로, 이는 환경에 L1 구성 요소가 있는지와 같다. 따라서 L0만 쓰는 Theory의 인증서와 해시는 바뀌지 않는다.
-- 종과 상수 선언은 `CheckReport.results`에 포함하지 않는다. 결과는 정리만 보고한다 ([5.6](#56-검증)).
+- 번들의 `fragment`는 환경에 종이나 상수 선언이 하나라도 있으면 `"L1"`, 아니면 `"L0"`이다. 양화사와 인자 있는 스키마 변수는 종을 필요로 하고, 인자 없는 상수(예: `thy.const("p", [], Prop)`)는 종 없이도 L1 구성 요소이므로, 이는 환경에 L1 구성 요소가 있는지와 같다. 따라서 L0만 쓰는 Theory의 인증서와 해시는 바뀌지 않는다.
+- 종과 상수 선언은 `CheckReport.results`에 포함하지 않는다. 결과는 정리만 보고하며, 커널이 거부한 종·상수는 `CheckReport.rejected`에 보고한다 ([5.6](#56-검증)).
 
 ### 12.7. 예제
 
@@ -1643,7 +1647,7 @@ thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
 | `hol.funext`                                         | `theorem` (`_root_.funext`로 증명)                                           |
 | `hol.propext`                                        | `theorem` (`_root_.propext`로 증명)                                          |
 
-- **공리 의존성 확인:** 내보낸 파일의 끝에 정리마다 `#print axioms`를 쓰고, `--check`는 그 결과가 AxiomWeave 의존 공리의 대응 집합에 포함되는지 검사한다. 대응: `hol.propext` ↦ `propext`, `hol.funext` ↦ `Quot.sound`(Lean의 `funext`가 의존), `classical.em` ↦ `Classical.choice`, `propext`, `Quot.sound`(Lean의 `Classical.em`이 의존), `arith.succ_ne_zero` ↦ `propext`(Lean 4.36의 `Nat.succ_ne_zero`가 의존), 나머지 `arith.*` ↦ 없음, Lean `axiom`으로 쓴 선언(종, 상수, 사용자 공리) ↦ 그 이름. 포함되지 않거나 결과가 없으면 교차 검증 실패(종료 코드 1)이다. 증명에 `sorry`가 있으면 Lean은 경고만 내지만 `sorryAx`가 대응 집합에 없으므로 이 검사가 실패로 보고한다.
+- **공리 의존성 확인:** 내보낸 파일의 끝에 정리마다 `#print axioms`를 쓰고, `--check`는 그 결과가 AxiomWeave 의존 공리의 대응 집합에 포함되는지 검사한다. 대응: `hol.propext` ↦ `propext`, `hol.funext` ↦ `Quot.sound`(Lean의 `funext`가 의존), `classical.em` ↦ `Classical.choice`, `propext`, `Quot.sound`(Lean의 `Classical.em`이 의존), `arith.succ_ne_zero` ↦ `propext`(Lean 4.36의 `Nat.succ_ne_zero`가 의존), 나머지 `arith.*` ↦ 없음, Lean `axiom`으로 쓴 종과 상수 ↦ 그 이름. 사용자 공리는 Lean `axiom`으로 쓰지만 커널의 의존 공리에 있을 때만 그 이름이 허용된다 (커널이 쓰지 않았다고 한 사용자 공리에 Lean이 의존하면 실패). 표준 공리는 정책이 아니라 표준 해시(`EXTENSIONAL_AXIOMS`)와 같을 때만 Lean 증명으로 옮긴다. 포함되지 않거나 결과가 없으면 교차 검증 실패(종료 코드 1)이다. 증명에 `sorry`가 있으면 Lean은 경고만 내지만 `sorryAx`가 대응 집합에 없으므로 이 검사가 실패로 보고한다.
 - Lean의 논리가 더 강하므로(선택 원리 등) 이 검사는 AxiomWeave가 의존을 숨기지 않았는지를 확인할 뿐, 의존 집합이 최소임을 보이지는 않는다.
 
 ### 18.9. 라이브러리

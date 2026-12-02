@@ -1236,6 +1236,12 @@ class ProofContext:
         subst: Mapping[object, object] | None,
         sorts: Mapping[Any, Any] | None = None,
     ) -> Fact:
+        if ref.kind == "typedef":  # the handle itself is no statement (P1-10)
+            short = ref.name.rsplit(".", 1)[-1]
+            raise TacticError(
+                f"thm: {ref.name} is a type definition, not a statement; use "
+                f"ctx.thm({short}.pred_law) or ctx.thm({short}.inj_law) (language-spec §19)"
+            )
         if ref.kind in ("typedef_pred", "typedef_inj", "spec"):  # language-spec §19
             if subst or sorts:
                 raise TacticError(f"the law of {ref.name} takes no substitution or sorts")
