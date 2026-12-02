@@ -2,7 +2,12 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
-## 미배포 (Unreleased)
+## 0.8.0 - 2026-12-02
+
+### 튜토리얼 노트북
+
+- `docs/tutorial/01`–`17`: 명제 논리부터 일차·고차 논리, 수 체계, 해석학, 표기와 산술 자동화, 증명 탐색, 인증서와 그래프, 외부 도구(SymPy, Z3, Lean 4), 명령행까지 차례로 설명하는 노트북 17개.
+- `docs/tutorial/algebra`, `analysis`, `geometry`: 주제별 예제 노트북 23개. 튜토리얼과 `examples/notebooks/tour.ipynb`는 증명 과정을 수식으로 보인다.
 
 ### 증명 과정의 수식 표시 (Jupyter)
 
@@ -10,6 +15,13 @@
 - 표시 등록 `notation.typeset(target, template, args=())`: 종, 상수, 약어의 LaTeX 틀. 산술·수 체계·해석학 라이브러리가 $\mathbb{N}$, $a \mid b$, $a \equiv b \pmod{n}$, $n!$, $x^{-1}$, $\sqrt{x}$, $\lvert x \rvert$, $\lim_{n \to \infty} a(n) = L$ 등을 등록한다.
 - 증명 과정 기록 `Theory.check(trace=True)`, `TheoremResult.trace`, `CheckReport.trace(정리)`: 전술마다 새 목표를 블록 수식으로 보이고, 단계가 쓴 사실(`spec`, `congr`, `trans` 등)을 만든 순서대로 그 단계 아래에 나열한다. 검사 결과와 인증서는 바뀌지 않는다.
 - 튜토리얼 `docs/tutorial/algebra/field-cancellation.ipynb`에 증명 과정 표시를 적용하였다.
+
+### 수 체계의 반례 탐색과 측정 (M12f 3단계)
+
+- Z3 반례 탐색이 `Int`·`Rat`·`Real`의 목표를 정수·실수 산술로 번역한다 ([interop-spec §4.7](docs/interop-spec.md#47-수-체계의-번역-m12f)): 비교, 등식, `+ − ·`, 리터럴, `inv`(1/0 = 0), `abs`. `Rat`은 양화사 없는 명제와 유리수 모델만 인정한다. 양화사가 없으면 모델을 Python 분수로 재검산한다.
+- `ctx.prove`의 조기 반박(ai-spec §8.4)을 번역 가능한 수 체계 목표와 외연 공리 환경으로 넓혔다.
+- SymPy와 Z3가 없는 환경에서 수 체계 라이브러리·수동 증명·`ring`·`linarith`·`prove`가 동작함을 테스트로 확인하였다. 기존 자동 증명 문제의 결과를 M12f 이전과 비교 측정하였다 ([language-spec §23.5](docs/language-spec.md#23-수-표기와-자동화-m12f)).
+- M12(수 체계와 해석학)를 완료로 표시하였다.
 
 ### 선형 산술 `linarith` (M12f 2단계)
 

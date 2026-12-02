@@ -1932,7 +1932,7 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 
 ## 23. 수 표기와 자동화 (M12f)
 
-> **상태:** 1–2단계 구현됨 (M12f): 수 표기, `ctx.ring`의 `Int`·`Rat`·`Real` 확장, 선형 산술 `ctx.linarith`. 수 체계의 반례 탐색(3단계)은 진행 중이다. 예제: [examples/numbers/notation.py](../examples/numbers/notation.py).
+> **상태:** 구현됨 (M12f): 수 표기, `ctx.ring`의 `Int`·`Rat`·`Real` 확장, 선형 산술 `ctx.linarith`, 수 체계의 반례 탐색. 예제: [examples/numbers/notation.py](../examples/numbers/notation.py).
 
 ### 23.1. 수 표기
 
@@ -1976,3 +1976,11 @@ README §4.2–4.3의 예정 API는 그대로 구현하지 않고 실제 API로 
 - 정수·유리수 표기의 Python 정수도 실수처럼 0과 1의 이진 표현이다 (M12f 2단계). `Int(n)`, `Rat(n)` 리터럴은 종전대로이다.
 
 **측정** (2026-12-02, 비규범): 정리 하나의 인증서 크기. 실수 $x < y \le z \Rightarrow x < z$ 0.09 MB, 실수 상수 3 이하 0.06–0.25 MB, 정수 상수 10 0.29 MB, 실수 상수 1000 2.4 MB(정수 1.5 MB), 유리수 분수 상수(`Rat(1, 2)`) 9.5 MB. 상수 1000은 2단계 이전 방식(단위 계수의 `ring_eq`)으로는 한도를 넘거나 재귀 깊이를 초과했다. `lin_` 항등식 96개(세 수 체계)는 합쳐 약 1.3 MB이다.
+
+### 23.5. 수 체계의 반례 탐색과 측정 (M12f 3단계)
+
+- `ctx.counterexample()`과 `counterexample()`은 `Int`·`Rat`·`Real`의 목표를 Z3 정수·실수 산술로 번역한다 (interop-spec §4.7). 번역은 표기의 연산, 비교, 리터럴, `inv`, `abs`만 다루며 `Rat`은 양화사 없는 명제와 유리수 모델로 제한한다. 반례는 증명이 아니며 검증 상태를 바꾸지 않는다.
+- `ctx.prove()`의 조기 반박(ai-spec §8.4)은 이 번역이 적용되는 수 체계 목표에도 쓰인다. 환경의 공리 조건은 표준 공리에 외연 공리를 더한 것이다.
+- **외부 도구가 없는 환경:** SymPy와 Z3가 모두 없어도 수 체계 라이브러리, 수동 증명, `ring`(사전 판정 생략), `linarith`, `prove`(반례 탐색 생략)가 동작한다 (`tests/unit/test_smt_numbers.py`). `counterexample`만 `BackendUnavailableError`로 설치를 안내한다.
+
+**자동 증명 결과와 성능** (비규범, 2026-12-02, 같은 기계에서 M12f 직전 커밋 `59e5f45`와 번갈아 3회씩): `dev` 모음(90문제 × 풀이기 5개)은 3회씩, `eval` 모음(160문제 × 풀이기 5개)은 1회씩 실행하였다. 모든 문제와 풀이기에서 결과가 이전과 같고 반복 사이에도 같다 (`dev`: `portfolio` 75/75, `prove` 74/75, `auto` 37, `ring` 13, `search` 2; `eval`: `prove` 17/160). `dev`의 풀이기별 합계 시간(평균 ±표준편차, 3회)은 `prove` 83.8 ±3.6초 → 83.5 ±2.1초, `portfolio` 107.7 ±2.7초 → 105.6 ±1.5초, `auto` 23.7 ±1.0초 → 23.9 ±1.2초로 차이가 편차 안에 있다. 수 체계 번역은 typedef가 없는 기존 문제의 경로를 바꾸지 않으므로, 기존 문제에서는 성능 변화가 없다. `eval`의 시간은 다른 작업과 겹쳐 측정하였으므로 결과 비교에만 쓴다.
