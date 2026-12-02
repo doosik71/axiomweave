@@ -264,6 +264,7 @@ class ProofContext:
         # variable name -> (sort name, scope where it was introduced)
         self._var_scopes: dict[str, tuple[str, Scope]] = {}
         self._counter = 0
+        self._recorder: Any = None  # a trace.Recorder under Theory.check(trace=True)
 
     # --- state ------------------------------------------------------------------
 
@@ -1379,3 +1380,9 @@ def _match_term(
     if len(pc) != len(tc):
         return False
     return all(_match_term(a, b, metas, bound, solution) for a, b in zip(pc, tc, strict=True))
+
+
+# Recording for Theory.check(trace=True) (tooling-spec §5.5).
+from axiomweave.language.trace import instrument
+
+instrument(ProofContext)

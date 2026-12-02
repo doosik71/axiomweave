@@ -22,7 +22,7 @@ from axiomweave.core.expressions import _fresh_name
 from axiomweave.errors import AxwTypeError, TacticError
 from axiomweave.language.linarith import LinearLaws, rule
 from axiomweave.language.linform import declare_identities
-from axiomweave.language.notation import binary_literal, register, view_of
+from axiomweave.language.notation import binary_literal, register, typeset, view_of
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.language.ring import Algebra, prove_equal
 from axiomweave.lib.arithmetic.divisibility import add_eq_zero_left
@@ -2517,3 +2517,9 @@ register(
         identities=declare_identities(rational, Rat, add, mul, neg, zero, one, ring_eq),
     ),
 )
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(Rat, r"\mathbb{Q}")
+typeset(inv, r"#1^{-1}")  # div(a, b) is shown as written, a · b⁻¹

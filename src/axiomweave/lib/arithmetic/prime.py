@@ -14,6 +14,7 @@ from collections.abc import Callable
 from axiomweave import Eq, Exists, ForAll, Ne, Prop, Term, Theory, Var
 from axiomweave.core.expressions import _fresh_name
 from axiomweave.errors import AxwTypeError
+from axiomweave.language.notation import typeset
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.lib.arithmetic.divisibility import (
     div_mod_unique,
@@ -714,3 +715,8 @@ def _prove_exists_prime_gt(ctx: ProofContext) -> None:
             _absurd(ctx, ctx.mp(_spec(ctx, not_succ_le_zero, zero), one_le_zero))
     ctx.exists(p0)
     ctx.exact(ctx.and_intro(beyond, is_prime))
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(prime, r"\operatorname{prime}(#1)", args=(Nat,))

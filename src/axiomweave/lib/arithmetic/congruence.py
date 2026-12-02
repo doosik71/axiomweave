@@ -6,6 +6,7 @@ n·div(a, n) + mod(a, n) = a holds also for n = 0 (`div_add_mod_any`).
 """
 
 from axiomweave import Eq, ForAll, Ne, Prop, Term, Theory, Var
+from axiomweave.language.notation import typeset
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.language.ring import prove_equal
 from axiomweave.lib.arithmetic.divisibility import dvd
@@ -335,3 +336,8 @@ def _prove_cong_pow(ctx: ProofContext) -> None:
         ctx.rewrite(_spec(ctx, pow_succ, b0, k0))
         both = _spec(ctx, cong_mul, power(a0, k0), power(b0, k0), a0, b0, n0)
         ctx.exact(ctx.mp(ctx.mp(both, ctx.mp(ih, base)), base))
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(cong, r"#1 \equiv #2 \pmod{#3}", args=(Nat, Nat, Nat))

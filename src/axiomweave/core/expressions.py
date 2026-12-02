@@ -547,6 +547,15 @@ class Term:
 
         return binary("le", coerce(other, self.sort), self)
 
+    def _repr_latex_(self) -> str | None:
+        """Notebook math (tooling-spec §5.2)."""
+        from axiomweave.language.latex import term
+
+        try:
+            return f"${term(self)}$"
+        except Exception:  # noqa: BLE001 - display must not fail; plain text instead
+            return None
+
     def __str__(self) -> str:
         tag = self._node[0]
         if tag == "var":
@@ -1096,6 +1105,15 @@ class Prop:
     def __call__(self, *args: "Term | Prop") -> "Term | Prop":
         """A Prop-typed variable is not a function; this gives a clear error."""
         raise AxwTypeError(f"{self} is a proposition, not a function")
+
+    def _repr_latex_(self) -> str | None:
+        """Notebook math (tooling-spec §5.2)."""
+        from axiomweave.language.latex import prop
+
+        try:
+            return f"${prop(self)}$"
+        except Exception:  # noqa: BLE001 - display must not fail; plain text instead
+            return None
 
     def __str__(self) -> str:
         return self._format()[0]

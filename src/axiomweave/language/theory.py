@@ -10,7 +10,7 @@ import json
 import re
 import traceback
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from importlib import metadata
 from pathlib import Path
@@ -45,6 +45,7 @@ from axiomweave.kernel import (
 from axiomweave.kernel.axioms import ARITH_STATEMENTS
 from axiomweave.kernel.errors import E_AXIOM_NOT_ALLOWED
 from axiomweave.language.proof import DeclRef, ProofContext
+from axiomweave.language.trace import ProofTrace, Recorder
 from axiomweave.language.typedef import (
     LAW_AXIOMS,
     Specification,
@@ -90,6 +91,7 @@ class TheoremResult:
     status: Status
     diagnostics: tuple[Diagnostic, ...]
     axioms: frozenset[str] | None
+    trace: ProofTrace | None = None  # with check(trace=True) (tooling-spec §5.5)
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,15 @@ class CheckReport:
     @property
     def ok(self) -> bool:
         return all(r.status is Status.VERIFIED for r in self.results)
+
+    def trace(self, theorem: object) -> ProofTrace:
+        """The recorded proof of a theorem (handle or canonical name) after
+        check(trace=True); KeyError if it was not recorded (tooling-spec §5.2)."""
+        name = theorem if isinstance(theorem, str) else getattr(theorem, "name", None)
+        for r in self.results:
+            if r.name == name and r.trace is not None:
+                return r.trace
+        raise KeyError(f"no recorded proof trace for {name}; use check(trace=True)")
 
     def __str__(self) -> str:
         lines = [f"theory {self.theory}: {'ok' if self.ok else 'FAILED'}"]
@@ -554,9 +565,14 @@ class Theory:
 
     # --- checking ---------------------------------------------------------------
 
-    def check(self, allowed_axioms: Iterable[str] | None = None) -> CheckReport:
-        """Elaborate all proofs and verify them with the kernel (language-spec §5.6)."""
+    def check(
+        self, allowed_axioms: Iterable[str] | None = None, *, trace: bool = False
+    ) -> CheckReport:
+        """Elaborate all proofs and verify them with the kernel (language-spec §5.6). With
+        trace=True the proofs of this theory's theorems are recorded step by step for
+        display (tooling-spec §5.5); this changes no result."""
         declarations = self.environment()
+        recorders: dict[str, Recorder] = {}
         position = {id(d): i for i, d in enumerate(declarations)}
         axiom_json = {d.name: d.to_json() for d in declarations if isinstance(d, Axiom)}
         policy = self._policy(allowed_axioms, axiom_json)
@@ -590,7 +606,12 @@ class Theory:
                 hashes[d.name] = axiom_json[d.name]["hash"]
                 continue
             d.status, d.axioms = Status.UNPROVEN, None
-            result, decl = self._elaborate(d, declarations, position, hashes, claimed_axioms)
+            recorder = None
+            if trace and d.theory is self and d._proof is not None:
+                recorder = recorders[d.name] = Recorder()
+            result, decl = self._elaborate(
+                d, declarations, position, hashes, claimed_axioms, recorder
+            )
             if decl is None:
                 outcome[d.name] = result
                 continue
@@ -649,6 +670,9 @@ class Theory:
             if isinstance(d, Theorem):
                 result = outcome[d.name]
                 d.status, d.axioms = result.status, result.axioms
+                if d.name in recorders:
+                    steps = recorders[d.name].trace(d.name, d.statement, result.status)
+                    result = replace(result, trace=steps)
                 results.append(result)
         self._export = self._bundle(verified)
         return CheckReport(self.name, tuple(results))
@@ -689,6 +713,7 @@ class Theory:
         position: dict[int, int],
         hashes: dict[str, str],
         claimed_axioms: dict[str, frozenset[str]],
+        recorder: Recorder | None = None,
     ) -> tuple[TheoremResult, dict[str, Any] | None]:
         """Run the proof function; return the result so far and the bundle declaration."""
 
@@ -744,6 +769,7 @@ class Theory:
             ]
 
         ctx = ProofContext(theorem.statement, resolve, candidates)
+        ctx._recorder = recorder
         try:
             theorem._proof(ctx)
         except Exception as exc:  # noqa: BLE001 - any failure of the proof script rejects it

@@ -4,6 +4,13 @@
 
 ## 미배포 (Unreleased)
 
+### 증명 과정의 수식 표시 (Jupyter)
+
+- 명제와 항의 LaTeX 표기 ([tooling-spec §5](docs/tooling-spec.md#5-증명-과정의-수식-표시)): `axiomweave.display.latex`, `formula`, `Prop`·`Term`의 `_repr_latex_`. 수 체계의 비교·연산·리터럴과 라이브러리 약어를 접어서 보인다 (예: 실수의 `x < y`는 펼친 정의 대신 $x < y$).
+- 표시 등록 `notation.typeset(target, template, args=())`: 종, 상수, 약어의 LaTeX 틀. 산술·수 체계·해석학 라이브러리가 $\mathbb{N}$, $a \mid b$, $a \equiv b \pmod{n}$, $n!$, $x^{-1}$, $\sqrt{x}$, $\lvert x \rvert$, $\lim_{n \to \infty} a(n) = L$ 등을 등록한다.
+- 증명 과정 기록 `Theory.check(trace=True)`, `TheoremResult.trace`, `CheckReport.trace(정리)`: 전술마다 새 목표를 블록 수식으로 보이고, 단계가 쓴 사실(`spec`, `congr`, `trans` 등)을 만든 순서대로 그 단계 아래에 나열한다. 검사 결과와 인증서는 바뀌지 않는다.
+- 튜토리얼 `docs/tutorial/algebra/field-cancellation.ipynb`에 증명 과정 표시를 적용하였다.
+
 ### 선형 산술 `linarith` (M12f 2단계)
 
 - `ctx.linarith(using=())` ([language-spec §23.4](docs/language-spec.md#23-수-표기와-자동화-m12f)): `Int`·`Rat`·`Real`의 양화사 없는 목표 $a < b$, $a \le b$, $a = b$, $\bot$을 가정의 비교·등식에서 선형으로 증명한다. 자체 정확 푸리에–모츠킨 소거로 파르카스 계수를 찾고 각 수 체계의 순서 법칙으로 재구성하며, 외부 도구를 쓰지 않는다. 변수끼리의 곱은 원자이다.

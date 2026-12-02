@@ -183,3 +183,60 @@ def power(base: Term, exponent: object) -> Any:
     for _ in range(exponent - 1):
         result = mul(result, base)
     return result
+
+
+# --- LaTeX templates for notebooks (tooling-spec §5.3) ------------------------------------------
+
+
+@dataclass(frozen=True)
+class Abbreviation:
+    """A Python function that builds a prop or term, with the pattern it unfolds to."""
+
+    builder: Callable[..., Any]
+    template: str
+    variables: tuple[Term, ...]
+    pattern: Any  # Prop or Term built from `variables`
+
+
+_SORT_TEMPLATES: dict[str, str] = {}
+_CONST_TEMPLATES: dict[str, str] = {}
+_ABBREVIATIONS: list[Abbreviation] = []
+
+
+def typeset(target: object, template: str, args: tuple[Sort, ...] = ()) -> None:
+    """Register how a sort, a constant or an abbreviation is shown in LaTeX (tooling-spec
+    §5.3). `#k` in the template is the k-th argument. Display only: nothing else changes."""
+    from axiomweave.core.expressions import Const, term_var
+
+    if not isinstance(template, str):
+        raise AxwTypeError(f"typeset expects a template string, got {template!r}")
+    if isinstance(target, Sort):
+        _SORT_TEMPLATES[target.name] = template
+    elif isinstance(target, Const):
+        _CONST_TEMPLATES[target.name] = template
+    elif callable(target):
+        if not args:
+            raise AxwTypeError("typeset of an abbreviation needs the sorts of its arguments")
+        variables = tuple(term_var(f"_typeset{i}", sort) for i, sort in enumerate(args))
+        pattern = target(*variables)
+        entry = Abbreviation(target, template, variables, pattern)
+        for i, old in enumerate(_ABBREVIATIONS):
+            if old.builder is target:
+                _ABBREVIATIONS[i] = entry
+                break
+        else:
+            _ABBREVIATIONS.append(entry)
+    else:
+        raise AxwTypeError(f"typeset expects a Sort, a constant or a function, got {target!r}")
+
+
+def sort_template(sort: Sort) -> str | None:
+    return _SORT_TEMPLATES.get(sort.name)
+
+
+def const_template(name: str) -> str | None:
+    return _CONST_TEMPLATES.get(name)
+
+
+def abbreviations() -> tuple[Abbreviation, ...]:
+    return tuple(_ABBREVIATIONS)

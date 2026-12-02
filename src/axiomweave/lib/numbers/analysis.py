@@ -16,7 +16,7 @@ from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Term, Theory, Va
 from axiomweave.errors import AxwTypeError
 from axiomweave.language.linarith import LinearLaws, rule
 from axiomweave.language.linform import declare_identities
-from axiomweave.language.notation import register
+from axiomweave.language.notation import register, typeset
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.lib.arithmetic import order as NO
 from axiomweave.lib.arithmetic import peano as PE
@@ -2256,3 +2256,12 @@ register(
         identities=declare_identities(analysis, Real, add, mul, neg, zero, one, RE.ring_eq),
     ),
 )
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(_abs, r"\lvert #1 \rvert")
+typeset(tends, r"\lim_{n \to \infty} #1(n) = #2", args=(Fun(Nat, Real), Real))
+typeset(cauchy, r"\operatorname{Cauchy}(#1)", args=(Fun(Nat, Real),))
+typeset(continuous_at, r"\lim_{y \to #2} #1(y) = #1(#2)", args=(Fun(Real, Real), Real))
+typeset(continuous_on, r"#1 \in C[#2, #3]", args=(Fun(Real, Real), Real, Real))

@@ -10,7 +10,7 @@ from typing import Any
 
 from axiomweave import Eq, ForAll, Ne, Prop, Term, Theory, Var
 from axiomweave.errors import AxwTypeError
-from axiomweave.language.notation import register
+from axiomweave.language.notation import register, typeset
 from axiomweave.language.proof import ProofContext
 
 arith = Theory("arith")
@@ -393,3 +393,8 @@ def _literal(value: int) -> Term:
 
 
 register(Nat, __name__, add=add, mul=mul, literal=_literal)
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(Nat, r"\mathbb{N}")

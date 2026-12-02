@@ -111,3 +111,59 @@ def graph_html(graph: Any) -> str:
     if graph.rejected:
         body += f"<div>rejected: {code(', '.join(graph.rejected))}</div>"
     return section(title, body)
+
+
+# --- LaTeX for notebooks (tooling-spec §5) ---------------------------------------------
+
+
+def latex(x: Any) -> str:
+    """The LaTeX of a Prop, Term, Sort, GoalView or Fact, without `$` delimiters."""
+    from axiomweave.core.expressions import Prop, Sort, Term
+    from axiomweave.language import latex as render
+    from axiomweave.language.proof import Fact, GoalView
+
+    if isinstance(x, Prop):
+        return render.prop(x)
+    if isinstance(x, Term):
+        return render.term(x)
+    if isinstance(x, Sort):
+        return render.sort(x)
+    if isinstance(x, GoalView):
+        return render.goal(x.variables, x.context, x.target)
+    if isinstance(x, Fact):
+        return render.prop(x.prop)
+    raise TypeError(f"latex expects a Prop, Term, Sort, GoalView or Fact, got {x!r}")
+
+
+class Formula:
+    """Shows a Prop, Term, Sort, GoalView, Fact or ProofContext as Markdown math."""
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def _repr_markdown_(self) -> str:
+        from axiomweave.language.proof import ProofContext
+
+        if isinstance(self.value, ProofContext):
+            goals = self.value.goals
+            if not goals:
+                return "no goals"
+            return "\n\n".join(
+                f"goal {i}/{len(goals)}\n\n$${latex(g)}$$" for i, g in enumerate(goals, start=1)
+            )
+        return f"$${latex(self.value)}$$"
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    def __repr__(self) -> str:
+        return f"Formula({self.value!r})"
+
+
+def formula(x: Any) -> Formula:
+    """Wrap x so that a notebook shows it as math (tooling-spec §5.2)."""
+    from axiomweave.language.proof import ProofContext
+
+    if not isinstance(x, ProofContext):
+        latex(x)  # TypeError for anything else
+    return Formula(x)

@@ -9,6 +9,7 @@ wrapping at b, so for b ≠ 0 they are the remainder and quotient of
 """
 
 from axiomweave import Eq, ForAll, Ne, Prop, Term, Theory, Var
+from axiomweave.language.notation import typeset
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.language.ring import prove_equal
 from axiomweave.lib.arithmetic.divisibility import (
@@ -845,3 +846,10 @@ def _prove_dvdb_of_not_dvd(ctx: ProofContext) -> None:
         ctx.exact(ctx.mp(h, ctx.mp(_spec(ctx, dvd_of_mod_eq_zero, a0, d0), e)))
     ctx.rewrite(_spec(ctx, dvdb, d0, a0))
     ctx.exact(ctx.mp(_spec(ctx, eqb_of_ne, mod(a0, d0), zero), differ))
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(sub, r"#1 \mathbin{\dot{-}} #2")
+typeset(mod, r"#1 \bmod #2")
+typeset(div, r"\lfloor #1 / #2 \rfloor")

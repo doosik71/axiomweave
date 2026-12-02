@@ -9,6 +9,7 @@ added and every theorem depends only on the standard `arith` axioms.
 from axiomweave import Eq, Exists, ForAll, Ne, Prop, Term, Theory, Var
 from axiomweave.core.expressions import _fresh_name
 from axiomweave.errors import AxwTypeError
+from axiomweave.language.notation import typeset
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.lib.arithmetic.order import (
     add_eq_self,
@@ -631,3 +632,8 @@ def _prove_div_mod_unique(ctx: ProofContext) -> None:
     aligned = ctx.subst(quotients, h)  # d · q2 + r1 = d · q2 + r2
     remainders = ctx.mp(_spec(ctx, add_left_cancel, mul(d0, a2), b1, b2), aligned)
     ctx.exact(ctx.and_intro(quotients, remainders))
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(dvd, r"#1 \mid #2", args=(Nat, Nat))

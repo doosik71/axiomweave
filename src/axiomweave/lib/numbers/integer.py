@@ -22,7 +22,7 @@ from axiomweave.core.expressions import _fresh_name
 from axiomweave.errors import AxwTypeError
 from axiomweave.language.linarith import LinearLaws, rule
 from axiomweave.language.linform import declare_identities
-from axiomweave.language.notation import binary_literal, register, view_of
+from axiomweave.language.notation import binary_literal, register, typeset, view_of
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.language.ring import Algebra, prove_equal
 from axiomweave.language.ring import classify as nat_classify
@@ -1384,3 +1384,8 @@ register(
         identities=declare_identities(integer, Int, add, mul, neg, zero, one, ring_eq),
     ),
 )
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(Int, r"\mathbb{Z}")

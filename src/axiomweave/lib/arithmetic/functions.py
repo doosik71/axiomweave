@@ -8,6 +8,7 @@ cannot be at most n.
 """
 
 from axiomweave import Eq, Exists, ForAll, Ne, Prop, Term, Theory, Var
+from axiomweave.language.notation import typeset
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.lib.arithmetic.divisibility import (
     dvd,
@@ -249,3 +250,9 @@ def _prove_pow_add(ctx: ProofContext) -> None:
         ctx.rewrite(_spec(ctx, pow_succ, m0, b0))
         ctx.rewrite(ih)
         ctx.exact(_spec(ctx, mul_assoc, power(m0, a0), power(m0, b0), m0))
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(fact, r"#1!")
+typeset(power, r"#1^{#2}")

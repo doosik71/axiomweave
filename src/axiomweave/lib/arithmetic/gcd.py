@@ -8,6 +8,7 @@ relation `is_gcd` (§14.8); `gcd_rec` is Euclid's step gcd(a, b) = gcd(b, a mod 
 """
 
 from axiomweave import Eq, ForAll, Ne, Prop, Term, Theory, Var
+from axiomweave.language.notation import typeset
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.lib.arithmetic.divisibility import (
     add_eq_zero_left,
@@ -577,3 +578,9 @@ def _prove_coprime_of_prime(ctx: ProofContext) -> None:
     with ctx.focus():  # gcd(p, a) = p would make p ∣ a
         p_a = ctx.subst(whole, _spec(ctx, gcd_dvd_right, p0, a0))
         _absurd(ctx, ctx.mp(not_dvd, p_a))
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(gcd, r"\gcd(#1, #2)")
+typeset(coprime, r"\gcd(#1, #2) = 1", args=(Nat, Nat))

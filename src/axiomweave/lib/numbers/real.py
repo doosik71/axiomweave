@@ -20,7 +20,7 @@ from typing import Any
 
 from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Term, Theory, Var
 from axiomweave.errors import AxwTypeError, TacticError
-from axiomweave.language.notation import register, view_of
+from axiomweave.language.notation import register, typeset, view_of
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.language.ring import Algebra, prove_equal
 from axiomweave.lib.arithmetic.peano import Nat
@@ -3460,3 +3460,11 @@ register(
     interpreted={inv.name: "inv"},  # 1/x with 1/0 = 0: inv_zero, mul_inv
 )
 Real.literal = literal
+
+
+# --- LaTeX display (tooling-spec §5.3) --------------------------------------------------
+
+typeset(Real, r"\mathbb{R}")
+typeset(inv, r"#1^{-1}")  # div(s, t) is shown as written, s · t⁻¹
+typeset(sqrt, r"\sqrt{#1}")
+typeset(of_rat, r"#1")
