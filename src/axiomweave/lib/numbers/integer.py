@@ -14,13 +14,15 @@ the lifting law T4 and constant specifications, so every theorem depends only on
 """
 
 from collections.abc import Sequence
+from fractions import Fraction
 from typing import Any
 
 from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Term, Theory, Var
 from axiomweave.core.expressions import _fresh_name
 from axiomweave.errors import AxwTypeError
+from axiomweave.language.notation import register, view_of
 from axiomweave.language.proof import Fact, ProofContext
-from axiomweave.language.ring import Algebra
+from axiomweave.language.ring import Algebra, prove_equal
 from axiomweave.language.ring import classify as nat_classify
 from axiomweave.lib.arithmetic.divisibility import (
     add_eq_zero_left,
@@ -33,7 +35,14 @@ from axiomweave.lib.arithmetic.order import le_lt_or_eq as nat_le_lt_or_eq
 from axiomweave.lib.arithmetic.order import le_total as nat_le_total
 from axiomweave.lib.arithmetic.order import lt as nat_lt
 from axiomweave.lib.arithmetic.order import lt_or_ge as nat_lt_or_ge
-from axiomweave.lib.arithmetic.peano import Nat, add_succ, numeral, succ, succ_ne_zero
+from axiomweave.lib.arithmetic.peano import (
+    Nat,
+    add_succ,
+    numeral,
+    numeral_value,
+    succ,
+    succ_ne_zero,
+)
 from axiomweave.lib.arithmetic.peano import add as nadd
 from axiomweave.lib.arithmetic.peano import add_zero as nat_add_zero
 from axiomweave.lib.arithmetic.peano import mul as nmul
@@ -106,7 +115,7 @@ def nat_linear(
         sums = congr_args(ctx, nadd, (s0, s1), (sums, fact))
         del t0
     s_sum, t_sum = sums.prop.sides
-    identity = ctx.ring_eq(nadd(lhs, t_sum), nadd(rhs, s_sum))
+    identity = prove_equal(ctx, nadd(lhs, t_sum), nadd(rhs, s_sum))
     z = _fresh(Nat, rhs, s_sum, t_sum)
     both = ctx.trans(identity, ctx.congr(sums, (z, nadd(rhs, z))))
     return ctx.mp(ctx.spec(ctx.thm(nat_add_right_cancel), t_sum, lhs, rhs), both)
@@ -213,7 +222,7 @@ def _prove_mk_surj(ctx: ProofContext) -> None:
 
 
 def _base(ctx: ProofContext, r: Any, s: Any) -> Fact:
-    return ctx.ring_eq(nadd(r[0], s[1]), nadd(s[0], r[1]))
+    return prove_equal(ctx, nadd(r[0], s[1]), nadd(s[0], r[1]))
 
 
 Q = Quotient(integer, Int, mk, (Nat, Nat), mk_surj, mk_eq, _base)
@@ -676,9 +685,9 @@ def _prove_mul_succ_cancel(ctx: ProofContext) -> None:
     sn = succ(n0)
     product = chain(
         ctx,
-        ctx.ring_eq(nmul(sn, nadd(a0, d0)), nadd(r[0], s[1])),
+        prove_equal(ctx, nmul(sn, nadd(a0, d0)), nadd(r[0], s[1])),
         rel,
-        ctx.ring_eq(nadd(s[0], r[1]), nmul(sn, nadd(c0, b0))),
+        prove_equal(ctx, nadd(s[0], r[1]), nmul(sn, nadd(c0, b0))),
     )
     cancel = ctx.spec(ctx.thm(mul_left_cancel), sn, nadd(a0, d0), nadd(c0, b0))
     base = ctx.mp(ctx.mp(cancel, ctx.spec(ctx.thm(succ_ne_zero), n0)), product)
@@ -1204,3 +1213,30 @@ def _prove_pos_ne_zero(ctx: ProofContext) -> None:
     n0, e = ctx.obtain(ctx.intro())
     same = ctx.intro()
     ctx.exact(_succ_absurd(ctx, zero, n0, ctx.subst(same, e)))
+
+
+# --- notation (language-spec §23) ------------------------------------------------------
+
+
+def _constant(term: Term) -> Fraction | None:
+    """The value of mk(a, b) with numerals a, b (so Int(3) = mk(3, 0) is 3)."""
+    node = term._node
+    if node[0] == "app" and node[1].name == mk.name:
+        a, b = (numeral_value(arg) for arg in node[2])
+        if a is not None and b is not None:
+            return Fraction(a - b)
+    return None
+
+
+register(
+    Int,
+    __name__,
+    add=add,
+    mul=mul,
+    neg=neg,
+    le=le,
+    lt=lt,
+    literal=literal,
+    ring=ring_eq,
+    view=view_of(add, mul, neg, _constant),
+)

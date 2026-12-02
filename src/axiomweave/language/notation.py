@@ -1,0 +1,128 @@
+"""Arithmetic notation for terms (M12f, language-spec §23).
+
+Number libraries register their sort here: the operations behind `+`, `-`, `*`, `**`,
+unary `-`, `<`, `<=`, `>`, `>=` on terms, how a Python `int` becomes a literal of the sort,
+and optionally a ring prover and a view of terms for the SymPy pre-check of `ctx.ring`.
+The notation only builds terms with the library's constants and abbreviations; it adds
+nothing to the kernel. `==` stays structural equality (`Eq` is the mathematical one).
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any
+
+from axiomweave.core.expressions import Sort, Term
+from axiomweave.errors import AxwTypeError
+
+if TYPE_CHECKING:
+    from axiomweave.language.proof import Fact, ProofContext
+
+#: A view of a term for the SymPy pre-check: ("add", (a, b)), ("mul", (a, b)), ("neg", (a,)),
+#: ("const", (Fraction,)) or None for an atom.
+View = Callable[[Term], "tuple[str, tuple[Any, ...]] | None"]
+
+
+@dataclass(frozen=True)
+class NumberSystem:
+    """The notation of one number sort (fields left None are not available)."""
+
+    sort: Sort
+    library: str  # the module that registers it, named in error messages
+    add: Callable[[Term, Term], Any] | None = None
+    mul: Callable[[Term, Term], Any] | None = None
+    neg: Callable[[Term], Any] | None = None
+    le: Callable[[Term, Term], Any] | None = None
+    lt: Callable[[Term, Term], Any] | None = None
+    literal: Callable[[int], Term] | None = None
+    ring: "Callable[[ProofContext, Term, Term], Fact] | None" = None
+    view: View | None = field(default=None)
+
+
+_SYSTEMS: dict[Sort, NumberSystem] = {}
+
+
+def register(sort: Sort, library: str, **operations: Any) -> NumberSystem:
+    """Register (or extend) the notation of `sort`; later keywords replace earlier ones."""
+    current = _SYSTEMS.get(sort)
+    system = (
+        NumberSystem(sort, library, **operations)
+        if current is None
+        else replace(current, **operations)
+    )
+    _SYSTEMS[sort] = system
+    return system
+
+
+def system_of(sort: Sort) -> NumberSystem | None:
+    return _SYSTEMS.get(sort)
+
+
+def _operation(sort: Sort, name: str) -> Callable[..., Any]:
+    system = _SYSTEMS.get(sort)
+    if system is None:
+        raise AxwTypeError(
+            f"no arithmetic notation for sort {sort}; import its number library "
+            "(axiomweave.lib.arithmetic or axiomweave.lib.numbers)"
+        )
+    operation = getattr(system, name)
+    if operation is None:
+        raise AxwTypeError(f"{name} is not available for sort {sort} (library {system.library})")
+    return operation  # type: ignore[no-any-return]
+
+
+def coerce(value: object, sort: Sort) -> Term:
+    """A term of `sort`: terms must have that sort, Python ints become literals."""
+    if isinstance(value, Term):
+        if value.sort != sort:
+            raise AxwTypeError(f"cannot combine terms of sorts {sort} and {value.sort}")
+        return value
+    if type(value) is int:
+        return _operation(sort, "literal")(value)  # type: ignore[no-any-return]
+    raise AxwTypeError(f"expected a term of sort {sort} or an int, got {value!r}")
+
+
+def binary(name: str, left: Term, right: object) -> Any:
+    return _operation(left.sort, name)(left, coerce(right, left.sort))
+
+
+def subtract(left: Term, right: object) -> Any:
+    sort = left.sort
+    add, neg = _operation(sort, "add"), _operation(sort, "neg")
+    return add(left, neg(coerce(right, sort)))
+
+
+def _args(term: Term, const: Any) -> tuple[Term, ...] | None:
+    node = term._node
+    if node[0] == "app" and node[1].name == const.name:
+        return tuple(node[2])
+    return None
+
+
+def view_of(add: Any, mul: Any, neg: Any, constant: Callable[[Term], Any]) -> View:
+    """A view for `ctx.ring`'s pre-check: constant(term) gives the value of a numeral (or
+    None), and applications of add, mul, neg are taken apart."""
+
+    def view(term: Term) -> tuple[str, tuple[Any, ...]] | None:
+        value = constant(term)
+        if value is not None:
+            return ("const", (value,))
+        for kind, op in (("add", add), ("mul", mul), ("neg", neg)):
+            args = _args(term, op)
+            if args is not None:
+                return (kind, args)
+        return None
+
+    return view
+
+
+def power(base: Term, exponent: object) -> Any:
+    """base ** n for an int n ≥ 0: 1, base, base·base, (base·base)·base, …"""
+    if type(exponent) is not int or exponent < 0:
+        raise AxwTypeError(f"** expects a non-negative int exponent, got {exponent!r}")
+    if exponent == 0:
+        return coerce(1, base.sort)
+    mul = _operation(base.sort, "mul")
+    result: Any = base
+    for _ in range(exponent - 1):
+        result = mul(result, base)
+    return result

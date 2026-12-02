@@ -103,7 +103,7 @@ flowchart TD
 
 ## 4. Language Examples
 
-> 4.1의 명제 논리 예제는 현재 구현으로 실행할 수 있다. 일차 술어 논리(L1)와 등식(L2) 예제는 [examples/logic/first_order.py](examples/logic/first_order.py)와 [examples/logic/equality.py](examples/logic/equality.py)에 있다. 4.2와 4.3은 실수 이론 등 이후 단계의 **설계 예정 API** 예시이다. 현재 API의 규범적 정의는 [docs/language-spec.md](docs/language-spec.md)를 따른다.
+> 이 절의 예제는 모두 현재 구현으로 실행할 수 있다. 일차 술어 논리(L1)와 등식(L2) 예제는 [examples/logic/first_order.py](examples/logic/first_order.py)와 [examples/logic/equality.py](examples/logic/equality.py)에, 수 표기와 `ring` 예제는 [examples/numbers/notation.py](examples/numbers/notation.py)에 있다. 현재 API의 규범적 정의는 [docs/language-spec.md](docs/language-spec.md)를 따른다.
 
 ### 4.1. Propositional Logic
 
@@ -142,35 +142,50 @@ report = thy.check()
 수학적 명제: 모든 실수 $x$에 대해 $x^2 \ge 0$.
 
 ```python
-from axiomweave import ForAll, Real, Symbol
+from axiomweave import ForAll, Var
+from axiomweave.lib.numbers.real import Real
 
-x = Symbol("x", Real)
+x = Var("x", Real)
 statement = ForAll(x, x**2 >= 0)
 ```
 
-`statement`는 계산된 `bool` 값이 아닌 구조화된 명제이다. 실수 타입은 Python `float`와 구분하며, 수학적 상수는 정확한 표현을 사용한다. 실수 이론은 초기 커널 이후의 개발 범위이다.
+`statement`는 계산된 `bool` 값이 아닌 구조화된 명제이다. `Real`은 유리수의 데데킨트 절단으로 구성한 타입이며(`num.real`), `Nat`, `Int`, `Rat`, `Real`의 항은 `+`, `-`, `*`, `**`(자연수 지수), `<`, `<=`, `>`, `>=`를 쓴다. Python 정수는 그 정렬의 리터럴이 되고, 유리수 리터럴은 `Rat(1, 2)`이다. 등식은 `Eq(x, y)`이다 ([language-spec §23](docs/language-spec.md#23-수-표기와-자동화-m12f)).
 
 ### 4.3. Theorems and Tactics
 
 ```python
-from axiomweave import Prop, Real, Theory
-from axiomweave.lib.algebra import algebra, sq_nonneg
+from axiomweave import Eq, ForAll, Prop, Theory, Var
+from axiomweave.lib.numbers.analysis import analysis, sq_nonneg
+from axiomweave.lib.numbers.real import Real
 
-thy = Theory("demo.real", imports=[algebra])
+thy = Theory("demo.real", imports=[analysis])
+x, y = Var("x", Real), Var("y", Real)
 
 
 @thy.theorem
-def square_nonnegative(x: Real) -> Prop:
-    return x**2 >= 0
+def square_nonnegative() -> Prop:
+    return ForAll(x, x**2 >= 0)
 
 
 @thy.proof(square_nonnegative)
 def prove_square_nonnegative(ctx):
-    x = ctx.intro()
-    ctx.exact(sq_nonneg(x))
+    x0 = ctx.intro()
+    ctx.exact(ctx.spec(ctx.thm(sq_nonneg), x0))
+
+
+@thy.theorem
+def binomial() -> Prop:
+    return ForAll([x, y], Eq((x + y) ** 2, x**2 + 2 * x * y + y**2))
+
+
+@thy.proof(binomial)
+def prove_binomial(ctx):
+    ctx.intro()
+    ctx.intro()
+    ctx.ring()
 ```
 
-정리 선언의 수학적 매개변수는 전칭 양화된 변수로 해석한다. `sq_nonneg`는 사전에 검증된 라이브러리 정리여야 한다. 매개변수를 받는 정리와 전칭 정리의 적용 표기(`sq_nonneg(x)`)는 L1 이후 language-spec에서 정의할 잠정 표기이다.
+정리의 변수는 `ForAll`로 양화하고, 라이브러리 정리는 `ctx.thm(sq_nonneg)`로 가져와 `ctx.spec`으로 인스턴스화한다. `ctx.ring()`은 `Nat`, `Int`, `Rat`, `Real`의 환 항등식을 각 수 체계의 검증된 법칙으로 증명한다. 전체 예제는 [examples/numbers/notation.py](examples/numbers/notation.py)이다. 매개변수를 받는 정리 선언(`def thm(x: Real)`)과 전칭 정리의 적용 표기(`sq_nonneg(x)`)는 도입하지 않았다.
 
 ### 4.4. Syntax Conventions
 
@@ -186,8 +201,10 @@ def prove_square_nonnegative(ctx):
 | 전칭 양화     | `ForAll(x, P(x))`                                                           | L1        |
 | 존재 양화     | `Exists(x, P(x))`                                                           | L1        |
 | 등식          | `Eq(x, y)`                                                                  | L2        |
+| 산술          | `x + y`, `x - y`, `-x`, `x * y`, `x ** 2` (`Nat`은 `-` 없음)                | M12f      |
+| 순서          | `x < y`, `x <= y`, `x > y`, `x >= y`                                        | M12f      |
+| 정확한 유리수 | `Rat(1, 2)`, 정수 리터럴 `Int(3)`, `Real(3)`                                | M12c–M12f |
 | 소속 관계     | `Contains(A, x)`                                                            | 이후      |
-| 정확한 유리수 | `Rational(1, 2)`                                                            | 이후      |
 
 기호 명제에 대한 암묵적 `bool()` 변환, Python의 `and`, `or`, `not` 및 연쇄 비교를 허용하지 않는다. Python 연산자 우선순위가 논리 관례와 다르므로 `>>`를 연쇄하지 않고, 서로 다른 연산자를 섞을 때는 괄호를 사용한다. `Eq()`는 수학적 등식이며, `Prop` 객체의 `==`는 구조적 동일성 검사이다.
 

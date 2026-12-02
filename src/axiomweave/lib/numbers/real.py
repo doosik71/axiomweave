@@ -15,10 +15,12 @@ dependencies show where.
 """
 
 from collections.abc import Callable, Sequence
+from fractions import Fraction
 from typing import Any
 
 from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Term, Theory, Var
 from axiomweave.errors import AxwTypeError, TacticError
+from axiomweave.language.notation import register, view_of
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.language.ring import Algebra, prove_equal
 from axiomweave.lib.arithmetic.peano import Nat
@@ -3416,3 +3418,44 @@ def _prove_sqrt_unique(ctx: ProofContext) -> None:
         )
         diff = linear(ctx, sub(y0, s0), zero, [(product, inv(total)), (inverse, neg(sub(y0, s0)))])
         ctx.exact(linear(ctx, y0, s0, [(diff, one)]))
+
+
+# --- notation (language-spec §23) ------------------------------------------------------
+
+
+def literal(value: int) -> Term:
+    """The integer `value` as a real number built from 0 and 1 (binary: 2·k or 2·k + 1), so
+    that `ring_eq` computes with it. Rational constants of_rat(p/q) stay atoms."""
+    if type(value) is not int:
+        raise AxwTypeError(f"Real literal expects an int, got {value!r}")
+    if value < 0:
+        return as_term(neg(literal(-value)))
+    if value <= 1:
+        return zero if value == 0 else one
+    two = as_term(add(one, one))
+    half, rest = divmod(value, 2)
+    doubled = two if half == 1 else as_term(mul(two, literal(half)))
+    return as_term(add(doubled, one)) if rest else doubled
+
+
+def _constant(term: Term) -> Fraction | None:
+    if term == zero:
+        return Fraction(0)
+    if term == one:
+        return Fraction(1)
+    return None
+
+
+register(
+    Real,
+    __name__,
+    add=add,
+    mul=mul,
+    neg=neg,
+    le=le,
+    lt=lt,
+    literal=literal,
+    ring=ring_eq,
+    view=view_of(add, mul, neg, _constant),
+)
+Real.literal = literal

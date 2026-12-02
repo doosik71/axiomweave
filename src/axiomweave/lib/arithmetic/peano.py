@@ -10,6 +10,7 @@ from typing import Any
 
 from axiomweave import Eq, ForAll, Ne, Prop, Term, Theory, Var
 from axiomweave.errors import AxwTypeError
+from axiomweave.language.notation import register
 from axiomweave.language.proof import ProofContext
 
 arith = Theory("arith")
@@ -368,3 +369,27 @@ def _prove_mul_right_comm(ctx: ProofContext) -> None:
     ctx.rewrite(_eq(ctx, mul_assoc, a, c, b))  # k × (m × n) = k × (n × m)
     ctx.rewrite(_eq(ctx, mul_comm, b, c))
     ctx.rfl()
+
+
+# --- notation (language-spec §23) ------------------------------------------------------
+
+
+def numeral_value(term: Term) -> int | None:
+    """n if term is the numeral succ(…succ(zero)…) with n applications, else None."""
+    count = 0
+    while term != zero:
+        node = term._node
+        if node[0] != "app" or node[1].name != succ.name:
+            return None
+        term = node[2][0]
+        count += 1
+    return count
+
+
+def _literal(value: int) -> Term:
+    if value < 0:
+        raise AxwTypeError(f"Nat has no negative literal {value}")
+    return numeral(value)
+
+
+register(Nat, __name__, add=add, mul=mul, literal=_literal)

@@ -427,7 +427,7 @@ counterexample(ForAll([m, n], Eq(add(m, n), add(n, m))))   # none: ℕ에서 참
 
 | 전술 / 연산               | 현재 목표              | 결과                                                                       |
 | ------------------------- | ---------------------- | -------------------------------------------------------------------------- |
-| `ctx.ring()`              | $t =_{\mathit{Nat}} u$ | 목표를 닫는다                                                              |
+| `ctx.ring()`              | $t =_{\mathit{Nat}} u$ | 목표를 닫는다. `Int`·`Rat`·`Real`의 등식은 수 체계의 증명기로 닫는다 ([language-spec §23](language-spec.md#232-ctxring의-확장)) |
 | `ctx.ring_eq(t, u)`       | (임의)                 | $t = u$인 `Fact`를 돌려준다. $t$, $u$는 현재 목표의 범위 안에 있어야 한다 (`ScopeError`) |
 
 | 상황                                                       | 오류                       |

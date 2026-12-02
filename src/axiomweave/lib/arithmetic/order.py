@@ -9,6 +9,7 @@ are added, so every theorem depends only on the standard `arith` axioms.
 from axiomweave import Eq, Exists, ForAll, Prop, Term, Theory, Var
 from axiomweave.core.expressions import _fresh_name
 from axiomweave.errors import AxwTypeError
+from axiomweave.language.notation import register
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.lib.arithmetic.peano import (
     Nat,
@@ -472,3 +473,6 @@ def _prove_lt_or_ge(ctx: ProofContext) -> None:
     with ctx.focus():
         ctx.right()
         ctx.exact(above)
+
+
+register(Nat, __name__, le=le, lt=lt)  # notation: m <= n, m < n (language-spec §23)

@@ -36,7 +36,13 @@ from axiomweave.core.expressions import (
     to_term,
     type_json,
 )
-from axiomweave.errors import AxwTypeError, DeclarationError, ScopeError, TacticError
+from axiomweave.errors import (
+    AxwTypeError,
+    BackendUnavailableError,
+    DeclarationError,
+    ScopeError,
+    TacticError,
+)
 
 Context = tuple[tuple[str, Prop], ...]
 Variables = tuple[Term, ...]
@@ -1022,13 +1028,15 @@ class ProofContext:
     # --- semiring identities (interop-spec §5.3) ----------------------------------------
 
     def ring(self) -> None:
-        """Close a goal `t = u` over Nat that is a polynomial identity."""
+        """Close a goal `t = u` that is a polynomial identity over Nat, or a commutative ring
+        identity over a number sort that registered a ring prover (Int, Rat, Real;
+        language-spec §23)."""
         goal = self._current()
         t, u = self._sides(goal.target, "ring")
         self.exact(self._ring(t, u))
 
     def ring_eq(self, t: Term, u: Term) -> Fact:
-        """t = u for a polynomial identity over Nat."""
+        """t = u for a polynomial identity over Nat or a ring identity of a number sort."""
         t, u = self._term(t), self._term(u)
         self._check_free(t.free_vars() | u.free_vars(), self._current(), "ring_eq")
         return self._ring(t, u)
@@ -1037,13 +1045,40 @@ class ProofContext:
         from axiomweave.backends.symbolic import check_identity
         from axiomweave.language.ring import NAT, prove_equal
 
-        for side in (t, u):
-            if side.sort.name != NAT:
-                raise TacticError(f"ring works on terms of sort Nat, got {side} : {side.sort}")
+        if t.sort.name != NAT or u.sort.name != NAT:
+            return self._number_ring(t, u)
         check = check_identity(t, u)
         if not check.identity:
             raise TacticError(f"ring: not a polynomial identity: lhs - rhs = {check.difference}")
         return prove_equal(self, t, u)
+
+    def _number_ring(self, t: Term, u: Term) -> Fact:
+        """ring over a registered number sort: an optional SymPy pre-check, then the
+        library's prover, whose proof the kernel checks (language-spec §23)."""
+        from axiomweave.backends.symbolic import check_view
+        from axiomweave.language.notation import system_of
+
+        if t.sort != u.sort:
+            raise TacticError(f"ring: the sides have sorts {t.sort} and {u.sort}")
+        system = system_of(t.sort)
+        if system is None or system.ring is None:
+            raise TacticError(
+                f"ring works on terms of sort Nat or of a number sort with a ring prover "
+                f"(Int, Rat, Real), got sort {t.sort}"
+            )
+        if system.view is not None:
+            try:
+                check = check_view(t, u, system.view)
+            except BackendUnavailableError:
+                check = None  # no SymPy: the prover alone decides
+            if check is not None and not check.identity:
+                raise TacticError(f"ring: not a ring identity: lhs - rhs = {check.difference}")
+        try:
+            return system.ring(self, t, u)
+        except TacticError as exc:
+            raise TacticError(
+                f"ring: could not rebuild the identity in {system.library}: {exc}"
+            ) from exc
 
     # --- computation on closed natural numbers (language-spec §14.9) --------------------
 

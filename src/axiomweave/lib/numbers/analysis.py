@@ -2205,3 +2205,26 @@ def _prove_intermediate_value(ctx: ProofContext) -> None:
                 ctx.exact(_use(ctx, RE.le_antisymm, (fc, v0), done, rest))
     ctx.exists(c0)
     ctx.exact(ctx.and_intro(inside_c, value))
+
+
+# --- squares (M12f) --------------------------------------------------------------------------
+
+
+@analysis.theorem
+def sq_nonneg() -> Prop:
+    """0 ≤ x² (written x**2 = x·x with the notation of language-spec §23)."""
+    return ForAll(x, le(zero, mul(x, x)))
+
+
+@analysis.proof(sq_nonneg)
+def _prove_sq_nonneg(ctx: ProofContext) -> None:
+    x0 = ctx.intro()
+    pos, nonpos = _signs(ctx, x0)
+    with ctx.focus():
+        ctx.exact(_use(ctx, RE.mul_nonneg, (x0, x0), pos, pos))
+    with ctx.focus():
+        flip = _use(ctx, RE.neg_nonneg, (x0,), nonpos)
+        square = _use(ctx, RE.mul_nonneg, (neg(x0), neg(x0)), flip, flip)
+        w = _var("_w", Real, x0)
+        same = RE.ring_eq(ctx, mul(neg(x0), neg(x0)), mul(x0, x0))
+        ctx.exact(ctx.subst(same, square, (w, le(zero, w))))

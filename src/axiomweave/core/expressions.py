@@ -484,6 +484,69 @@ class Term:
     def __bool__(self) -> bool:
         raise AxwTypeError("a Term has no truth value")
 
+    # Arithmetic notation (language-spec §23): the operations of the term's number sort,
+    # registered by its library. `==` stays structural equality.
+
+    def __add__(self, other: object) -> Any:
+        from axiomweave.language.notation import binary
+
+        return binary("add", self, other)
+
+    def __radd__(self, other: object) -> Any:
+        from axiomweave.language.notation import binary, coerce
+
+        return binary("add", coerce(other, self.sort), self)
+
+    def __sub__(self, other: object) -> Any:
+        from axiomweave.language.notation import subtract
+
+        return subtract(self, other)
+
+    def __rsub__(self, other: object) -> Any:
+        from axiomweave.language.notation import coerce, subtract
+
+        return subtract(coerce(other, self.sort), self)
+
+    def __mul__(self, other: object) -> Any:
+        from axiomweave.language.notation import binary
+
+        return binary("mul", self, other)
+
+    def __rmul__(self, other: object) -> Any:
+        from axiomweave.language.notation import binary, coerce
+
+        return binary("mul", coerce(other, self.sort), self)
+
+    def __neg__(self) -> Any:
+        from axiomweave.language.notation import _operation
+
+        return _operation(self.sort, "neg")(self)
+
+    def __pow__(self, exponent: object) -> Any:
+        from axiomweave.language.notation import power
+
+        return power(self, exponent)
+
+    def __lt__(self, other: object) -> Any:
+        from axiomweave.language.notation import binary
+
+        return binary("lt", self, other)
+
+    def __le__(self, other: object) -> Any:
+        from axiomweave.language.notation import binary
+
+        return binary("le", self, other)
+
+    def __gt__(self, other: object) -> Any:
+        from axiomweave.language.notation import binary, coerce
+
+        return binary("lt", coerce(other, self.sort), self)
+
+    def __ge__(self, other: object) -> Any:
+        from axiomweave.language.notation import binary, coerce
+
+        return binary("le", coerce(other, self.sort), self)
+
     def __str__(self) -> str:
         tag = self._node[0]
         if tag == "var":

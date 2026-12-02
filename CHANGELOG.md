@@ -4,6 +4,13 @@
 
 ## 미배포 (Unreleased)
 
+### 수 표기와 `ring` (M12f 1단계)
+
+- 수 표기 ([language-spec §23](docs/language-spec.md#23-수-표기와-자동화-m12f)): `Nat`·`Int`·`Rat`·`Real`의 항에 `+`, `-`, `*`, `**`, `<`, `<=`, `>`, `>=`. 수 체계가 `axiomweave.language.notation`에 연산을 등록하며, Python 정수는 그 정렬의 리터럴이 된다(`Real(3)` 추가). 커널과 인증서는 바뀌지 않는다.
+- `ctx.ring()`·`ctx.ring_eq`가 `Int`·`Rat`·`Real`의 환 항등식을 각 수 체계의 법칙으로 증명한다. SymPy는 있으면 사전 판정만 하며, 잘못된 판정은 재구성 실패로 거부된다.
+- 수 체계 라이브러리가 SymPy 없이 검증된다: `num.int`, `num.rat`의 Nat 항등식을 `prove_equal`로 증명한다 (인증서는 같다).
+- `num.analysis.sq_nonneg`, 예제 `examples/numbers/notation.py`로 README §4.2–4.3을 실제 API로 고쳤다.
+
 ### 기초 해석학 3단계 (M12e)
 
 - `num.analysis` ([language-spec §22](docs/language-spec.md#22-기초-해석학-라이브러리-m12e)): 연속성 `continuous_at`, 구간 안으로 제한한 `continuous_on`, 근방 `near`(모두 약어). 상수·항등·절댓값 함수의 연속, 합·부호·차·곱·역수·몫·합성의 연속, `tends_comp`, `continuous_on_of_at`, 곱과 역수의 균등 추정(`mul_close`, `inv_close`), 역삼각 부등식.

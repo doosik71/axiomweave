@@ -496,3 +496,11 @@ def test_analysis_example() -> None:
     assert "VERIFIED  num.analysis.tends_inv" in result.stdout
     assert "VERIFIED  examples.analysis.cauchy_sum" in result.stdout
     assert "VERIFIED  examples.analysis.square_root_of_two" in result.stdout
+
+
+def test_notation_example() -> None:
+    example = ROOT / "examples" / "numbers" / "notation.py"
+    result = axw("check", str(example), "--policy", "extensional")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  examples.notation.square_nonnegative" in result.stdout
+    assert "VERIFIED  examples.notation.binomial" in result.stdout

@@ -14,17 +14,19 @@ depends only on the `arith` axioms, `hol.funext` and `hol.propext`.
 - `ring_eq(ctx, t, u)` proves a commutative ring identity by representatives.
 """
 
+from fractions import Fraction
 from typing import Any
 
 from axiomweave import Eq, Exists, ForAll, Fun, Iff, Lam, Prop, Term, Theory, Var
 from axiomweave.core.expressions import _fresh_name
 from axiomweave.errors import AxwTypeError, TacticError
+from axiomweave.language.notation import register, view_of
 from axiomweave.language.proof import Fact, ProofContext
 from axiomweave.language.ring import Algebra, prove_equal
 from axiomweave.lib.arithmetic.divisibility import add_eq_zero_left
 from axiomweave.lib.arithmetic.divisibility import mul_eq_zero as nat_mul_eq_zero
 from axiomweave.lib.arithmetic.order import le as nat_le
-from axiomweave.lib.arithmetic.peano import Nat, numeral, succ, succ_ne_zero
+from axiomweave.lib.arithmetic.peano import Nat, numeral, numeral_value, succ, succ_ne_zero
 from axiomweave.lib.arithmetic.peano import add as nadd
 from axiomweave.lib.arithmetic.peano import mul as nmul
 from axiomweave.lib.arithmetic.peano import zero as nzero
@@ -207,7 +209,7 @@ def _direct(ctx: ProofContext, r: Any, s: Any) -> Fact | None:
     """mk(p, n) = mk(q, m) from p = q and n = m when the denominators agree as Nat
     polynomials: much smaller than cross-multiplying."""
     try:
-        same_den = ctx.ring_eq(r[1], s[1])
+        same_den = prove_equal(ctx, r[1], s[1])
         same_num = I.ring_eq(ctx, r[0], s[0])
     except TacticError:
         return None
@@ -2408,3 +2410,38 @@ def _prove_sq_approx(ctx: ProofContext) -> None:
     ctx.exact(e_pos)
     a0 = ctx.intro()
     ctx.exact(_use(ctx, sq_step, (q0, t0, v0, e0, a0), qt, e_pos, e_one, scale))
+
+
+# --- notation (language-spec §23) ------------------------------------------------------
+
+
+def _int_value(term: Term) -> Fraction | None:
+    node = term._node
+    if node[0] == "app" and node[1].name == I.neg.name:
+        inner = _int_value(node[2][0])
+        return None if inner is None else -inner
+    return I._constant(term)
+
+
+def _constant(term: Term) -> Fraction | None:
+    """The value of mk(i, n) = i/(n + 1) with i an integer literal and n a numeral."""
+    node = term._node
+    if node[0] == "app" and node[1].name == mk.name:
+        top, index = _int_value(node[2][0]), numeral_value(node[2][1])
+        if top is not None and index is not None:
+            return top / (index + 1)
+    return None
+
+
+register(
+    Rat,
+    __name__,
+    add=add,
+    mul=mul,
+    neg=neg,
+    le=le,
+    lt=lt,
+    literal=literal,
+    ring=ring_eq,
+    view=view_of(add, mul, neg, _constant),
+)

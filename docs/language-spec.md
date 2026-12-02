@@ -1010,7 +1010,7 @@ from axiomweave.lib.arithmetic.peano import arith, Nat, zero, succ, add, mul, nu
 | 전술                            | 현재 목표                         | 결과                                                                                      |
 | ------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ctx.induction()`               | $\forall n{:}\mathit{Nat}.\, A$    | 목표를 $A[0/n]$와 $\forall n{:}\mathit{Nat}.\, A \to A[S(n)/n]$ 두 개로 바꿈 (이 순서)    |
-| `ctx.ring()`, `ctx.ring_eq(t, u)` | $t =_{\mathit{Nat}} u$ (다항식 항등식) | 목표를 닫음 / $t = u$인 `Fact` ([interop-spec.md §5](interop-spec.md#5-sympy-산술-정규화)) |
+| `ctx.ring()`, `ctx.ring_eq(t, u)` | $t =_{\mathit{Nat}} u$ (다항식 항등식), 또는 `Int`·`Rat`·`Real`의 환 항등식 (§23) | 목표를 닫음 / $t = u$인 `Fact` ([interop-spec.md §5](interop-spec.md#5-sympy-산술-정규화)) |
 
 - 목표가 종 `arith.Nat`에 대한 전칭이 아니면 `TacticError`를 일으켜야 한다.
 - 전술은 공리를 정규 이름 `arith.induction`으로 현재 Theory의 환경에서 찾는다. 따라서 라이브러리 모듈이 어떤 경로로 로드되었든 환경에 있는 `arith`를 사용한다. 환경에 없으면 `DeclarationError`를 일으켜야 한다.
@@ -1775,7 +1775,7 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 - 음수가 없는 부분항은 분해하지 않는다 ($t^{-}$가 없음). 양쪽 모두 음수가 없으면 $t = u$를 반환 항등식으로 바로 증명한다. 가설을 쓰는 등식 `linear(ctx, lhs, rhs, [(사실, 계수), …])`(lhs − rhs = Σ계수·(sₖ − tₖ))는 음수를 만들지 않도록 lhs + Σcₖtₖ = rhs + Σcₖsₖ를 증명한 뒤 `add_right_cancel`로 소거한다.
 - `num.rat.ring_eq`는 같은 방법을 유리수 원자에 대해 먼저 쓰고, 실패하면 대표로 내려가(`Quotient.reduce_eq`) 분모를 곱한 정수 항등식으로 증명한다. 뒤의 방법은 `1/2 + 1/3 = 5/6` 같은 분수 계산을 처리하며, 원자마다 현재 목표에 대표를 추가한다.
 - `language.ring`의 정규화기는 `Algebra`(상수와 보조 정리 이름의 묶음)를 받아 Nat 밖의 가환 반환에도 쓸 수 있다. 자연수에 대한 동작과 증명은 바뀌지 않는다. 정수에서는 인수분해한 분모가 원자 곱이 되므로 차수 한도를 16으로 둔다 (단위 단항식 한도 40은 같다).
-- 크기 한도를 넘는 항등식은 `TacticError`이다. 일반 대수 구조의 `ring` 전술과 `ctx.ring`의 확장은 M12f·M13의 과제이다.
+- 크기 한도를 넘는 항등식은 `TacticError`이다. `ctx.ring`은 M12f에서 정수·유리수·실수로 확장하였고(§23), 일반 대수 구조의 `ring` 전술은 M13의 과제이다.
 
 ### 20.4. 정리 목록
 
@@ -1929,3 +1929,35 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 - 2단계: 선언 51개(`spec` 1, 정리 50), 인증서 약 20.0 MB(그중 `num.analysis`는 약 2.1 MB), Lean 교차 검증 약 1분이며 `Classical.choice`가 커널의 `classical.em` 의존과 일치한다. 코시 완비성의 정리들도 `classical.em`에 의존한다(삼각 부등식과 체 법칙).
 - 3단계: 선언 70개(`spec` 1, 정리 69), 인증서 약 21.1 MB(그중 `num.analysis`는 약 3.2 MB), 검사 약 10초, Lean 교차 검증 약 1분이며 `Classical.choice`가 커널의 `classical.em` 의존과 일치한다. ε과 δ만 전달하는 `continuous_id`, `continuous_comp`, `tends_comp`, `continuous_on_of_at`에는 `classical.em`이 없다. 예제는 연속성과 중간값 정리로 $c^2 = 2$인 $c \in [0, 2]$를 얻는다.
 - **증명 방식:** 부등식은 "양수인 차 + 환 항등식"(`lt_by`, `le_by`)으로, ε의 분배는 존재 정리 `scale_exists`가 주는 새 변수로 한다. 역수의 극한은 분모 $|s\,n| > |L|/2$를 귀류법으로 얻고, $(1/s\,n - 1/L)\, s\,n\, L = L - s\,n$을 `linear`로 증명해 역수의 단조성 없이 추정한다.
+
+## 23. 수 표기와 자동화 (M12f)
+
+> **상태:** 1단계 구현됨 (M12f): 수 표기와 `ctx.ring`의 `Int`·`Rat`·`Real` 확장. 선형 산술(2단계)과 수 체계의 반례 탐색(3단계)은 진행 중이다. 예제: [examples/numbers/notation.py](../examples/numbers/notation.py).
+
+### 23.1. 수 표기
+
+- 모듈 `axiomweave.language.notation`에 수 체계가 자기 정렬의 연산을 등록한다: 덧셈, 곱셈, 부호, 순서(`le`, `lt`), Python `int`를 리터럴로 바꾸는 함수, 그리고 선택적으로 환 증명기와 SymPy 사전 판정용 보기(view). `Nat`은 `arith`(덧셈, 곱셈, 리터럴)와 `arith.order`(순서)가, `Int`·`Rat`·`Real`은 `num.int`·`num.rat`·`num.real`이 등록한다.
+- `Term`의 연산자는 그 항의 정렬에 등록된 연산으로 항을 만든다. 표기는 라이브러리의 상수와 약어를 쓸 뿐 커널과 인증서에는 아무것도 더하지 않는다.
+
+| 표기 | 의미 |
+| ---- | ---- |
+| `s + t`, `s * t` | 등록된 덧셈, 곱셈 |
+| `-s`, `s - t` | 부호, $s + (-t)$ (`Nat`에는 없음) |
+| `s ** k` | $k \ge 0$인 Python 정수 지수: `1`, `s`, `s * s`, `(s * s) * s`, … |
+| `s < t`, `s <= t`, `s > t`, `s >= t` | `lt(s, t)`, `le(s, t)`, `lt(t, s)`, `le(t, s)` |
+| `s + 1`, `2 * s`, `0 <= s` | Python 정수는 상대 항의 정렬의 리터럴이 된다 |
+
+- 리터럴: `Nat`은 숫자(`succ`의 반복), `Int`는 `Int(n)`, `Rat`은 `Rat(n)`, `Real`은 `Real(n)`이다. `Real(n)`은 0과 1의 합과 곱으로 만든 이진 표현($2k$ 또는 $2k + 1$)이어서 환 정규화기가 계수로 계산한다. 유리 상수 `of_rat(p/q)`는 실수 정규화기에서 원자이다 (결정 2026-12-02: 실수의 상수는 정수만 수로 다룬다).
+- `==`는 그대로 구조적 동일성이고 수학적 등식은 `Eq`이다. 서로 다른 정렬의 항을 섞거나, 등록되지 않은 정렬에 연산자를 쓰거나, `int`가 아닌 Python 수를 쓰면 `AxwTypeError`이다. 비교의 결과는 `Prop`이므로 연쇄 비교(`a < b < c`)는 진리값 변환에서 거부된다.
+
+### 23.2. `ctx.ring`의 확장
+
+- `ctx.ring()`과 `ctx.ring_eq(t, u)`는 `Nat`에서는 종전과 같고(interop-spec §5), 그 밖의 정렬에서는 등록된 환 증명기를 쓴다: `num.int.ring_eq`, `num.rat.ring_eq`(유리수 리터럴을 대표로 계산), `num.real.ring_eq`. 증명은 각 수 체계의 검증된 법칙으로 만들어지고 커널이 검사한다.
+- SymPy가 있으면 먼저 등록된 보기로 두 변을 유리 계수 다항식으로 읽어 항등식인지 판정한다. 아니면 `TacticError: ring: not a ring identity: lhs - rhs = …`이다. SymPy가 없으면 사전 판정을 건너뛰고 증명기만으로 판정한다.
+- 사전 판정이 항등식이라 해도 증명기가 재구성하지 못하면 `TacticError: ring: could not rebuild the identity in …`이며 정리는 검증되지 않는다 (잘못된 후보의 거부).
+- 정수·유리수·실수 라이브러리는 SymPy 없이 검증된다. M12f에서 `num.int`, `num.rat`의 Nat 항등식 증명을 `ctx.ring_eq`(SymPy 필수) 대신 SymPy를 쓰지 않는 정규화기 `prove_equal`로 바꾸었다. 증명 단계가 같으므로 인증서는 바이트 단위로 같다.
+- `ctx.prove`의 `ring` 계획은 종전대로 `Nat` 등식에만 시도한다.
+
+### 23.3. README 예제
+
+README §4.2–4.3의 예정 API는 그대로 구현하지 않고 실제 API로 고쳤다: 변수는 `Var(name, Real)`, `Real`은 `axiomweave.lib.numbers.real`에서 가져오고, $x^2 \ge 0$은 `num.analysis.sq_nonneg`을 `ctx.spec`으로 쓴다. 매개변수를 받는 정리 선언과 `sq_nonneg(x)` 같은 적용 표기는 별도 설계가 필요하여 후속 과제로 남긴다.
