@@ -1,0 +1,3176 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AxiomWeave — Interactive Axiom Timeline &amp; Dependency Map</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-glass: rgba(255, 255, 255, 0.92);
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-subtle: #64748b;
+    --accent: #4f46e5;
+    --accent-soft: #eef2ff;
+    --upstream: #2563eb;
+    --downstream: #d97706;
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
+    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.10);
+    --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.14);
+    --topbar-h: 58px;
+    --colbar-h: 52px;
+    --ruler-w: 112px;
+    --font-sans: "Pretendard Variable", "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  /* ─── Top Navigation & Controls Bar ─── */
+  .topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: var(--topbar-h);
+    background: var(--surface-glass);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    gap: 12px;
+    z-index: 40;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex-shrink: 0;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #4f46e5, #0284c7);
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: -0.5px;
+    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.3);
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+
+  .brand-title h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .brand-title span {
+    font-size: 11px;
+    color: var(--text-subtle);
+    white-space: nowrap;
+  }
+
+  /* Top-right controls: Search + Field Filter + Data */
+  .controls-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 260px;
+    max-width: 34vw;
+  }
+
+  .search-box svg.search-ico {
+    position: absolute;
+    left: 10px;
+    width: 15px;
+    height: 15px;
+    color: var(--text-subtle);
+    pointer-events: none;
+  }
+
+  .search-box input {
+    width: 100%;
+    height: 34px;
+    padding: 0 58px 0 32px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+
+  .search-box input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+  }
+
+  .search-count {
+    position: absolute;
+    right: 28px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+    pointer-events: none;
+  }
+
+  .search-clear {
+    position: absolute;
+    right: 6px;
+    width: 20px;
+    height: 20px;
+    border: none;
+    background: transparent;
+    color: var(--text-subtle);
+    border-radius: 50%;
+    cursor: pointer;
+    display: none;
+    place-items: center;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0;
+  }
+
+  .search-clear:hover { background: #f1f5f9; color: var(--text); }
+  .search-clear.visible { display: grid; }
+
+  .btn {
+    height: 34px;
+    padding: 0 11px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: #fff;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+
+  .btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+  .btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: #4338ca; border-color: #4338ca; color: #fff; }
+  .btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+  .badge-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--accent);
+    color: #fff;
+  }
+
+  /* ─── Filter Popover (Anchored Top-Right) ─── */
+  .filter-popover {
+    position: fixed;
+    top: calc(var(--topbar-h) + 8px);
+    right: 16px;
+    width: 340px;
+    max-width: calc(100vw - 32px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+    padding: 14px;
+    z-index: 60;
+    display: none;
+  }
+
+  .filter-popover.open { display: block; }
+
+  .popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .popover-head h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .popover-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .link-btn {
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 4px;
+  }
+  .link-btn:hover { background: var(--accent-soft); }
+
+  .field-chips {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .field-chip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    transition: all 0.15s;
+  }
+
+  .field-chip:hover { border-color: var(--border-strong); background: #f8fafc; }
+  .field-chip.inactive { opacity: 0.42; background: #f8fafc; }
+
+  .field-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .field-chip-count {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--text-subtle);
+    font-weight: 500;
+  }
+
+  .filter-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 10px 0;
+  }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--text);
+    padding: 4px 2px;
+    cursor: pointer;
+  }
+
+  .toggle-row input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+
+  /* ─── Sticky Axes Chrome ─── */
+  .corner-cap {
+    position: fixed;
+    top: var(--topbar-h);
+    left: 0;
+    width: var(--ruler-w);
+    height: var(--colbar-h);
+    background: #f1f5f9;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 35;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-subtle);
+    line-height: 1.3;
+  }
+
+  .colbar-wrap {
+    position: fixed;
+    top: var(--topbar-h);
+    left: var(--ruler-w);
+    right: 0;
+    height: var(--colbar-h);
+    background: var(--surface-glass);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    z-index: 30;
+  }
+
+  .colbar-track {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    transform-origin: 0 0;
+  }
+
+  .col-header {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 12px;
+    border-right: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .col-header:hover { background: rgba(15, 23, 42, 0.03); }
+
+  .col-header-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .col-header-name {
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .col-header-en {
+    font-size: 10.5px;
+    color: var(--text-subtle);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .col-accent-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+  }
+
+  .ruler-wrap {
+    position: fixed;
+    top: calc(var(--topbar-h) + var(--colbar-h));
+    left: 0;
+    bottom: 0;
+    width: var(--ruler-w);
+    background: var(--surface-glass);
+    backdrop-filter: blur(8px);
+    border-right: 1px solid var(--border);
+    overflow: hidden;
+    z-index: 30;
+  }
+
+  .ruler-track {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+
+  .era-label {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid rgba(79, 70, 229, 0.18);
+    border-radius: 6px;
+    padding: 2px 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  .year-tick {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 10px;
+    transform: translateY(-50%);
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    color: var(--text-subtle);
+    pointer-events: none;
+  }
+
+  .year-tick::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    width: 6px;
+    height: 1px;
+    background: var(--border-strong);
+  }
+
+  /* ─── Main Interactive Viewport ─── */
+  .viewport {
+    position: fixed;
+    top: calc(var(--topbar-h) + var(--colbar-h));
+    left: var(--ruler-w);
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+    cursor: grab;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.22) 1px, transparent 0);
+    background-size: 28px 28px;
+  }
+
+  .viewport.dragging { cursor: grabbing; }
+
+  #map-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  /* SVG node & edge styling */
+  .edge-path {
+    fill: none;
+    stroke: #94a3b8;
+    stroke-width: 1.6;
+    stroke-opacity: 0.42;
+    transition: stroke 0.18s, stroke-opacity 0.18s, stroke-width 0.18s;
+    pointer-events: none;
+  }
+
+  .edge-path.dimmed { stroke-opacity: 0.08; }
+  .edge-path.upstream {
+    stroke: var(--upstream);
+    stroke-opacity: 0.92;
+    stroke-width: 2.5;
+  }
+  .edge-path.downstream {
+    stroke: var(--downstream);
+    stroke-opacity: 0.92;
+    stroke-width: 2.5;
+  }
+  .edge-path.indirect {
+    stroke-dasharray: 5 4;
+    stroke-width: 2;
+    stroke-opacity: 0.72;
+  }
+
+  .node-g {
+    cursor: pointer;
+    transition: opacity 0.18s;
+  }
+
+  .node-g.dimmed { opacity: 0.22; }
+
+  .node-card {
+    fill: #ffffff;
+    stroke: #cbd5e1;
+    stroke-width: 1.3;
+    transition: stroke 0.15s, stroke-width 0.15s, filter 0.15s;
+  }
+
+  .node-g:hover .node-card {
+    stroke: #64748b;
+    stroke-width: 1.8;
+    filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.14));
+  }
+
+  .node-g.selected .node-card {
+    stroke: var(--accent);
+    stroke-width: 2.6;
+    filter: drop-shadow(0 8px 20px rgba(79, 70, 229, 0.24));
+  }
+
+  .node-g.upstream-node .node-card {
+    stroke: var(--upstream);
+    stroke-width: 2.1;
+  }
+
+  .node-g.downstream-node .node-card {
+    stroke: var(--downstream);
+    stroke-width: 2.1;
+  }
+
+  .node-g.search-hit .node-card {
+    stroke: #f59e0b;
+    stroke-width: 2.8;
+    filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.4));
+  }
+
+  .node-link-btn {
+    cursor: pointer;
+  }
+
+  .node-link-btn rect {
+    transition: fill 0.15s, stroke 0.15s;
+  }
+
+  .node-link-btn:hover rect {
+    fill: #eef2ff;
+    stroke: #4f46e5;
+  }
+
+  /* Semantic Zoom LOD visibility controlled via class on #map-svg */
+  #map-svg.lod-overview .lod-standard,
+  #map-svg.lod-overview .lod-detail {
+    display: none;
+  }
+
+  #map-svg.lod-standard .lod-detail {
+    display: none;
+  }
+
+  /* ─── Floating Zoom Controls & Legend (Bottom-Right) ─── */
+  .bottom-right-stack {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    z-index: 35;
+    pointer-events: none;
+  }
+
+  .bottom-right-stack > * { pointer-events: auto; }
+
+  .minimap-card {
+    width: 210px;
+    height: 132px;
+    background: var(--surface-glass);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+    position: relative;
+    cursor: crosshair;
+  }
+
+  .minimap-label {
+    position: absolute;
+    top: 4px;
+    left: 7px;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--text-subtle);
+    letter-spacing: 0.03em;
+    pointer-events: none;
+  }
+
+  .zoom-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--surface-glass);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 4px;
+    box-shadow: var(--shadow-md);
+  }
+
+  .zoom-btn {
+    width: 30px;
+    height: 30px;
+    border: none;
+    background: transparent;
+    border-radius: 7px;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+
+  .zoom-btn:hover { background: #f1f5f9; }
+  .zoom-btn.wide { width: auto; padding: 0 9px; font-size: 12px; font-weight: 600; }
+
+  .zoom-readout {
+    min-width: 48px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .lod-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 99px;
+    background: var(--surface-glass);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* ─── Detail Inspector Drawer (Bottom-Left) ─── */
+  .detail-panel {
+    position: fixed;
+    left: calc(var(--ruler-w) + 14px);
+    bottom: 16px;
+    width: 380px;
+    max-width: calc(100vw - var(--ruler-w) - 250px);
+    max-height: calc(100vh - var(--topbar-h) - var(--colbar-h) - 32px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow-lg);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 45;
+  }
+
+  .detail-panel.open { display: flex; }
+
+  .detail-head {
+    padding: 14px 16px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+  }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .tag-year {
+    background: #f1f5f9;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  .tag-axw {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    font-family: var(--font-mono);
+  }
+
+  .detail-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+
+  .detail-subtitle {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-subtle);
+  }
+
+  .icon-close {
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: #f1f5f9;
+    color: var(--text-muted);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 16px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .icon-close:hover { background: #e2e8f0; color: var(--text); }
+
+  .detail-body {
+    padding: 14px 16px;
+    overflow-y: auto;
+    user-select: text;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .formula-box {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: #1e293b;
+    line-height: 1.5;
+    word-break: break-word;
+  }
+
+  .detail-summary {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #334155;
+  }
+
+  .detail-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .detail-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 11px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    background: #fff;
+    transition: all 0.15s;
+  }
+
+  .detail-link:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .detail-link.nb { border-color: #6ee7b7; background: #ecfdf5; color: #065f46; }
+  .detail-link.nb:hover { background: #d1fae5; border-color: #10b981; }
+  .detail-link svg { width: 14px; height: 14px; }
+
+  .dep-section h4 {
+    margin: 0 0 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-subtle);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dep-dot {
+    width: 8px; height: 8px; border-radius: 50%; display: inline-block;
+  }
+
+  .dep-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .dep-chip {
+    padding: 4px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: #f8fafc;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .dep-chip:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+  /* ─── Hint Banner (Bottom-Left when no detail selected) ─── */
+  .legend-bar {
+    position: fixed;
+    left: calc(var(--ruler-w) + 14px);
+    bottom: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 13px;
+    background: var(--surface-glass);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    box-shadow: var(--shadow-sm);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    z-index: 32;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .legend-line {
+    width: 16px;
+    height: 3px;
+    border-radius: 2px;
+  }
+
+  /* ─── Data / Add Axiom Modal ─── */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(3px);
+    display: none;
+    place-items: center;
+    z-index: 80;
+    padding: 16px;
+  }
+
+  .modal-backdrop.open { display: grid; }
+
+  .modal {
+    width: 600px;
+    max-width: 100%;
+    max-height: 88vh;
+    background: var(--surface);
+    border-radius: 16px;
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .modal-head {
+    padding: 15px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .modal-head h2 { margin: 0; font-size: 15.5px; font-weight: 800; }
+
+  .modal-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 10px 18px 0;
+    border-bottom: 1px solid var(--border);
+    background: #f8fafc;
+  }
+
+  .modal-tab {
+    padding: 8px 12px;
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-subtle);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+
+  .modal-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .modal-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    user-select: text;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .form-group.full { grid-column: 1 / -1; }
+
+  .form-group label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+
+  .form-group input,
+  .form-group select,
+  .form-group textarea {
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: #fff;
+  }
+
+  .form-group textarea {
+    min-height: 68px;
+    resize: vertical;
+  }
+
+  .code-block {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .modal-footer {
+    padding: 12px 18px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    background: #f8fafc;
+  }
+
+  .toast {
+    position: fixed;
+    top: calc(var(--topbar-h) + 14px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: #0f172a;
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 99px;
+    font-size: 12.5px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.2s;
+    z-index: 100;
+    box-shadow: var(--shadow-md);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 820px) {
+    :root { --ruler-w: 76px; }
+    .brand-title span { display: none; }
+    .minimap-card { display: none; }
+    .legend-bar { display: none; }
+    .detail-panel { max-width: calc(100vw - var(--ruler-w) - 24px); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     AXIOM DATASET (Embedded JSON)
+     새 공리를 추가하려면 아래 "axioms" 배열에 JSON 객체를 하나 추가하세요.
+     좌표(X/Y), 시대 구간 배치, 겹침 방지, 의존 화살표, 검색 인덱스는 자동 계산됩니다.
+     필수 필드: id, name, mathematician, year, field
+     선택 필드: nameEn, statement, summary, dependsOn[], axiomweaveId, notebookUrl, webUrl
+════════════════════════════════════════════════════════════════════════════ -->
+<script id="axiom-data" type="application/json">
+{
+  "meta": {
+    "title": "AxiomWeave · 수학 공리 타임라인 & 의존성 지도",
+    "version": "1.0.0"
+  },
+  "fields": [
+    { "id": "logic",       "name": "논리·기초론", "nameEn": "Logic & Foundations",       "color": "#4f46e5", "bg": "#eef2ff" },
+    { "id": "set-theory",  "name": "집합론",      "nameEn": "Set Theory",                "color": "#7c3aed", "bg": "#f5f3ff" },
+    { "id": "geometry",    "name": "기하학",      "nameEn": "Geometry",                  "color": "#0d9488", "bg": "#f0fdfa" },
+    { "id": "arithmetic",  "name": "산술·정수론", "nameEn": "Arithmetic & Number Theory","color": "#d97706", "bg": "#fffbeb" },
+    { "id": "algebra",     "name": "대수학",      "nameEn": "Algebra",                   "color": "#e11d48", "bg": "#fff1f2" },
+    { "id": "analysis",    "name": "해석학",      "nameEn": "Analysis",                  "color": "#0284c7", "bg": "#f0f9ff" },
+    { "id": "topology",    "name": "위상수학",    "nameEn": "Topology",                  "color": "#059669", "bg": "#ecfdf5" },
+    { "id": "probability", "name": "확률·범주론", "nameEn": "Probability & Category",    "color": "#ea580c", "bg": "#fff7ed" }
+  ],
+  "axioms": [
+    {
+      "id": "aristotle-logic",
+      "name": "배중률과 삼단논법",
+      "nameEn": "Law of Excluded Middle & Syllogistic",
+      "mathematician": "아리스토텔레스 (Aristotle)",
+      "year": -350,
+      "field": "logic",
+      "statement": "P ∨ ¬P  (모순율 · 배중률)",
+      "summary": "형식 논리의 출발점. 임의의 명제는 참이거나 그 부정이 참이라는 고전 논리의 핵심 원리를 정립했다.",
+      "dependsOn": [],
+      "axiomweaveId": "classical.em",
+      "notebookUrl": "./03-theories-and-axioms.ipynb",
+      "webUrl": "https://plato.stanford.edu/entries/aristotle-logic/"
+    },
+    {
+      "id": "euclid-elements",
+      "name": "유클리드 5공준",
+      "nameEn": "Euclid's Five Postulates (Elements)",
+      "mathematician": "유클리드 (Euclid)",
+      "year": -300,
+      "field": "geometry",
+      "statement": "직선 · 원 · 직각의 같음 · 평행선 공준",
+      "summary": "인류 최초의 체계적 공리계. 정의, 공준, 공통 관념으로부터 기하학 전체를 연역적으로 전개했다.",
+      "dependsOn": ["aristotle-logic"],
+      "notebookUrl": "./geometry/01-pythagoras.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Euclidean_geometry#Axioms"
+    },
+    {
+      "id": "euclid-number-theory",
+      "name": "유클리드 나눗셈과 소수 원리",
+      "nameEn": "Euclidean Division & Prime Foundations",
+      "mathematician": "유클리드 (Euclid)",
+      "year": -300,
+      "field": "arithmetic",
+      "statement": "a = bq + r (0 ≤ r < b),  소수는 무한하다",
+      "summary": "『원론』 제7~9권에서 최대공약수 알고리즘, 유클리드 보조정리, 소수의 무한성을 연역적으로 증명했다.",
+      "dependsOn": ["aristotle-logic"],
+      "notebookUrl": "./number-theory/08-infinitely-many-primes.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Euclid%27s_theorem"
+    },
+    {
+      "id": "archimedes-axiom",
+      "name": "아르키메데스 성질",
+      "nameEn": "Archimedean Property",
+      "mathematician": "아르키메데스 (Archimedes)",
+      "year": -250,
+      "field": "geometry",
+      "statement": "∀x, y > 0, ∃n ∈ ℕ. n·x > y",
+      "summary": "아무리 작은 양의 크기라도 충분히 여러 번 더하면 어떤 유한한 크기든 넘어선다는 순서체의 핵심 공리.",
+      "dependsOn": ["euclid-elements"],
+      "notebookUrl": "./geometry/05-triangle-area.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Archimedean_property"
+    },
+    {
+      "id": "descartes-analytic",
+      "name": "좌표 기하학의 대응 원리",
+      "nameEn": "Analytic Geometry Correspondence",
+      "mathematician": "르네 데카르트 (René Descartes)",
+      "year": 1637,
+      "field": "geometry",
+      "statement": "점 P ↔ (x, y) ∈ ℝ²,  도형 ↔ 방정식 f(x, y) = 0",
+      "summary": "기하학적 도형과 대수 방정식을 좌표계로 연결하여 해석기하학의 기초를 놓았다.",
+      "dependsOn": ["euclid-elements"],
+      "notebookUrl": "./geometry/02-perpendicular-bisector.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Analytic_geometry"
+    },
+    {
+      "id": "pascal-induction",
+      "name": "수학적 귀납법 원리",
+      "nameEn": "Principle of Mathematical Induction",
+      "mathematician": "블레즈 파스칼 (Blaise Pascal)",
+      "year": 1654,
+      "field": "arithmetic",
+      "statement": "P(0) ∧ (∀n. P(n) → P(n+1)) → ∀n. P(n)",
+      "summary": "유한 단계의 기저 사례와 계승 단계를 통해 모든 자연수에 대한 명제를 증명하는 귀납 원리를 명시했다.",
+      "dependsOn": ["euclid-number-theory"],
+      "notebookUrl": "./05-natural-numbers.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Mathematical_induction"
+    },
+    {
+      "id": "gauss-modular",
+      "name": "합동 산술과 산술의 기본 정리",
+      "nameEn": "Modular Congruence & Unique Factorization",
+      "mathematician": "카를 프리드리히 가우스 (C. F. Gauss)",
+      "year": 1801,
+      "field": "arithmetic",
+      "statement": "a ≡ b (mod m),  n = ∏ pᵢ^eᵢ (유일 소인수분해)",
+      "summary": "『산술 연구』에서 합동식 체계와 정수 소인수분해의 유일성을 엄밀히 정립하여 현대 정수론을 열었다.",
+      "dependsOn": ["euclid-number-theory"],
+      "notebookUrl": "./number-theory/10-fundamental-theorem-of-arithmetic.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Fundamental_theorem_of_arithmetic"
+    },
+    {
+      "id": "laplace-classical-prob",
+      "name": "고전 확률의 원리",
+      "nameEn": "Classical Probability Principles",
+      "mathematician": "피에르시몽 라플라스 (P.-S. Laplace)",
+      "year": 1812,
+      "field": "probability",
+      "statement": "P(A) = |A| / |Ω|  (등가능 표본공간)",
+      "summary": "『확률의 해석적 이론』에서 경우의 수 비율로 확률을 정식화하고 베이즈 추론과 극한 정리를 전개했다.",
+      "dependsOn": ["pascal-induction"],
+      "notebookUrl": "./probability/01-classical-probability.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Classical_definition_of_probability"
+    },
+    {
+      "id": "cauchy-limit",
+      "name": "코시 수열과 극한의 엄밀화",
+      "nameEn": "Cauchy Convergence Criterion",
+      "mathematician": "오귀스탱 루이 코시 (A.-L. Cauchy)",
+      "year": 1821,
+      "field": "analysis",
+      "statement": "∀ε>0, ∃N, ∀m,n≥N. |aₘ - aₙ| < ε",
+      "summary": "극한값을 미리 알지 않고도 수열의 수렴성을 판정하는 코시 조건을 제시하여 미적분학의 엄밀화를 시작했다.",
+      "dependsOn": ["archimedes-axiom", "descartes-analytic"],
+      "notebookUrl": "./analysis/04-cauchy-completeness.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Cauchy_sequence"
+    },
+    {
+      "id": "lobachevsky-hyperbolic",
+      "name": "비유클리드 평행 공준 (쌍곡 기하)",
+      "nameEn": "Hyperbolic Parallel Postulate",
+      "mathematician": "로바솁스키 · 볼야이 (Lobachevsky & Bolyai)",
+      "year": 1829,
+      "field": "geometry",
+      "statement": "직선 밖 한 점을 지나는 평행선이 둘 이상 존재",
+      "summary": "유클리드 제5공준을 부정해도 무모순인 기하학이 성립함을 보여 공리의 독립성과 현대 기하학을 열었다.",
+      "dependsOn": ["euclid-elements"],
+      "notebookUrl": "./geometry/09-hyperbolic-parallel.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Hyperbolic_geometry"
+    },
+    {
+      "id": "hamilton-complex",
+      "name": "복소수체의 순서쌍 구성",
+      "nameEn": "Algebraic Construction of Complex Numbers",
+      "mathematician": "윌리엄 로언 해밀턴 (W. R. Hamilton)",
+      "year": 1837,
+      "field": "algebra",
+      "statement": "(a,b)·(c,d) = (ac−bd, ad+bc),  i² = −1",
+      "summary": "허수 단위의 신비성을 없애고 실수의 순서쌍과 대수적 연산 공리만으로 복소수체를 엄밀히 구성했다.",
+      "dependsOn": ["descartes-analytic", "cauchy-limit"],
+      "notebookUrl": "./complex-analysis/01-complex-arithmetic.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Complex_number#Formal_construction"
+    },
+    {
+      "id": "boole-algebra",
+      "name": "불 대수 공리",
+      "nameEn": "Boolean Algebra Axioms",
+      "mathematician": "조지 불 (George Boole)",
+      "year": 1854,
+      "field": "logic",
+      "statement": "교환 · 결합 · 분배 · 항등 · 보원 법칙 (∧, ∨, ¬)",
+      "summary": "논리 명제의 연산을 대수적 구조로 공리화하여 기호 논리학과 디지털 회로의 기초를 세웠다.",
+      "dependsOn": ["aristotle-logic"],
+      "notebookUrl": "./02-propositional-logic.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Boolean_algebra_(structure)"
+    },
+    {
+      "id": "galois-cayley-group",
+      "name": "추상 군 공리",
+      "nameEn": "Abstract Group Axioms",
+      "mathematician": "케일리 · 갈루아 (Cayley & Galois)",
+      "year": 1854,
+      "field": "algebra",
+      "statement": "결합법칙 · 항등원 e · 역원 a⁻¹ (G, ·)",
+      "summary": "치환과 대칭의 성질을 추상화하여 결합·항등·역원의 세 공리로 군 구조를 정의했다.",
+      "dependsOn": ["gauss-modular"],
+      "notebookUrl": "./algebra/07-group-laws.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Group_(mathematics)"
+    },
+    {
+      "id": "weierstrass-eps-delta",
+      "name": "ε-δ 연속성과 극한 정의",
+      "nameEn": "Epsilon-Delta Definition of Limit & Continuity",
+      "mathematician": "카를 바이어슈트라스 (Karl Weierstrass)",
+      "year": 1861,
+      "field": "analysis",
+      "statement": "∀ε>0, ∃δ>0. |x−a| < δ → |f(x)−L| < ε",
+      "summary": "무한소 개념을 배제하고 순수 양화사와 부등식만으로 극한과 연속성을 정의해 해석학을 산술화했다.",
+      "dependsOn": ["cauchy-limit"],
+      "notebookUrl": "./analysis/06-continuity.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Limit_of_a_function#(%CE%B5,_%CE%B4)-definition_of_limit"
+    },
+    {
+      "id": "dedekind-cuts",
+      "name": "데데킨트 절단과 실수 완비성",
+      "nameEn": "Dedekind Cuts & Completeness of ℝ",
+      "mathematician": "리하르트 데데킨트 (Richard Dedekind)",
+      "year": 1872,
+      "field": "analysis",
+      "statement": "유리수 ℚ의 하향 절단으로 실수 ℝ 구성 (LUB)",
+      "summary": "유리수의 절단(Cut)으로 실수를 구성하여 연속성과 완비성을 엄밀히 증명했다. AxiomWeave의 num.real 기반.",
+      "dependsOn": ["cauchy-limit", "weierstrass-eps-delta"],
+      "notebookUrl": "./11-real-numbers.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Dedekind_cut"
+    },
+    {
+      "id": "cantor-naive-set",
+      "name": "소박한 집합론과 대각선 원리",
+      "nameEn": "Naive Set Theory & Diagonalization",
+      "mathematician": "게오르크 칸토어 (Georg Cantor)",
+      "year": 1874,
+      "field": "set-theory",
+      "statement": "|A| < |𝒫(A)|,  ℝ은 비가산 무한집합",
+      "summary": "무한 집합의 크기(기수)를 비교하는 일대일 대응과 대각선 논법을 창안하여 현대 수학의 공통 언어를 열었다.",
+      "dependsOn": ["dedekind-cuts"],
+      "notebookUrl": "./set-theory/08-cantor-diagonal.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Cantor%27s_theorem"
+    },
+    {
+      "id": "frege-fol",
+      "name": "일차 술어 논리 (개념표기법)",
+      "nameEn": "First-Order Logic (Begriffsschrift)",
+      "mathematician": "고틀로프 프레게 (Gottlob Frege)",
+      "year": 1879,
+      "field": "logic",
+      "statement": "∀x. P(x), ∃x. P(x),  등식과 양화 추론 규칙",
+      "summary": "전칭·존재 양화사와 변수 속박을 도입하여 모든 수학적 명제를 형식화할 수 있는 현대 술어 논리를 창시했다.",
+      "dependsOn": ["aristotle-logic", "boole-algebra"],
+      "notebookUrl": "./04-quantifiers-and-equality.ipynb",
+      "webUrl": "https://plato.stanford.edu/entries/frege-logic/"
+    },
+    {
+      "id": "peano-vector-space",
+      "name": "벡터 공간 공리",
+      "nameEn": "Vector Space Axioms",
+      "mathematician": "주세페 페아노 (Giuseppe Peano)",
+      "year": 1888,
+      "field": "algebra",
+      "statement": "가환군 (V, +) + 체 스칼라 곱셈 8공리",
+      "summary": "기하학적 화살표를 추상화해 덧셈과 스칼라 곱셈의 8개 공리로 선형대수학의 현대적 틀을 확립했다.",
+      "dependsOn": ["descartes-analytic", "galois-cayley-group"],
+      "notebookUrl": "./algebra/06-matrix-determinant.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Vector_space#Definition_and_basic_properties"
+    },
+    {
+      "id": "peano-axioms",
+      "name": "페아노 공리계 (PA)",
+      "nameEn": "Peano Axioms for Natural Numbers",
+      "mathematician": "페아노 · 데데킨트 (Peano & Dedekind)",
+      "year": 1889,
+      "field": "arithmetic",
+      "statement": "0 ∈ ℕ, S(n)≠0, S 단사성, 수학적 귀납 공리꼴",
+      "summary": "자연수 ℕ과 덧셈·곱셈을 최소 공리로 규정했다. AxiomWeave 커널의 L3 표준 산술 공리(arith.*)로 직접 구현됨.",
+      "dependsOn": ["pascal-induction", "frege-fol"],
+      "axiomweaveId": "arith.induction",
+      "notebookUrl": "./05-natural-numbers.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Peano_axioms"
+    },
+    {
+      "id": "weber-steinitz-field",
+      "name": "추상 체 공리",
+      "nameEn": "Abstract Field Axioms",
+      "mathematician": "베버 · 슈타이니츠 (Weber & Steinitz)",
+      "year": 1893,
+      "field": "algebra",
+      "statement": "가환환 + 0 아닌 모든 원소의 곱셈 역원 존재",
+      "summary": "유리수·실수·복소수·유한체의 공통 구조를 사칙연산 공리로 추상화하고 체의 확대 이론을 세웠다.",
+      "dependsOn": ["galois-cayley-group", "dedekind-cuts", "hamilton-complex"],
+      "notebookUrl": "./algebra/08-field-cancellation.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Field_(mathematics)"
+    },
+    {
+      "id": "hilbert-geometry",
+      "name": "힐베르트 기하학 공리계",
+      "nameEn": "Hilbert's Axioms of Geometry",
+      "mathematician": "다비트 힐베르트 (David Hilbert)",
+      "year": 1899,
+      "field": "geometry",
+      "statement": "결합 · 순서 · 합동 · 평행 · 연속 5군 20공리",
+      "summary": "유클리드 원론의 암묵적 가정을 모두 제거하고 무모순성과 독립성을 엄밀히 입증한 현대 공리적 기하학.",
+      "dependsOn": ["euclid-elements", "archimedes-axiom", "dedekind-cuts", "lobachevsky-hyperbolic"],
+      "notebookUrl": "./geometry/03-thales.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Hilbert%27s_axioms"
+    },
+    {
+      "id": "hilbert-complete-ordered-field",
+      "name": "완비 순서체 공리 (최소상계)",
+      "nameEn": "Complete Ordered Field Axioms (LUB)",
+      "mathematician": "다비트 힐베르트 (David Hilbert)",
+      "year": 1900,
+      "field": "analysis",
+      "statement": "순서체 + 위로 유계인 공집합 아닌 부분집합은 상한 존재",
+      "summary": "실수 체계 ℝ을 동형 사상까지 유일하게 특징짓는 완비 순서체 공리계를 정식화했다.",
+      "dependsOn": ["dedekind-cuts", "weber-steinitz-field", "archimedes-axiom"],
+      "notebookUrl": "./analysis/05-monotone-convergence.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Completeness_of_the_real_numbers"
+    },
+    {
+      "id": "lebesgue-measure",
+      "name": "르베그 측도와 가산 가법성",
+      "nameEn": "Lebesgue Measure & Countable Additivity",
+      "mathematician": "앙리 르베그 (Henri Lebesgue)",
+      "year": 1902,
+      "field": "analysis",
+      "statement": "μ(⋃ₙ Aₙ) = ∑ₙ μ(Aₙ)  (서로소 가산 합집합)",
+      "summary": "리만 적분의 한계를 넘어 시그마-대수 위의 가산 가법 측도와 르베그 적분을 정립하여 현대 해석학·확률론의 토대가 되었다.",
+      "dependsOn": ["dedekind-cuts", "cantor-naive-set"],
+      "notebookUrl": "./analysis/08-measure-axioms.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Lebesgue_measure"
+    },
+    {
+      "id": "zermelo-ac",
+      "name": "선택 공리 (AC)",
+      "nameEn": "Axiom of Choice (AC)",
+      "mathematician": "에른스트 체르멜로 (Ernst Zermelo)",
+      "year": 1904,
+      "field": "set-theory",
+      "statement": "∀i∈I. Aᵢ ≠ ∅  →  ∃f: I → ⋃Aᵢ, f(i) ∈ Aᵢ",
+      "summary": "공집합이 아닌 집합족에서 원소를 하나씩 고르는 선택 함수의 존재를 선언. 정렬 정리·초른 보조정리와 동치.",
+      "dependsOn": ["cantor-naive-set"],
+      "notebookUrl": "./set-theory/07-indexed-unions.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Axiom_of_choice"
+    },
+    {
+      "id": "frechet-metric",
+      "name": "거리 공간 공리",
+      "nameEn": "Metric Space Axioms",
+      "mathematician": "모리스 프레셰 (Maurice Fréchet)",
+      "year": 1906,
+      "field": "topology",
+      "statement": "d(x,y)≥0, d(x,y)=0↔x=y, 대칭성, 삼각부등식",
+      "summary": "수나 도형이 아닌 임의의 집합(함수 공간 등)에 거리 개념을 공리화하여 추상 해석학과 위상수학을 열었다.",
+      "dependsOn": ["weierstrass-eps-delta", "cantor-naive-set"],
+      "notebookUrl": "./complex-analysis/02-modulus-product.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Metric_space"
+    },
+    {
+      "id": "russell-type-theory",
+      "name": "단순 타입 이론",
+      "nameEn": "Theory of Types (Principia)",
+      "mathematician": "버트런드 러셀 (Bertrand Russell)",
+      "year": 1908,
+      "field": "logic",
+      "statement": "계층적 타입 부여로 자기참조 역설(R={x|x∉x}) 원천 차단",
+      "summary": "러셀의 역설을 해결하기 위해 모든 대상과 명제에 타입 계층을 도입했다. 현대 정리 증명기의 직계 조상.",
+      "dependsOn": ["frege-fol", "cantor-naive-set"],
+      "notebookUrl": "./07-polymorphism-and-definitions.ipynb",
+      "webUrl": "https://plato.stanford.edu/entries/type-theory/"
+    },
+    {
+      "id": "zermelo-set",
+      "name": "체르멜로 집합론 공리계 (Z)",
+      "nameEn": "Zermelo Set Theory Axioms (Z)",
+      "mathematician": "에른스트 체르멜로 (Ernst Zermelo)",
+      "year": 1908,
+      "field": "set-theory",
+      "statement": "외연 · 짝 · 합집합 · 멱집합 · 무한 · 분류 공리꼴",
+      "summary": "소박한 집합론의 역설을 피하기 위해 무제한 분류를 제한적 분류 공리꼴로 대체한 최초의 공리적 집합론.",
+      "dependsOn": ["cantor-naive-set", "frege-fol"],
+      "notebookUrl": "./set-theory/01-subset-and-equality.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Zermelo_set_theory"
+    },
+    {
+      "id": "fraenkel-noether-ring",
+      "name": "환과 이데알 공리",
+      "nameEn": "Ring & Ideal Axioms",
+      "mathematician": "프렝켈 · 뇌터 (Fraenkel & Noether)",
+      "year": 1914,
+      "field": "algebra",
+      "statement": "가환군 (R,+) + 결합 모노이드 (R,·) + 분배법칙",
+      "summary": "정수와 다항식의 성질을 추상 환과 이데알의 공리적 이론으로 통합하여 현대 추상대수학을 완성했다.",
+      "dependsOn": ["galois-cayley-group", "gauss-modular"],
+      "notebookUrl": "./algebra/03-polynomial-identities.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Ring_(mathematics)"
+    },
+    {
+      "id": "hausdorff-topology",
+      "name": "위상 공간과 하우스도르프 공리 (T₂)",
+      "nameEn": "Topological Space & Hausdorff Separation",
+      "mathematician": "펠릭스 하우스도르프 (Felix Hausdorff)",
+      "year": 1914,
+      "field": "topology",
+      "statement": "근방 공리 + 서로 다른 두 점은 서로소 근방으로 분리",
+      "summary": "거리 함수 없이 근방 공리만으로 위상 공간을 정의하고 극한의 유일성을 보장하는 T₂ 분리 공리를 도입했다.",
+      "dependsOn": ["frechet-metric", "zermelo-set"],
+      "notebookUrl": "./topology/04-hausdorff-limits.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Hausdorff_space"
+    },
+    {
+      "id": "zfc-axioms",
+      "name": "ZFC 공리계 (치환 공리꼴)",
+      "nameEn": "Zermelo–Fraenkel Set Theory (ZFC)",
+      "mathematician": "프렝켈 · 스콜렘 (Fraenkel & Skolem)",
+      "year": 1922,
+      "field": "set-theory",
+      "statement": "Z + 치환 공리꼴 (Replacement) + 선택 공리 (AC)",
+      "summary": "체르멜로 공리계에 치환 공리꼴을 보강하여 초한 서수·기수론을 완비한 오늘날 수학의 표준 공리적 기반.",
+      "dependsOn": ["zermelo-set", "zermelo-ac"],
+      "notebookUrl": "./set-theory/06-power-sets.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Zermelo%E2%80%93Fraenkel_set_theory"
+    },
+    {
+      "id": "banach-space",
+      "name": "노름 공간과 바나흐 공간 공리",
+      "nameEn": "Normed & Banach Space Axioms",
+      "mathematician": "스테판 바나흐 (Stefan Banach)",
+      "year": 1922,
+      "field": "analysis",
+      "statement": "벡터 공간 + 노름 ‖x‖ 공리 + 코시 완비성",
+      "summary": "벡터 공간에 노름과 완비성을 결합하여 현대 함수해석학의 핵심 구조인 바나흐 공간 이론을 창시했다.",
+      "dependsOn": ["peano-vector-space", "frechet-metric", "hilbert-complete-ordered-field"],
+      "notebookUrl": "./analysis/01-absolute-value-inequalities.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Banach_space"
+    },
+    {
+      "id": "kuratowski-closure",
+      "name": "쿠라토프스키 폐포 · 열린집합 공리",
+      "nameEn": "Kuratowski Closure & Open-Set Axioms",
+      "mathematician": "카지미에시 쿠라토프스키 (K. Kuratowski)",
+      "year": 1922,
+      "field": "topology",
+      "statement": "∅, X ∈ τ, 임의 합집합 닫힘, 유한 교집합 닫힘",
+      "summary": "폐포 연산자 4공리(동치인 열린집합 공리)로 일반 위상 공간의 가장 간결한 표준 정의를 확립했다.",
+      "dependsOn": ["hausdorff-topology"],
+      "notebookUrl": "./topology/01-topology-axioms.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Kuratowski_closure_axioms"
+    },
+    {
+      "id": "von-neumann-nbg",
+      "name": "정칙성 공리와 NBG 공리계",
+      "nameEn": "Axiom of Foundation & NBG Set Theory",
+      "mathematician": "존 폰 노이만 (John von Neumann)",
+      "year": 1925,
+      "field": "set-theory",
+      "statement": "∀A≠∅, ∃x∈A. x∩A = ∅  (무한 하강 ∈-사슬 금지)",
+      "summary": "집합의 누적 계층을 보장하는 정칙성 공리와 고유 클래스 개념을 도입해 ZFC의 유한 공리화(NBG)를 열었다.",
+      "dependsOn": ["zfc-axioms"],
+      "notebookUrl": "./set-theory/09-foundation-axiom.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Von_Neumann%E2%80%93Bernays%E2%80%93G%C3%B6del_set_theory"
+    },
+    {
+      "id": "artin-schreier-ordered-field",
+      "name": "순서체와 실폐체 공리",
+      "nameEn": "Ordered & Real Closed Field Axioms",
+      "mathematician": "아르틴 · 슈라이어 (Artin & Schreier)",
+      "year": 1927,
+      "field": "algebra",
+      "statement": "체 + 양의 원소 순서 공리 + 홀수차 다항식 실근 존재",
+      "summary": "실수의 대수적 성질을 추상화하여 순서체·실폐체 이론을 정립하고 힐베르트 17번 문제를 해결했다.",
+      "dependsOn": ["weber-steinitz-field", "hilbert-complete-ordered-field"],
+      "notebookUrl": "./10-integers-and-rationals.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Real_closed_field"
+    },
+    {
+      "id": "heyting-intuitionism",
+      "name": "직관주의 논리 공리",
+      "nameEn": "Intuitionistic Logic Axioms",
+      "mathematician": "아렌트 헤이팅 (Arend Heyting)",
+      "year": 1930,
+      "field": "logic",
+      "statement": "배중률(P∨¬P) 제외 · 구성적 증명의 형식화",
+      "summary": "브라우어르의 직관주의 철학을 형식 공리화했다. AxiomWeave 커널(L0)의 기본 논리 체계이기도 하다.",
+      "dependsOn": ["frege-fol"],
+      "notebookUrl": "./02-propositional-logic.ipynb",
+      "webUrl": "https://plato.stanford.edu/entries/logic-intuitionistic/"
+    },
+    {
+      "id": "godel-incompleteness",
+      "name": "형식 체계와 불완전성 정리",
+      "nameEn": "Gödel's Incompleteness Theorems",
+      "mathematician": "쿠르트 괴델 (Kurt Gödel)",
+      "year": 1931,
+      "field": "logic",
+      "statement": "산술을 포함하는 무모순 재귀 공리계는 불완전하다",
+      "summary": "충분히 강한 어떤 공리계도 참인 모든 명제를 증명하거나 스스로의 무모순성을 증명할 수 없음을 보였다.",
+      "dependsOn": ["peano-axioms", "russell-type-theory", "zfc-axioms"],
+      "notebookUrl": "./15-certificates-and-graphs.ipynb",
+      "webUrl": "https://plato.stanford.edu/entries/goedel-incompleteness/"
+    },
+    {
+      "id": "birkhoff-lattice",
+      "name": "격자 공리와 보편 대수학",
+      "nameEn": "Lattice Axioms & Universal Algebra",
+      "mathematician": "개릿 버코프 (Garrett Birkhoff)",
+      "year": 1933,
+      "field": "algebra",
+      "statement": "부분순서 집합의 상한(∨)·하한(∧)과 흡수 법칙",
+      "summary": "불 대수, 부분군 격자, 이데알 격자를 하나의 공리적 틀로 통합하여 보편 대수학의 기초를 놓았다.",
+      "dependsOn": ["boole-algebra", "fraenkel-noether-ring"],
+      "notebookUrl": "./algebra/09-lattice-axioms.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Lattice_(order)"
+    },
+    {
+      "id": "kolmogorov-prob",
+      "name": "콜모고로프 확률 공리계",
+      "nameEn": "Kolmogorov's Probability Axioms",
+      "mathematician": "안드레이 콜모고로프 (A. Kolmogorov)",
+      "year": 1933,
+      "field": "probability",
+      "statement": "P(A)≥0, P(Ω)=1, 서로소 가산 합집합의 가법성",
+      "summary": "확률 공간을 측도 공간 (Ω, ℱ, P)으로 공리화하여 현대 확률론과 확률과정론의 견고한 토대를 세웠다.",
+      "dependsOn": ["laplace-classical-prob", "lebesgue-measure", "zfc-axioms"],
+      "notebookUrl": "./probability/02-kolmogorov-axioms.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Probability_axioms"
+    },
+    {
+      "id": "gentzen-nd",
+      "name": "자연 연역 추론 규칙",
+      "nameEn": "Natural Deduction & Sequent Calculus",
+      "mathematician": "게르하르트 겐첸 (Gerhard Gentzen)",
+      "year": 1935,
+      "field": "logic",
+      "statement": "각 논리 연결사의 도입(I) · 제거(E) 규칙 체계",
+      "summary": "공리 나열 대신 추론 규칙의 대칭적 도입·제거로 증명을 구조화했다. AxiomWeave AxiomCore 검증 커널의 직접 기반.",
+      "dependsOn": ["frege-fol", "heyting-intuitionism"],
+      "axiomweaveId": "AxiomCore (ND)",
+      "notebookUrl": "./02-propositional-logic.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Natural_deduction"
+    },
+    {
+      "id": "church-stt-hol",
+      "name": "고차 논리 (HOL) & 외연성 공리",
+      "nameEn": "Simple Type Theory (HOL) & Extensionality",
+      "mathematician": "알론조 처치 (Alonzo Church)",
+      "year": 1940,
+      "field": "logic",
+      "statement": "λ-계산 기반 HOL + 함수 외연성(funext) · 명제 외연성(propext)",
+      "summary": "단순 타입 λ-계산 위에 고차 논리를 정립했다. HOL Light, Isabelle/HOL 및 AxiomWeave L4/L4T의 핵심 모델.",
+      "dependsOn": ["russell-type-theory", "gentzen-nd"],
+      "axiomweaveId": "hol.funext / propext",
+      "notebookUrl": "./08-higher-order-logic.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Higher-order_logic"
+    },
+    {
+      "id": "eilenberg-maclane-cat",
+      "name": "범주론 공리",
+      "nameEn": "Category Theory Axioms",
+      "mathematician": "에일렌베르크 · 매클레인 (Eilenberg & Mac Lane)",
+      "year": 1945,
+      "field": "probability",
+      "statement": "대상 · 사상 · 항등 사상 id · 결합적 합성 (g∘f)",
+      "summary": "집합 원소 대신 대상 사이의 사상(화살표)과 함자·자연변환을 공리화하여 수학 전체를 관통하는 구조적 언어를 창안했다.",
+      "dependsOn": ["galois-cayley-group", "hausdorff-topology", "zfc-axioms"],
+      "notebookUrl": "./category-theory/01-category-axioms.ipynb",
+      "webUrl": "https://ncatlab.org/nlab/show/category"
+    },
+    {
+      "id": "eilenberg-steenrod",
+      "name": "에일렌베르크-스틴로드 호몰로지 공리",
+      "nameEn": "Eilenberg–Steenrod Homology Axioms",
+      "mathematician": "에일렌베르크 · 스틴로드 (Eilenberg & Steenrod)",
+      "year": 1945,
+      "field": "topology",
+      "statement": "호모토피 · 완전열 · 절제(Excision) · 차원 공리",
+      "summary": "단체·특이 호몰로지 등 다양한 대수적 위상 불변량을 5개의 공리로 통합하여 대수적 위상수학을 체계화했다.",
+      "dependsOn": ["kuratowski-closure", "galois-cayley-group", "eilenberg-maclane-cat"],
+      "notebookUrl": "./topology/05-connected-image.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Eilenberg%E2%80%93Steenrod_axioms"
+    },
+    {
+      "id": "robinson-q",
+      "name": "로빈슨 산술 (Q)",
+      "nameEn": "Robinson Arithmetic (Q)",
+      "mathematician": "라파엘 로빈슨 (Raphael M. Robinson)",
+      "year": 1950,
+      "field": "arithmetic",
+      "statement": "페아노 공리에서 귀납 공리꼴을 제거한 유한 7공리계",
+      "summary": "귀납법 없이도 괴델 불완전성 정리가 성립하는 최소 유한 산술 공리계를 규명했다.",
+      "dependsOn": ["peano-axioms", "godel-incompleteness"],
+      "notebookUrl": "./number-theory/11-robinson-arithmetic.ipynb",
+      "webUrl": "https://en.wikipedia.org/wiki/Robinson_arithmetic"
+    },
+    {
+      "id": "grothendieck-universe",
+      "name": "그로텐디크 우주 공리",
+      "nameEn": "Axiom of Grothendieck Universes",
+      "mathematician": "알렉상드르 그로텐디크 (A. Grothendieck)",
+      "year": 1961,
+      "field": "set-theory",
+      "statement": "모든 집합은 집합론 연산에 닫힌 어떤 우주 U에 속함",
+      "summary": "대형 범주(예: 모든 군의 범주)의 크기 문제를 해결하기 위해 도달 불가능 기수에 대응하는 우주 계층을 도입했다.",
+      "dependsOn": ["zfc-axioms", "eilenberg-maclane-cat"],
+      "notebookUrl": "./set-theory/10-grothendieck-universe.ipynb",
+      "webUrl": "https://ncatlab.org/nlab/show/Grothendieck+universe"
+    },
+    {
+      "id": "martin-lof-tt",
+      "name": "의존 타입 이론 (MLTT)",
+      "nameEn": "Martin-Löf Dependent Type Theory",
+      "mathematician": "페르 마르틴뢰프 (Per Martin-Löf)",
+      "year": 1972,
+      "field": "logic",
+      "statement": "Π-타입 · Σ-타입 · 항등 타입 (명제 = 타입 대응)",
+      "summary": "커리-하워드 대응을 의존 타입으로 확장하여 구성적 수학과 Lean·Rocq 등 현대 증명 보조기의 토대를 놓았다.",
+      "dependsOn": ["church-stt-hol", "heyting-intuitionism"],
+      "notebookUrl": "./09-type-definitions-and-specifications.ipynb",
+      "webUrl": "https://plato.stanford.edu/entries/type-theory-intuitionistic/"
+    },
+    {
+      "id": "voevodsky-univalence",
+      "name": "단가 공리 (호모토피 타입 이론)",
+      "nameEn": "Univalence Axiom (HoTT)",
+      "mathematician": "블라디미르 보예보츠키 (V. Voevodsky)",
+      "year": 2009,
+      "field": "probability",
+      "statement": "(A ≃ B) ≃ (A = B)  (동치인 구조는 항등이다)",
+      "summary": "타입을 위상 공간(∞-군준동형)으로 해석하여 동형인 수학 구조를 동일시할 수 있게 한 21세기 기초론 공리. (의존 타입·우주가 필요해 현재 AxiomWeave 단순 타입 이론 범위 밖의 장기 과제)",
+      "dependsOn": ["martin-lof-tt", "eilenberg-maclane-cat", "eilenberg-steenrod"],
+      "webUrl": "https://ncatlab.org/nlab/show/univalence+axiom"
+    }
+  ]
+}
+</script>
+
+<!-- ─── Top Bar ─── -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">AW</div>
+    <div class="brand-title">
+      <h1>Axiom Timeline &amp; Dependency Map</h1>
+      <span>AxiomWeave · 수직 = 시대 (고대 → 현대) · 수평 = 수학 분야</span>
+    </div>
+  </div>
+
+  <!-- Top-Right Search & Field Filtering -->
+  <div class="controls-right">
+    <div class="search-box" title="공리명, 수학자, 연도, 수식 검색 (단축키: /)">
+      <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+      </svg>
+      <input id="search-input" type="text" placeholder="공리·수학자·연도 검색 (/)" autocomplete="off">
+      <span id="search-count" class="search-count"></span>
+      <button id="search-clear" class="search-clear" title="검색 지우기" aria-label="검색 지우기">&times;</button>
+    </div>
+
+    <button id="btn-filter" class="btn" title="수학 분야별 필터링">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+      </svg>
+      <span>분야 필터</span>
+      <span id="filter-badge" class="badge-pill" style="display:none"></span>
+    </button>
+
+    <button id="btn-data" class="btn" title="공리 추가 · JSON 가져오기/내보내기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+      <span>공리 / JSON</span>
+    </button>
+  </div>
+</header>
+
+<!-- ─── Field Filter Popover (Top-Right) ─── -->
+<div id="filter-popover" class="filter-popover" role="dialog" aria-label="수학 분야 필터">
+  <div class="popover-head">
+    <h3>수학 분야별 필터링</h3>
+    <div class="popover-actions">
+      <button id="filter-all" class="link-btn">전체 선택</button>
+      <button id="filter-none" class="link-btn">전체 해제</button>
+    </div>
+  </div>
+  <div id="field-chips" class="field-chips"></div>
+  <div class="filter-divider"></div>
+  <label class="toggle-row">
+    <span>로컬 튜토리얼 노트북 연결만 표시</span>
+    <input id="toggle-nb-only" type="checkbox">
+  </label>
+  <label class="toggle-row">
+    <span>의존성 화살표 표시</span>
+    <input id="toggle-edges" type="checkbox" checked>
+  </label>
+</div>
+
+<!-- ─── Sticky Axes Chrome ─── -->
+<div class="corner-cap">
+  <span>분야 →</span>
+  <span>↓ 시대</span>
+</div>
+
+<div class="colbar-wrap" id="colbar-wrap">
+  <div class="colbar-track" id="colbar-track"></div>
+</div>
+
+<div class="ruler-wrap" id="ruler-wrap">
+  <div class="ruler-track" id="ruler-track"></div>
+</div>
+
+<!-- ─── Interactive SVG Viewport ─── -->
+<main class="viewport" id="viewport">
+  <svg id="map-svg" class="lod-standard" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrow-default" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#94a3b8" fill-opacity="0.65"/>
+      </marker>
+      <marker id="arrow-upstream" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#2563eb"/>
+      </marker>
+      <marker id="arrow-downstream" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#d97706"/>
+      </marker>
+      <filter id="card-shadow" x="-10%" y="-10%" width="120%" height="128%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.07"/>
+      </filter>
+    </defs>
+    <g id="world">
+      <g id="layer-grid"></g>
+      <g id="layer-edges"></g>
+      <g id="layer-nodes"></g>
+    </g>
+  </svg>
+</main>
+
+<!-- ─── Bottom-Left Legend (hidden while detail drawer is open) ─── -->
+<div class="legend-bar" id="legend-bar">
+  <span class="legend-item"><span class="legend-line" style="background:#2563eb"></span>기반(선행) 공리</span>
+  <span class="legend-item"><span class="legend-line" style="background:#d97706"></span>파생(후행) 공리</span>
+  <span class="legend-item">📓 로컬 노트북</span>
+  <span class="legend-item">🌐 웹 참고</span>
+  <span class="legend-item">드래그: 이동 · 휠: 확대/축소 · 클릭: 의존성 추적</span>
+</div>
+
+<!-- ─── Bottom-Left Detail Drawer ─── -->
+<aside class="detail-panel" id="detail-panel" aria-live="polite">
+  <div class="detail-head">
+    <div style="min-width:0">
+      <div class="detail-meta" id="detail-meta"></div>
+      <h2 class="detail-title" id="detail-title"></h2>
+      <div class="detail-subtitle" id="detail-subtitle"></div>
+    </div>
+    <button class="icon-close" id="detail-close" title="닫기 (Esc)" aria-label="닫기">&times;</button>
+  </div>
+  <div class="detail-body">
+    <div class="formula-box" id="detail-statement"></div>
+    <p class="detail-summary" id="detail-summary"></p>
+    <div class="detail-links" id="detail-links"></div>
+    <div class="dep-section" id="detail-upstream-sec">
+      <h4><span class="dep-dot" style="background:#2563eb"></span>직접 의존하는 선행 공리</h4>
+      <div class="dep-chips" id="detail-upstream"></div>
+    </div>
+    <div class="dep-section" id="detail-downstream-sec">
+      <h4><span class="dep-dot" style="background:#d97706"></span>이 공리에 의존하는 후행 공리</h4>
+      <div class="dep-chips" id="detail-downstream"></div>
+    </div>
+  </div>
+</aside>
+
+<!-- ─── Bottom-Right Minimap & Zoom Controls ─── -->
+<div class="bottom-right-stack">
+  <div class="lod-pill" id="lod-pill">표준 보기 · 46개 공리</div>
+  <div class="minimap-card" id="minimap-card" title="클릭 또는 드래그하여 위치 이동">
+    <span class="minimap-label">OVERVIEW</span>
+    <svg id="minimap-svg" width="210" height="132" viewBox="0 0 210 132"></svg>
+  </div>
+  <div class="zoom-bar">
+    <button class="zoom-btn" id="zoom-out" title="축소 (-)">−</button>
+    <span class="zoom-readout" id="zoom-readout">100%</span>
+    <button class="zoom-btn" id="zoom-in" title="확대 (+)">+</button>
+    <button class="zoom-btn wide" id="zoom-fit" title="전체 조망 (0)">전체 보기</button>
+    <button class="zoom-btn wide" id="zoom-reset" title="100% 배율">100%</button>
+  </div>
+</div>
+
+<!-- ─── Add Axiom / JSON Import-Export Modal ─── -->
+<div class="modal-backdrop" id="data-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="공리 데이터 관리">
+    <div class="modal-head">
+      <h2>공리 추가 및 JSON 데이터 관리</h2>
+      <button class="icon-close" id="modal-close" aria-label="닫기">&times;</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="modal-tab active" data-tab="add">새 공리 추가</button>
+      <button class="modal-tab" data-tab="json">JSON 가져오기 / 내보내기</button>
+    </div>
+
+    <div class="modal-body" id="tab-add">
+      <p style="margin:0 0 12px; color:var(--text-muted); font-size:12.5px;">
+        현재 지도에 새 공리를 즉시 추가합니다. 영구 저장하려면 추가 후 <strong>JSON 내보내기</strong> 또는 HTML 파일 내 <code>&lt;script id="axiom-data"&gt;</code> 블록에 붙여넣으세요.
+      </p>
+      <form id="add-axiom-form" class="form-grid">
+        <div class="form-group">
+          <label for="f-name">공리 이름 (한국어) *</label>
+          <input id="f-name" required placeholder="예: 코시-리만 조건">
+        </div>
+        <div class="form-group">
+          <label for="f-nameEn">영문 이름</label>
+          <input id="f-nameEn" placeholder="예: Cauchy–Riemann Equations">
+        </div>
+        <div class="form-group">
+          <label for="f-math">수학자 *</label>
+          <input id="f-math" required placeholder="예: 리만 (Bernhard Riemann)">
+        </div>
+        <div class="form-group">
+          <label for="f-year">연도 (기원전은 음수) *</label>
+          <input id="f-year" type="number" required placeholder="예: 1851 (BC 300 → -300)">
+        </div>
+        <div class="form-group">
+          <label for="f-field">수학 분야 *</label>
+          <select id="f-field" required></select>
+        </div>
+        <div class="form-group">
+          <label for="f-deps">선행 공리 ID (쉼표 구분)</label>
+          <input id="f-deps" placeholder="예: cauchy-limit, hamilton-complex">
+        </div>
+        <div class="form-group full">
+          <label for="f-stmt">핵심 명제 / 기호 표현</label>
+          <input id="f-stmt" placeholder="예: ∂u/∂x = ∂v/∂y, ∂u/∂y = −∂v/∂x">
+        </div>
+        <div class="form-group full">
+          <label for="f-summary">설명</label>
+          <textarea id="f-summary" placeholder="공리의 의의와 역사적 맥락을 간략히 적으세요."></textarea>
+        </div>
+        <div class="form-group">
+          <label for="f-nb">로컬 노트북 경로 (선택)</label>
+          <input id="f-nb" placeholder="예: ./complex-analysis/04-square-derivative.ipynb">
+        </div>
+        <div class="form-group">
+          <label for="f-web">외부 웹 주소 (선택)</label>
+          <input id="f-web" type="url" placeholder="https://en.wikipedia.org/wiki/...">
+        </div>
+      </form>
+    </div>
+
+    <div class="modal-body" id="tab-json" style="display:none">
+      <p style="margin:0 0 10px; color:var(--text-muted); font-size:12.5px;">
+        이 HTML 파일은 <strong>단일 파일</strong>로 동작하며, 모든 공리 데이터가 파일 내부의 <code>&lt;script id="axiom-data" type="application/json"&gt;</code>에 들어 있습니다.
+        별도 <code>.json</code> 파일로 내보내거나 외부 JSON 파일을 불러와 즉시 렌더링할 수 있습니다.
+      </p>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+        <button class="btn btn-primary" id="btn-export-json">JSON 파일 다운로드</button>
+        <button class="btn" id="btn-copy-json">JSON 클립보드 복사</button>
+        <label class="btn" style="cursor:pointer;">
+          JSON 파일 불러오기
+          <input id="input-import-json" type="file" accept=".json,application/json" style="display:none">
+        </label>
+      </div>
+      <div style="font-size:12px; font-weight:700; margin-bottom:6px; color:var(--text-muted);">새 공리 JSON 항목 스키마 예시</div>
+      <div class="code-block">{
+  "id": "unique-axiom-id",
+  "name": "공리 이름",
+  "nameEn": "English Name",
+  "mathematician": "수학자 이름",
+  "year": 1933,
+  "field": "logic | set-theory | geometry | arithmetic | algebra | analysis | topology | probability",
+  "statement": "기호 표현 (선택)",
+  "summary": "간략한 설명 (선택)",
+  "dependsOn": ["peano-axioms", "zfc-axioms"],
+  "axiomweaveId": "선택 (예: classical.em)",
+  "notebookUrl": "./05-natural-numbers.ipynb",
+  "webUrl": "https://en.wikipedia.org/wiki/..."
+}</div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn" id="modal-cancel">닫기</button>
+      <button class="btn btn-primary" id="btn-submit-axiom">지도에 추가</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  // ─── Layout Constants ───
+  const COL_W = 286;
+  const CARD_W = 238;
+  const CARD_H = 104;
+  const PAD_X = 28;
+  const PAD_TOP = 54;
+  const PAD_BOTTOM = 110;
+  const MIN_V_GAP = 22;
+
+  // Piecewise chronological scale: spreads dense modern eras while keeping ancient eras readable
+  const TIME_ANCHORS = [
+    { year: -360, y: 0,    era: "고대 · Antiquity" },
+    { year: -220, y: 310,  era: null },
+    { year: 1620, y: 460,  era: "근대 전기 · Early Modern" },
+    { year: 1800, y: 740,  era: null },
+    { year: 1845, y: 1120, era: "19세기 후반 · Late 19th C." },
+    { year: 1895, y: 1860, era: "기초론 황금기 · Foundational Era" },
+    { year: 1925, y: 2660, era: "현대 공리화 · Modern Axiomatization" },
+    { year: 1965, y: 3420, era: "현대 확장 · Contemporary" },
+    { year: 2020, y: 3820, era: null }
+  ];
+
+  const RULER_TICKS = [-350, -300, -250, 1650, 1800, 1825, 1850, 1875, 1890, 1900, 1910, 1920, 1930, 1940, 1950, 1960, 1975, 2010];
+
+  // ─── Application State ───
+  let rawData = JSON.parse(document.getElementById("axiom-data").textContent);
+  let activeFields = new Set(rawData.fields.map(f => f.id));
+  let nbOnly = false;
+  let showEdges = true;
+  let searchQuery = "";
+  let searchMatches = [];
+  let searchMatchCursor = 0;
+  let selectedId = null;
+  let hoveredId = null;
+
+  // Computed layout state
+  let visibleFields = [];
+  let fieldMap = new Map();
+  let nodeMap = new Map();       // id -> { ...axiom, x, y, w, h, colIdx, fieldObj }
+  let edges = [];                // { from, to }
+  let upstreamAdj = new Map();   // id -> Set(parentId)
+  let downstreamAdj = new Map(); // id -> Set(childId)
+  let worldW = 2400;
+  let worldH = 4000;
+
+  // Camera transform (screen = world * scale + tx/ty)
+  let cam = { x: 20, y: 20, scale: 0.78 };
+  const MIN_SCALE = 0.20;
+  const MAX_SCALE = 2.4;
+
+  // ─── DOM References ───
+  const viewportEl = document.getElementById("viewport");
+  const svgEl = document.getElementById("map-svg");
+  const worldG = document.getElementById("world");
+  const layerGrid = document.getElementById("layer-grid");
+  const layerEdges = document.getElementById("layer-edges");
+  const layerNodes = document.getElementById("layer-nodes");
+  const colbarTrack = document.getElementById("colbar-track");
+  const rulerTrack = document.getElementById("ruler-track");
+  const minimapSvg = document.getElementById("minimap-svg");
+  const minimapCard = document.getElementById("minimap-card");
+  const zoomReadout = document.getElementById("zoom-readout");
+  const lodPill = document.getElementById("lod-pill");
+
+  const searchInput = document.getElementById("search-input");
+  const searchCount = document.getElementById("search-count");
+  const searchClear = document.getElementById("search-clear");
+  const btnFilter = document.getElementById("btn-filter");
+  const filterBadge = document.getElementById("filter-badge");
+  const filterPopover = document.getElementById("filter-popover");
+  const fieldChipsEl = document.getElementById("field-chips");
+  const toggleNbOnly = document.getElementById("toggle-nb-only");
+  const toggleEdges = document.getElementById("toggle-edges");
+
+  const detailPanel = document.getElementById("detail-panel");
+  const legendBar = document.getElementById("legend-bar");
+  const toastEl = document.getElementById("toast");
+
+  // ─── Helpers ───
+  function el(tag, attrs = {}, text = null) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v !== null && v !== undefined) node.setAttribute(k, String(v));
+    }
+    if (text !== null) node.textContent = text;
+    return node;
+  }
+
+  function formatYear(y) {
+    return y < 0 ? `BC ${Math.abs(y)}` : `${y}`;
+  }
+
+  function yearToY(year) {
+    const a = TIME_ANCHORS;
+    if (year <= a[0].year) return PAD_TOP + a[0].y;
+    for (let i = 0; i < a.length - 1; i++) {
+      const p0 = a[i], p1 = a[i + 1];
+      if (year <= p1.year) {
+        const t = (year - p0.year) / (p1.year - p0.year);
+        return PAD_TOP + p0.y + t * (p1.y - p0.y);
+      }
+    }
+    const last = a[a.length - 1];
+    return PAD_TOP + last.y + (year - last.year) * 6;
+  }
+
+  function truncate(str, maxLen) {
+    if (!str) return "";
+    return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove("show"), 2600);
+  }
+
+  // ─── Graph Traversal ───
+  function collectReachable(startId, adj) {
+    const visited = new Set();
+    const queue = [...(adj.get(startId) || [])];
+    while (queue.length) {
+      const cur = queue.shift();
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      for (const nxt of (adj.get(cur) || [])) {
+        if (!visited.has(nxt)) queue.push(nxt);
+      }
+    }
+    return visited;
+  }
+
+  // ─── Compute Layout from Data + Active Filters ───
+  function computeLayout() {
+    fieldMap = new Map(rawData.fields.map(f => [f.id, f]));
+    visibleFields = rawData.fields.filter(f => activeFields.has(f.id));
+    const colIndexMap = new Map(visibleFields.map((f, i) => [f.id, i]));
+
+    const filteredAxioms = rawData.axioms.filter(ax => {
+      if (!activeFields.has(ax.field)) return false;
+      if (nbOnly && !ax.notebookUrl) return false;
+      return true;
+    });
+
+    // Group by column and sort chronologically, then resolve vertical collisions cleanly
+    const byCol = new Map();
+    for (const f of visibleFields) byCol.set(f.id, []);
+    for (const ax of filteredAxioms) {
+      if (byCol.has(ax.field)) byCol.get(ax.field).push(ax);
+    }
+
+    nodeMap = new Map();
+    let maxBottom = PAD_TOP + TIME_ANCHORS[TIME_ANCHORS.length - 1].y + PAD_BOTTOM;
+
+    for (const f of visibleFields) {
+      const colIdx = colIndexMap.get(f.id);
+      const list = byCol.get(f.id).slice().sort((a, b) => a.year - b.year || a.id.localeCompare(b.id));
+      let cursorY = PAD_TOP - 10;
+
+      for (const ax of list) {
+        const idealY = yearToY(ax.year) - CARD_H / 2;
+        const y = Math.max(idealY, cursorY);
+        const x = PAD_X + colIdx * COL_W + (COL_W - CARD_W) / 2;
+        cursorY = y + CARD_H + MIN_V_GAP;
+        maxBottom = Math.max(maxBottom, y + CARD_H + PAD_BOTTOM);
+
+        nodeMap.set(ax.id, {
+          ...ax,
+          x,
+          y,
+          w: CARD_W,
+          h: CARD_H,
+          colIdx,
+          fieldObj: f
+        });
+      }
+    }
+
+    worldW = Math.max(600, PAD_X * 2 + visibleFields.length * COL_W);
+    worldH = maxBottom;
+
+    // Build visible edges & adjacency maps
+    edges = [];
+    upstreamAdj = new Map();
+    downstreamAdj = new Map();
+    for (const id of nodeMap.keys()) {
+      upstreamAdj.set(id, new Set());
+      downstreamAdj.set(id, new Set());
+    }
+
+    for (const node of nodeMap.values()) {
+      for (const depId of (node.dependsOn || [])) {
+        if (nodeMap.has(depId)) {
+          edges.push({ from: depId, to: node.id });
+          upstreamAdj.get(node.id).add(depId);
+          downstreamAdj.get(depId).add(node.id);
+        }
+      }
+    }
+
+    if (selectedId && !nodeMap.has(selectedId)) {
+      selectedId = null;
+      closeDetail();
+    }
+  }
+
+  // ─── Render Grid, Headers, Ruler, Edges, Nodes, Minimap ───
+  function renderAll() {
+    computeLayout();
+    renderStickyHeaders();
+    renderStickyRuler();
+    renderGridLayer();
+    renderEdgesLayer();
+    renderNodesLayer();
+    updateSearchState(false);
+    applyHighlights();
+    applyCamera();
+    renderMinimap();
+    updateFilterBadge();
+  }
+
+  function renderStickyHeaders() {
+    colbarTrack.innerHTML = "";
+    colbarTrack.style.width = "100%";
+
+    visibleFields.forEach((f, i) => {
+      const left = PAD_X + i * COL_W;
+      const count = [...nodeMap.values()].filter(n => n.field === f.id).length;
+      const div = document.createElement("div");
+      div.className = "col-header";
+      div.dataset.worldX = String(left);
+      div.dataset.worldW = String(COL_W);
+      div.title = `${f.name} (${f.nameEn}) — 클릭하여 이 분야로 이동`;
+      div.innerHTML = `
+        <div class="col-header-top">
+          <span class="field-dot" style="background:${f.color}"></span>
+          <span class="col-header-name">${f.name}</span>
+          <span style="margin-left:auto;font-size:11px;font-weight:700;color:${f.color};background:${f.bg};padding:1px 7px;border-radius:99px;flex-shrink:0;">${count}</span>
+        </div>
+        <div class="col-header-en">${f.nameEn}</div>
+        <div class="col-accent-bar" style="background:${f.color}"></div>
+      `;
+      div.addEventListener("click", () => {
+        const vw = viewportEl.clientWidth;
+        const targetWorldX = left + COL_W / 2;
+        cam.x = vw / 2 - targetWorldX * cam.scale;
+        applyCamera();
+      });
+      colbarTrack.appendChild(div);
+    });
+  }
+
+  function renderStickyRuler() {
+    rulerTrack.innerHTML = "";
+    rulerTrack.style.height = `${worldH}px`;
+
+    // Era labels
+    TIME_ANCHORS.forEach(anc => {
+      if (!anc.era) return;
+      const topY = PAD_TOP + anc.y + 8;
+      const label = document.createElement("div");
+      label.className = "era-label";
+      label.dataset.worldY = String(topY);
+      label.textContent = anc.era.split(" · ")[0];
+      label.title = anc.era;
+      rulerTrack.appendChild(label);
+    });
+
+    // Year ticks
+    RULER_TICKS.forEach(yr => {
+      const y = yearToY(yr);
+      const tick = document.createElement("div");
+      tick.className = "year-tick";
+      tick.dataset.worldY = String(y);
+      tick.textContent = formatYear(yr);
+      rulerTrack.appendChild(tick);
+    });
+  }
+
+  function renderGridLayer() {
+    layerGrid.innerHTML = "";
+
+    // Vertical column swimlanes
+    visibleFields.forEach((f, i) => {
+      const x = PAD_X + i * COL_W;
+      layerGrid.appendChild(el("rect", {
+        x, y: 0, width: COL_W, height: worldH,
+        fill: i % 2 === 0 ? f.bg : "#ffffff",
+        "fill-opacity": i % 2 === 0 ? "0.42" : "0.28"
+      }));
+      layerGrid.appendChild(el("line", {
+        x1: x + COL_W, y1: 0, x2: x + COL_W, y2: worldH,
+        stroke: "#e2e8f0", "stroke-width": 1
+      }));
+    });
+
+    // Horizontal era bands & dividers
+    TIME_ANCHORS.forEach(anc => {
+      if (!anc.era) return;
+      const y = PAD_TOP + anc.y;
+      layerGrid.appendChild(el("line", {
+        x1: 0, y1: y, x2: worldW, y2: y,
+        stroke: "#cbd5e1", "stroke-width": 1.2, "stroke-dasharray": "6 6"
+      }));
+      layerGrid.appendChild(el("text", {
+        x: PAD_X + 8, y: y + 18,
+        fill: "#94a3b8",
+        "font-size": 11,
+        "font-weight": 700,
+        "letter-spacing": "0.04em"
+      }, anc.era));
+    });
+
+    // Subtle year gridlines
+    RULER_TICKS.forEach(yr => {
+      const y = yearToY(yr);
+      layerGrid.appendChild(el("line", {
+        x1: 0, y1: y, x2: worldW, y2: y,
+        stroke: "#e2e8f0", "stroke-width": 0.7, "stroke-opacity": 0.75
+      }));
+    });
+  }
+
+  function computeEdgePath(src, dst) {
+    const x1 = src.x + src.w / 2;
+    const y1 = src.y + src.h;
+    const x2 = dst.x + dst.w / 2;
+    const y2 = dst.y;
+
+    const dy = y2 - y1;
+    const dx = x2 - x1;
+
+    if (dy >= 16) {
+      // Standard top-to-bottom smooth cubic bezier
+      const bend = Math.min(Math.max(dy * 0.45, 36), 190);
+      return `M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`;
+    } else {
+      // Same-era lateral connection: route smoothly out of side edge
+      const sx = dx >= 0 ? src.x + src.w : src.x;
+      const sy = src.y + src.h / 2;
+      const tx = dx >= 0 ? dst.x : dst.x + dst.w;
+      const ty = dst.y + dst.h / 2;
+      const cx = (sx + tx) / 2;
+      return `M ${sx} ${sy} C ${cx} ${sy}, ${cx} ${ty}, ${tx} ${ty}`;
+    }
+  }
+
+  function renderEdgesLayer() {
+    layerEdges.innerHTML = "";
+    layerEdges.style.display = showEdges ? "" : "none";
+
+    for (const e of edges) {
+      const src = nodeMap.get(e.from);
+      const dst = nodeMap.get(e.to);
+      if (!src || !dst) continue;
+      const path = el("path", {
+        class: "edge-path",
+        "data-from": e.from,
+        "data-to": e.to,
+        d: computeEdgePath(src, dst),
+        "marker-end": "url(#arrow-default)"
+      });
+      layerEdges.appendChild(path);
+    }
+  }
+
+  function createLinkIconButton(x, y, type, url, tooltip) {
+    const g = el("g", { class: "node-link-btn", transform: `translate(${x}, ${y})` });
+    const isNb = type === "notebook";
+    g.appendChild(el("title", {}, tooltip));
+    g.appendChild(el("rect", {
+      x: 0, y: 0, width: 22, height: 22, rx: 6,
+      fill: isNb ? "#ecfdf5" : "#f8fafc",
+      stroke: isNb ? "#6ee7b7" : "#cbd5e1",
+      "stroke-width": 1
+    }));
+
+    if (isNb) {
+      // Notebook / document icon
+      g.appendChild(el("path", {
+        d: "M6.5 4.8h6.2l2.8 2.8v9.6a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1V5.8a1 1 0 0 1 1-1z",
+        fill: "none", stroke: "#059669", "stroke-width": 1.4, "stroke-linejoin": "round"
+      }));
+      g.appendChild(el("path", {
+        d: "M12.5 4.8v3h3M8.2 11.2h5.6M8.2 14h4",
+        fill: "none", stroke: "#059669", "stroke-width": 1.3, "stroke-linecap": "round"
+      }));
+    } else {
+      // External web link icon
+      g.appendChild(el("path", {
+        d: "M12.5 5.5h4v4M10.2 11.8l6.3-6.3M15.5 12.2v3.3a1 1 0 0 1-1 1H6.5a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1h3.3",
+        fill: "none", stroke: "#475569", "stroke-width": 1.4, "stroke-linecap": "round", "stroke-linejoin": "round"
+      }));
+    }
+
+    // Stop panning/selection propagation and open URL cleanly
+    g.addEventListener("pointerdown", ev => ev.stopPropagation());
+    g.addEventListener("click", ev => {
+      ev.stopPropagation();
+      window.open(url, "_blank", "noopener,noreferrer");
+    });
+
+    return g;
+  }
+
+  function renderNodesLayer() {
+    layerNodes.innerHTML = "";
+
+    for (const node of nodeMap.values()) {
+      const f = node.fieldObj;
+      const g = el("g", {
+        class: "node-g",
+        "data-id": node.id,
+        transform: `translate(${node.x}, ${node.y})`
+      });
+
+      // Main rounded box
+      g.appendChild(el("rect", {
+        class: "node-card",
+        x: 0, y: 0, width: node.w, height: node.h, rx: 13, ry: 13,
+        filter: "url(#card-shadow)"
+      }));
+
+      // Left field color accent bar (clipped cleanly via rounded left pill)
+      g.appendChild(el("rect", {
+        x: 1.5, y: 1.5, width: 6, height: node.h - 3, rx: 3,
+        fill: f.color
+      }));
+
+      // Year badge (top-left)
+      const yrText = formatYear(node.year);
+      const yrW = Math.max(38, yrText.length * 6.8 + 12);
+      g.appendChild(el("rect", {
+        x: 14, y: 9, width: yrW, height: 18, rx: 9,
+        fill: f.bg
+      }));
+      g.appendChild(el("text", {
+        x: 14 + yrW / 2, y: 21.5,
+        "text-anchor": "middle",
+        fill: f.color,
+        "font-size": 10,
+        "font-weight": 700,
+        "font-family": "var(--font-mono)"
+      }, yrText));
+
+      // AxiomWeave kernel badge (visible at standard/detail zoom)
+      if (node.axiomweaveId) {
+        const axX = 18 + yrW;
+        g.appendChild(el("rect", {
+          class: "lod-standard",
+          x: axX, y: 9, width: 52, height: 18, rx: 9,
+          fill: "#ecfdf5", stroke: "#a7f3d0", "stroke-width": 0.9
+        }));
+        g.appendChild(el("text", {
+          class: "lod-standard",
+          x: axX + 26, y: 21,
+          "text-anchor": "middle",
+          fill: "#047857",
+          "font-size": 9,
+          "font-weight": 700
+        }, "AXW 커널"));
+      }
+
+      // Link icons inside the top-right corner of the box
+      let iconX = node.w - 30;
+      if (node.webUrl) {
+        g.appendChild(createLinkIconButton(
+          iconX, 8, "web", node.webUrl,
+          `웹 참고 자료 열기: ${node.webUrl}`
+        ));
+        iconX -= 26;
+      }
+      if (node.notebookUrl) {
+        g.appendChild(createLinkIconButton(
+          iconX, 8, "notebook", node.notebookUrl,
+          `로컬 튜토리얼 노트북 열기: ${node.notebookUrl}`
+        ));
+      }
+
+      // Axiom Name (Primary Korean title)
+      g.appendChild(el("text", {
+        x: 15, y: 46,
+        fill: "#0f172a",
+        "font-size": 13.5,
+        "font-weight": 800,
+        "letter-spacing": "-0.02em"
+      }, truncate(node.name, 19)));
+
+      // English subtitle (Standard + Detail)
+      if (node.nameEn) {
+        g.appendChild(el("text", {
+          class: "lod-standard",
+          x: 15, y: 61,
+          fill: "#64748b",
+          "font-size": 10.2,
+          "font-weight": 500
+        }, truncate(node.nameEn, 31)));
+      }
+
+      // Mathematician name
+      g.appendChild(el("text", {
+        x: 15, y: 78,
+        fill: "#334155",
+        "font-size": 11.2,
+        "font-weight": 600
+      }, truncate(node.mathematician, 26)));
+
+      // Semantic Zoom Detail strip (Formal statement, revealed when zoomed in >= 1.25x)
+      if (node.statement) {
+        g.appendChild(el("rect", {
+          class: "lod-detail",
+          x: 13, y: 83, width: node.w - 22, height: 15, rx: 4,
+          fill: "#f1f5f9"
+        }));
+        g.appendChild(el("text", {
+          class: "lod-detail",
+          x: 17, y: 93.5,
+          fill: "#334155",
+          "font-size": 8.6,
+          "font-family": "var(--font-mono)"
+        }, truncate(node.statement, 36)));
+      }
+
+      // Interaction listeners
+      g.addEventListener("pointerenter", () => {
+        if (!selectedId) {
+          hoveredId = node.id;
+          applyHighlights();
+        }
+      });
+      g.addEventListener("pointerleave", () => {
+        if (hoveredId === node.id) {
+          hoveredId = null;
+          applyHighlights();
+        }
+      });
+      g.addEventListener("click", ev => {
+        ev.stopPropagation();
+        if (dragMoved) return;
+        selectNode(node.id);
+      });
+
+      layerNodes.appendChild(g);
+    }
+  }
+
+  // ─── Highlight Dependencies (Upstream & Downstream) ───
+  function applyHighlights() {
+    const focusId = selectedId || hoveredId;
+    const hitSet = new Set(searchMatches);
+
+    const nodeEls = layerNodes.querySelectorAll(".node-g");
+    const edgeEls = layerEdges.querySelectorAll(".edge-path");
+
+    if (!focusId) {
+      nodeEls.forEach(nEl => {
+        const id = nEl.dataset.id;
+        nEl.classList.remove("selected", "upstream-node", "downstream-node", "dimmed");
+        nEl.classList.toggle("search-hit", hitSet.has(id));
+        if (searchQuery && hitSet.size > 0 && !hitSet.has(id)) {
+          nEl.classList.add("dimmed");
+        }
+      });
+      edgeEls.forEach(eEl => {
+        eEl.classList.remove("upstream", "downstream", "indirect", "dimmed");
+        eEl.setAttribute("marker-end", "url(#arrow-default)");
+        if (searchQuery && hitSet.size > 0) eEl.classList.add("dimmed");
+      });
+      return;
+    }
+
+    const directUp = upstreamAdj.get(focusId) || new Set();
+    const directDown = downstreamAdj.get(focusId) || new Set();
+    const allUp = collectReachable(focusId, upstreamAdj);
+    const allDown = collectReachable(focusId, downstreamAdj);
+
+    nodeEls.forEach(nEl => {
+      const id = nEl.dataset.id;
+      nEl.classList.remove("selected", "upstream-node", "downstream-node", "dimmed");
+      nEl.classList.toggle("search-hit", hitSet.has(id));
+      if (id === focusId) {
+        nEl.classList.add("selected");
+      } else if (allUp.has(id)) {
+        nEl.classList.add("upstream-node");
+      } else if (allDown.has(id)) {
+        nEl.classList.add("downstream-node");
+      } else {
+        nEl.classList.add("dimmed");
+      }
+    });
+
+    edgeEls.forEach(eEl => {
+      const from = eEl.dataset.from;
+      const to = eEl.dataset.to;
+      eEl.classList.remove("upstream", "downstream", "indirect", "dimmed");
+
+      if (to === focusId && directUp.has(from)) {
+        eEl.classList.add("upstream");
+        eEl.setAttribute("marker-end", "url(#arrow-upstream)");
+      } else if (from === focusId && directDown.has(to)) {
+        eEl.classList.add("downstream");
+        eEl.setAttribute("marker-end", "url(#arrow-downstream)");
+      } else if (allUp.has(from) && allUp.has(to)) {
+        eEl.classList.add("upstream", "indirect");
+        eEl.setAttribute("marker-end", "url(#arrow-upstream)");
+      } else if (allDown.has(from) && allDown.has(to)) {
+        eEl.classList.add("downstream", "indirect");
+        eEl.setAttribute("marker-end", "url(#arrow-downstream)");
+      } else {
+        eEl.classList.add("dimmed");
+        eEl.setAttribute("marker-end", "url(#arrow-default)");
+      }
+    });
+  }
+
+  // ─── Detail Panel ───
+  function selectNode(id, centerOnNode = false) {
+    const node = nodeMap.get(id);
+    if (!node) return;
+    selectedId = id;
+    hoveredId = null;
+    applyHighlights();
+
+    const f = node.fieldObj;
+    const metaEl = document.getElementById("detail-meta");
+    metaEl.innerHTML = `
+      <span class="tag" style="background:${f.bg};color:${f.color};">${f.name}</span>
+      <span class="tag tag-year">${formatYear(node.year)}</span>
+      ${node.axiomweaveId ? `<span class="tag tag-axw">AXW: ${node.axiomweaveId}</span>` : ""}
+    `;
+
+    document.getElementById("detail-title").textContent = node.name;
+    document.getElementById("detail-subtitle").textContent =
+      [node.nameEn, node.mathematician].filter(Boolean).join(" · ");
+
+    const stmtEl = document.getElementById("detail-statement");
+    if (node.statement) {
+      stmtEl.style.display = "";
+      stmtEl.textContent = node.statement;
+    } else {
+      stmtEl.style.display = "none";
+    }
+
+    document.getElementById("detail-summary").textContent =
+      node.summary || "설명이 등록되지 않았습니다.";
+
+    // Links
+    const linksEl = document.getElementById("detail-links");
+    linksEl.innerHTML = "";
+    if (node.notebookUrl) {
+      const a = document.createElement("a");
+      a.className = "detail-link nb";
+      a.href = node.notebookUrl;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+        </svg>
+        <span>로컬 노트북 (${node.notebookUrl.replace("./", "")})</span>
+      `;
+      linksEl.appendChild(a);
+    }
+    if (node.webUrl) {
+      const a = document.createElement("a");
+      a.className = "detail-link";
+      a.href = node.webUrl;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+        </svg>
+        <span>외부 참고 문서 열기</span>
+      `;
+      linksEl.appendChild(a);
+    }
+
+    // Direct dependencies & dependents
+    renderDepChips("detail-upstream-sec", "detail-upstream", [...(upstreamAdj.get(id) || [])]);
+    renderDepChips("detail-downstream-sec", "detail-downstream", [...(downstreamAdj.get(id) || [])]);
+
+    detailPanel.classList.add("open");
+    legendBar.style.display = "none";
+
+    if (centerOnNode) focusOnNode(id, Math.max(cam.scale, 1.05));
+  }
+
+  function renderDepChips(secId, containerId, ids) {
+    const sec = document.getElementById(secId);
+    const box = document.getElementById(containerId);
+    box.innerHTML = "";
+    if (!ids.length) {
+      sec.style.display = "none";
+      return;
+    }
+    sec.style.display = "";
+    ids.forEach(depId => {
+      const target = nodeMap.get(depId);
+      if (!target) return;
+      const btn = document.createElement("button");
+      btn.className = "dep-chip";
+      btn.textContent = `${target.name} (${formatYear(target.year)})`;
+      btn.addEventListener("click", () => selectNode(depId, true));
+      box.appendChild(btn);
+    });
+  }
+
+  function closeDetail() {
+    selectedId = null;
+    detailPanel.classList.remove("open");
+    legendBar.style.display = "";
+    applyHighlights();
+  }
+
+  document.getElementById("detail-close").addEventListener("click", closeDetail);
+
+  // ─── Camera, Semantic Zoom & Synchronized Sticky Axes ───
+  function applyCamera() {
+    worldG.setAttribute("transform", `translate(${cam.x}, ${cam.y}) scale(${cam.scale})`);
+
+    // Sync horizontal field headers in crisp screen pixels (no stretched text or borders)
+    colbarTrack.querySelectorAll(".col-header").forEach(h => {
+      const wx = parseFloat(h.dataset.worldX);
+      const ww = parseFloat(h.dataset.worldW);
+      h.style.left = `${wx * cam.scale + cam.x}px`;
+      h.style.width = `${ww * cam.scale}px`;
+    });
+
+    // Sync vertical time ruler era badges & year ticks with automatic anti-overlap
+    let lastEraY = -Infinity;
+    rulerTrack.querySelectorAll(".era-label").forEach(item => {
+      const sy = parseFloat(item.dataset.worldY) * cam.scale + cam.y;
+      if (sy - lastEraY < 26) {
+        item.style.display = "none";
+      } else {
+        item.style.display = "";
+        item.style.top = `${sy}px`;
+        lastEraY = sy;
+      }
+    });
+
+    let lastTickY = -Infinity;
+    rulerTrack.querySelectorAll(".year-tick").forEach(item => {
+      const sy = parseFloat(item.dataset.worldY) * cam.scale + cam.y;
+      if (sy - lastTickY < 20) {
+        item.style.display = "none";
+      } else {
+        item.style.display = "";
+        item.style.top = `${sy}px`;
+        lastTickY = sy;
+      }
+    });
+
+    // Semantic zoom LOD class
+    let lodName;
+    if (cam.scale < 0.68) {
+      svgEl.setAttribute("class", "lod-overview");
+      lodName = "전체 조망";
+    } else if (cam.scale < 1.22) {
+      svgEl.setAttribute("class", "lod-standard");
+      lodName = "표준 보기";
+    } else {
+      svgEl.setAttribute("class", "lod-detail");
+      lodName = "상세 보기";
+    }
+
+    zoomReadout.textContent = `${Math.round(cam.scale * 100)}%`;
+    lodPill.textContent = `${lodName} · ${nodeMap.size}개 공리`;
+    updateMinimapViewport();
+  }
+
+  function zoomAt(factor, screenX, screenY) {
+    const nextScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, cam.scale * factor));
+    const actualFactor = nextScale / cam.scale;
+    cam.x = screenX - (screenX - cam.x) * actualFactor;
+    cam.y = screenY - (screenY - cam.y) * actualFactor;
+    cam.scale = nextScale;
+    applyCamera();
+  }
+
+  function fitToScreen() {
+    const vw = viewportEl.clientWidth;
+    const vh = viewportEl.clientHeight;
+    if (!vw || !vh) return;
+    const scaleX = (vw - 24) / worldW;
+    // Fit all visible fields cleanly across the viewport width so overview stays legible
+    const s = Math.max(0.38, Math.min(0.95, scaleX));
+    cam.scale = s;
+    cam.x = Math.max(12, (vw - worldW * s) / 2);
+    cam.y = 10;
+    applyCamera();
+  }
+
+  function focusOnNode(id, targetScale = null) {
+    const n = nodeMap.get(id);
+    if (!n) return;
+    const vw = viewportEl.clientWidth;
+    const vh = viewportEl.clientHeight;
+    if (targetScale !== null) {
+      cam.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, targetScale));
+    }
+    cam.x = vw / 2 - (n.x + n.w / 2) * cam.scale;
+    cam.y = vh / 2 - (n.y + n.h / 2) * cam.scale;
+    applyCamera();
+  }
+
+  // ─── Pan & Zoom Pointer / Wheel Events ───
+  let isDragging = false;
+  let dragMoved = false;
+  let dragStart = { x: 0, y: 0, camX: 0, camY: 0 };
+
+  viewportEl.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0) return;
+    isDragging = true;
+    dragMoved = false;
+    dragStart = { x: ev.clientX, y: ev.clientY, camX: cam.x, camY: cam.y };
+    viewportEl.classList.add("dragging");
+    viewportEl.setPointerCapture(ev.pointerId);
+  });
+
+  viewportEl.addEventListener("pointermove", ev => {
+    if (!isDragging) return;
+    const dx = ev.clientX - dragStart.x;
+    const dy = ev.clientY - dragStart.y;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
+    cam.x = dragStart.camX + dx;
+    cam.y = dragStart.camY + dy;
+    applyCamera();
+  });
+
+  function endDrag(ev) {
+    if (!isDragging) return;
+    isDragging = false;
+    viewportEl.classList.remove("dragging");
+    try { viewportEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+  }
+
+  viewportEl.addEventListener("pointerup", endDrag);
+  viewportEl.addEventListener("pointercancel", endDrag);
+
+  viewportEl.addEventListener("click", () => {
+    if (!dragMoved && selectedId) closeDetail();
+  });
+
+  viewportEl.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    const rect = viewportEl.getBoundingClientRect();
+    const sx = ev.clientX - rect.left;
+    const sy = ev.clientY - rect.top;
+    // Shift+wheel pans horizontally; Ctrl+wheel or plain wheel zooms smoothly at cursor
+    if (ev.shiftKey && !ev.ctrlKey) {
+      cam.x -= ev.deltaY;
+      applyCamera();
+      return;
+    }
+    const zoomFactor = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+    zoomAt(zoomFactor, sx, sy);
+  }, { passive: false });
+
+  // Zoom toolbar buttons
+  document.getElementById("zoom-in").addEventListener("click", () => {
+    zoomAt(1.25, viewportEl.clientWidth / 2, viewportEl.clientHeight / 2);
+  });
+  document.getElementById("zoom-out").addEventListener("click", () => {
+    zoomAt(1 / 1.25, viewportEl.clientWidth / 2, viewportEl.clientHeight / 2);
+  });
+  document.getElementById("zoom-fit").addEventListener("click", fitToScreen);
+  document.getElementById("zoom-reset").addEventListener("click", () => {
+    const cx = viewportEl.clientWidth / 2;
+    const cy = viewportEl.clientHeight / 2;
+    zoomAt(1 / cam.scale, cx, cy);
+  });
+
+  // ─── Minimap ───
+  let mmMetrics = { scale: 1, ox: 0, oy: 0 };
+
+  function renderMinimap() {
+    minimapSvg.innerHTML = "";
+    const mw = 210, mh = 132, pad = 10;
+    const s = Math.min((mw - pad * 2) / worldW, (mh - pad * 2) / worldH);
+    const ox = (mw - worldW * s) / 2;
+    const oy = (mh - worldH * s) / 2;
+    mmMetrics = { scale: s, ox, oy };
+
+    // Background world rect
+    minimapSvg.appendChild(el("rect", {
+      x: ox, y: oy, width: worldW * s, height: worldH * s,
+      fill: "#f8fafc", stroke: "#e2e8f0", "stroke-width": 1
+    }));
+
+    // Node dots
+    for (const n of nodeMap.values()) {
+      minimapSvg.appendChild(el("rect", {
+        x: ox + n.x * s,
+        y: oy + n.y * s,
+        width: Math.max(3, n.w * s),
+        height: Math.max(2, n.h * s),
+        rx: 1,
+        fill: n.fieldObj.color,
+        "fill-opacity": 0.78
+      }));
+    }
+
+    // Viewport lens rect
+    minimapSvg.appendChild(el("rect", {
+      id: "minimap-lens",
+      x: ox, y: oy, width: 40, height: 30,
+      fill: "rgba(79, 70, 229, 0.14)",
+      stroke: "#4f46e5",
+      "stroke-width": 1.4,
+      rx: 2
+    }));
+
+    updateMinimapViewport();
+  }
+
+  function updateMinimapViewport() {
+    const lens = document.getElementById("minimap-lens");
+    if (!lens) return;
+    const { scale: s, ox, oy } = mmMetrics;
+    const vw = viewportEl.clientWidth;
+    const vh = viewportEl.clientHeight;
+    const wx = -cam.x / cam.scale;
+    const wy = -cam.y / cam.scale;
+    const ww = vw / cam.scale;
+    const wh = vh / cam.scale;
+    lens.setAttribute("x", ox + wx * s);
+    lens.setAttribute("y", oy + wy * s);
+    lens.setAttribute("width", Math.max(8, ww * s));
+    lens.setAttribute("height", Math.max(8, wh * s));
+  }
+
+  let mmDragging = false;
+  function moveCameraFromMinimap(ev) {
+    const rect = minimapCard.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const { scale: s, ox, oy } = mmMetrics;
+    const wx = (mx - ox) / s;
+    const wy = (my - oy) / s;
+    cam.x = viewportEl.clientWidth / 2 - wx * cam.scale;
+    cam.y = viewportEl.clientHeight / 2 - wy * cam.scale;
+    applyCamera();
+  }
+
+  minimapCard.addEventListener("pointerdown", ev => {
+    mmDragging = true;
+    minimapCard.setPointerCapture(ev.pointerId);
+    moveCameraFromMinimap(ev);
+  });
+  minimapCard.addEventListener("pointermove", ev => {
+    if (mmDragging) moveCameraFromMinimap(ev);
+  });
+  minimapCard.addEventListener("pointerup", ev => {
+    mmDragging = false;
+    try { minimapCard.releasePointerCapture(ev.pointerId); } catch (_) {}
+  });
+
+  // ─── Search & Field Filtering (Top-Right) ───
+  function buildFilterChips() {
+    fieldChipsEl.innerHTML = "";
+    const counts = new Map();
+    for (const ax of rawData.axioms) {
+      counts.set(ax.field, (counts.get(ax.field) || 0) + 1);
+    }
+
+    rawData.fields.forEach(f => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "field-chip" + (activeFields.has(f.id) ? "" : " inactive");
+      chip.innerHTML = `
+        <span class="field-dot" style="background:${f.color}"></span>
+        <span>${f.name}</span>
+        <span class="field-chip-count">${counts.get(f.id) || 0}</span>
+      `;
+      chip.addEventListener("click", () => {
+        if (activeFields.has(f.id)) {
+          if (activeFields.size === 1) {
+            showToast("최소 1개 이상의 분야가 선택되어야 합니다.");
+            return;
+          }
+          activeFields.delete(f.id);
+        } else {
+          activeFields.add(f.id);
+        }
+        buildFilterChips();
+        renderAll();
+      });
+      fieldChipsEl.appendChild(chip);
+    });
+  }
+
+  function updateFilterBadge() {
+    const filteredOut = rawData.fields.length - activeFields.size;
+    const extra = nbOnly ? 1 : 0;
+    const total = filteredOut + extra;
+    if (total > 0) {
+      filterBadge.style.display = "";
+      filterBadge.textContent = `${activeFields.size}/${rawData.fields.length}`;
+      btnFilter.classList.add("active");
+    } else {
+      filterBadge.style.display = "none";
+      btnFilter.classList.remove("active");
+    }
+  }
+
+  btnFilter.addEventListener("click", ev => {
+    ev.stopPropagation();
+    filterPopover.classList.toggle("open");
+  });
+
+  document.addEventListener("click", ev => {
+    if (!filterPopover.contains(ev.target) && !btnFilter.contains(ev.target)) {
+      filterPopover.classList.remove("open");
+    }
+  });
+
+  document.getElementById("filter-all").addEventListener("click", () => {
+    activeFields = new Set(rawData.fields.map(f => f.id));
+    nbOnly = false;
+    toggleNbOnly.checked = false;
+    buildFilterChips();
+    renderAll();
+    fitToScreen();
+  });
+
+  document.getElementById("filter-none").addEventListener("click", () => {
+    // Keep only the first field to avoid an empty canvas, letting user pick from scratch
+    activeFields = new Set([rawData.fields[0].id]);
+    buildFilterChips();
+    renderAll();
+  });
+
+  toggleNbOnly.addEventListener("change", () => {
+    nbOnly = toggleNbOnly.checked;
+    renderAll();
+  });
+
+  toggleEdges.addEventListener("change", () => {
+    showEdges = toggleEdges.checked;
+    layerEdges.style.display = showEdges ? "" : "none";
+  });
+
+  function updateSearchState(panToFirst = false) {
+    searchQuery = searchInput.value.trim().toLowerCase();
+    searchClear.classList.toggle("visible", searchQuery.length > 0);
+    searchMatches = [];
+    searchMatchCursor = 0;
+
+    if (searchQuery) {
+      for (const n of nodeMap.values()) {
+        const hay = [
+          n.name, n.nameEn, n.mathematician,
+          String(n.year), formatYear(n.year),
+          n.statement, n.summary, n.axiomweaveId,
+          n.fieldObj.name, n.fieldObj.nameEn
+        ].filter(Boolean).join(" ").toLowerCase();
+        if (hay.includes(searchQuery)) searchMatches.push(n.id);
+      }
+      searchCount.textContent = `${searchMatches.length}건`;
+    } else {
+      searchCount.textContent = "";
+    }
+
+    applyHighlights();
+    if (panToFirst && searchMatches.length > 0) {
+      selectNode(searchMatches[0], true);
+    }
+  }
+
+  searchInput.addEventListener("input", () => updateSearchState(false));
+  searchInput.addEventListener("keydown", ev => {
+    if (ev.key === "Enter" && searchMatches.length > 0) {
+      ev.preventDefault();
+      const target = searchMatches[searchMatchCursor % searchMatches.length];
+      searchMatchCursor = (searchMatchCursor + 1) % searchMatches.length;
+      selectNode(target, true);
+    } else if (ev.key === "Escape") {
+      searchInput.value = "";
+      updateSearchState(false);
+      searchInput.blur();
+    }
+  });
+
+  searchClear.addEventListener("click", () => {
+    searchInput.value = "";
+    updateSearchState(false);
+    searchInput.focus();
+  });
+
+  // Global keyboard shortcuts
+  document.addEventListener("keydown", ev => {
+    if (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "SELECT") return;
+    if (ev.key === "/") {
+      ev.preventDefault();
+      searchInput.focus();
+    } else if (ev.key === "Escape") {
+      if (dataModal.classList.contains("open")) closeModal();
+      else if (filterPopover.classList.contains("open")) filterPopover.classList.remove("open");
+      else if (selectedId) closeDetail();
+    } else if (ev.key === "+" || ev.key === "=") {
+      zoomAt(1.2, viewportEl.clientWidth / 2, viewportEl.clientHeight / 2);
+    } else if (ev.key === "-") {
+      zoomAt(1 / 1.2, viewportEl.clientWidth / 2, viewportEl.clientHeight / 2);
+    } else if (ev.key === "0") {
+      fitToScreen();
+    }
+  });
+
+  // ─── Data Modal: Add Axiom + JSON Import / Export ───
+  const dataModal = document.getElementById("data-modal");
+  const fieldSelect = document.getElementById("f-field");
+  const addForm = document.getElementById("add-axiom-form");
+  const btnSubmitAxiom = document.getElementById("btn-submit-axiom");
+
+  function populateFieldSelect() {
+    fieldSelect.innerHTML = "";
+    rawData.fields.forEach(f => {
+      const opt = document.createElement("option");
+      opt.value = f.id;
+      opt.textContent = `${f.name} (${f.nameEn})`;
+      fieldSelect.appendChild(opt);
+    });
+  }
+
+  function openModal() {
+    populateFieldSelect();
+    dataModal.classList.add("open");
+  }
+  function closeModal() {
+    dataModal.classList.remove("open");
+  }
+
+  document.getElementById("btn-data").addEventListener("click", openModal);
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  document.getElementById("modal-cancel").addEventListener("click", closeModal);
+  dataModal.addEventListener("click", ev => {
+    if (ev.target === dataModal) closeModal();
+  });
+
+  document.querySelectorAll(".modal-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".modal-tab").forEach(t => t.classList.remove("active"));
+      tab.classList.add("active");
+      const which = tab.dataset.tab;
+      document.getElementById("tab-add").style.display = which === "add" ? "" : "none";
+      document.getElementById("tab-json").style.display = which === "json" ? "" : "none";
+      btnSubmitAxiom.style.display = which === "add" ? "" : "none";
+    });
+  });
+
+  btnSubmitAxiom.addEventListener("click", () => {
+    if (!addForm.reportValidity()) return;
+    const name = document.getElementById("f-name").value.trim();
+    const nameEn = document.getElementById("f-nameEn").value.trim();
+    const mathematician = document.getElementById("f-math").value.trim();
+    const year = parseInt(document.getElementById("f-year").value, 10);
+    const field = fieldSelect.value;
+    const depsRaw = document.getElementById("f-deps").value.trim();
+    const dependsOn = depsRaw ? depsRaw.split(",").map(s => s.trim()).filter(Boolean) : [];
+    const statement = document.getElementById("f-stmt").value.trim();
+    const summary = document.getElementById("f-summary").value.trim();
+    const notebookUrl = document.getElementById("f-nb").value.trim();
+    const webUrl = document.getElementById("f-web").value.trim();
+
+    const slug = (nameEn || name).toLowerCase().replace(/[^a-z0-9가-힣]+/g, "-").replace(/^-|-$/g, "");
+    let id = slug || `axiom-${Date.now()}`;
+    if (rawData.axioms.some(a => a.id === id)) id += `-${Date.now().toString().slice(-4)}`;
+
+    const entry = {
+      id, name, mathematician, year, field, dependsOn,
+      ...(nameEn && { nameEn }),
+      ...(statement && { statement }),
+      ...(summary && { summary }),
+      ...(notebookUrl && { notebookUrl }),
+      ...(webUrl && { webUrl })
+    };
+
+    rawData.axioms.push(entry);
+    activeFields.add(field);
+    buildFilterChips();
+    renderAll();
+    addForm.reset();
+    closeModal();
+    selectNode(id, true);
+    showToast(`"${name}" 공리가 지도에 추가되었습니다.`);
+  });
+
+  document.getElementById("btn-export-json").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(rawData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "axiom-timeline-data.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("axiom-timeline-data.json 다운로드 완료");
+  });
+
+  document.getElementById("btn-copy-json").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(rawData, null, 2));
+      showToast("JSON 데이터가 클립보드에 복사되었습니다.");
+    } catch (_) {
+      showToast("클립보드 복사가 차단되었습니다. 다운로드 버튼을 사용하세요.");
+    }
+  });
+
+  document.getElementById("input-import-json").addEventListener("change", ev => {
+    const file = ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (!Array.isArray(parsed.fields) || !Array.isArray(parsed.axioms)) {
+          throw new Error("fields 및 axioms 배열이 필요합니다.");
+        }
+        rawData = parsed;
+        activeFields = new Set(rawData.fields.map(f => f.id));
+        selectedId = null;
+        closeDetail();
+        buildFilterChips();
+        renderAll();
+        fitToScreen();
+        closeModal();
+        showToast(`${rawData.axioms.length}개 공리를 불러왔습니다.`);
+      } catch (err) {
+        showToast(`JSON 파싱 오류: ${err.message}`);
+      }
+    };
+    reader.readAsText(file, "utf-8");
+    ev.target.value = "";
+  });
+
+  // ─── Initialize ───
+  window.addEventListener("resize", () => {
+    applyCamera();
+  });
+
+  buildFilterChips();
+  renderAll();
+  fitToScreen();
+})();
+</script>
+</body>
+</html>
