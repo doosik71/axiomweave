@@ -48,10 +48,12 @@ from axiomweave.kernel import (
     bundle_hash,
     canonical_json,
     check_bundle,
+    check_bundle_isolated,
     declaration_hash,
 )
 from axiomweave.kernel.axioms import ARITH_STATEMENTS
 from axiomweave.kernel.errors import E_AXIOM_NOT_ALLOWED
+from axiomweave.language.attestation import Attestation, load_attestation, statement_hash
 from axiomweave.language.inductive import (
     IND_AXIOMS,
     NAT_REC_AXIOMS,
@@ -82,6 +84,7 @@ _THEORY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
 class Status(StrEnum):
     UNPROVEN = "UNPROVEN"
     VERIFIED = "VERIFIED"
+    EXTERNAL_VERIFIED = "EXTERNAL_VERIFIED"
     REJECTED = "REJECTED"
 
 
@@ -112,6 +115,7 @@ class TheoremResult:
     diagnostics: tuple[Diagnostic, ...]
     axioms: frozenset[str] | None
     trace: ProofTrace | None = None  # with check(trace=True) (tooling-spec §5.5)
+    external: frozenset[str] = frozenset()  # EXTERNAL_VERIFIED dependencies (M15a)
 
 
 @dataclass(frozen=True)
@@ -149,6 +153,8 @@ class CheckReport:
             line = f"  {r.status.value:<9} {r.name}"
             if r.axioms:
                 line += f"  [axioms: {', '.join(sorted(r.axioms))}]"
+            if r.external:
+                line += f"  [external: {', '.join(sorted(r.external))}]"
             lines.append(line)
             lines.extend("    " + str(d).replace("\n", "\n    ") for d in r.diagnostics)
         for issue in self.rejected:
@@ -193,8 +199,14 @@ class Theorem:
         self.statement = statement
         self.status = Status.UNPROVEN
         self.axioms: frozenset[str] | None = None
+        self.external: frozenset[str] = frozenset()
+        self.attestation: Attestation | None = None
         self._proof: ProofFunction | None = None
         self.source: tuple[str, int] | None = None  # (file, line) of the statement function
+
+    @property
+    def sort_params(self) -> tuple[SortParam, ...]:
+        return self.statement.sort_params()
 
     def __repr__(self) -> str:
         return f"<Theorem {self.name}: {self.statement} ({self.status.value})>"
@@ -917,21 +929,52 @@ class Theory:
 
     # --- checking ---------------------------------------------------------------
 
+    def attest(self, theorem: Theorem, attestation: Attestation | str | Path) -> Attestation:
+        """Attach an out-of-band external verification attestation (`.axwa`) to `theorem`.
+
+        Never alters any `.axwp` declaration hash and never promotes a theorem to `VERIFIED`
+        (README §7, M15a).
+        """
+        if not isinstance(theorem, Theorem) or theorem.theory is not self:
+            raise DeclarationError(f"{theorem!r} is not a theorem declared in {self.name}")
+        att = (
+            attestation
+            if isinstance(attestation, Attestation)
+            else load_attestation(Path(attestation))
+        )
+        if att.theorem != theorem.name:
+            raise DeclarationError(f"attestation is for {att.theorem!r}, expected {theorem.name!r}")
+        expected = statement_hash(theorem)
+        if att.statement_hash != expected:
+            raise DeclarationError(
+                f"attestation statement_hash mismatch for {theorem.name}: "
+                f"got {att.statement_hash}, expected {expected}"
+            )
+        theorem.attestation = att
+        return att
+
     def check(
-        self, allowed_axioms: Iterable[str] | None = None, *, trace: bool = False
+        self,
+        allowed_axioms: Iterable[str] | None = None,
+        *,
+        trace: bool = False,
+        isolated: bool = False,
     ) -> CheckReport:
         """Elaborate all proofs and verify them with the kernel (language-spec §5.6). With
         trace=True the proofs of this theory's theorems are recorded step by step for
-        display (tooling-spec §5.5); this changes no result."""
+        display (tooling-spec §5.5); this changes no result. With isolated=True the
+        certificate bytes are verified in a fresh kernel subprocess (README §7, M15a)."""
         declarations = self.environment()
         recorders: dict[str, Recorder] = {}
         position = {id(d): i for i, d in enumerate(declarations)}
         axiom_json = {d.name: d.to_json() for d in declarations if isinstance(d, Axiom)}
         policy = self._policy(allowed_axioms, axiom_json)
+        check_policy = dict(policy)
 
         bundle_declarations: list[dict[str, Any]] = []
         hashes: dict[str, str] = {}
         claimed_axioms: dict[str, frozenset[str]] = {}
+        external_theorems: set[str] = set()
         outcome: dict[str, TheoremResult] = {}
 
         for d in declarations:
@@ -959,12 +1002,35 @@ class Theory:
                 bundle_declarations.append(axiom_json[d.name])
                 hashes[d.name] = axiom_json[d.name]["hash"]
                 continue
-            d.status, d.axioms = Status.UNPROVEN, None
+            d.status, d.axioms, d.external = Status.UNPROVEN, None, frozenset()
+            if d._proof is None and d.attestation is not None:
+                att = d.attestation
+                expected_hash = statement_hash(d)
+                if att.theorem != d.name or att.statement_hash != expected_hash:
+                    diag = Diagnostic(
+                        "environment",
+                        f"attestation for {d.name} does not match its statement",
+                    )
+                    outcome[d.name] = TheoremResult(d.name, Status.REJECTED, (diag,), None)
+                    continue
+                ext_decl: dict[str, Any] = {
+                    "kind": "axiom",
+                    "name": d.name,
+                    "statement": d.statement.to_json(),
+                }
+                _add_sort_params(ext_decl, d.statement)
+                ext_decl["hash"] = declaration_hash(ext_decl)
+                bundle_declarations.append(ext_decl)
+                hashes[d.name] = ext_decl["hash"]
+                claimed_axioms[d.name] = frozenset({d.name})
+                external_theorems.add(d.name)
+                check_policy[d.name] = ext_decl["hash"]
+                continue
             recorder = None
             if trace and d.theory is self and d._proof is not None:
                 recorder = recorders[d.name] = Recorder()
             result, decl = self._elaborate(
-                d, declarations, position, hashes, claimed_axioms, recorder
+                d, declarations, position, hashes, claimed_axioms, recorder, external_theorems
             )
             if decl is None:
                 outcome[d.name] = result
@@ -990,7 +1056,8 @@ class Theory:
         else:
             self._fragment = "L0"
         bundle = self._bundle(bundle_declarations)
-        report = check_bundle(canonical_json(bundle), policy)
+        verifier = check_bundle_isolated if isolated else check_bundle
+        report = verifier(canonical_json(bundle), check_policy)
         verified: list[dict[str, Any]] = []
         rejected: list[DeclarationIssue] = []
         if not report.bundle_ok:
@@ -1003,13 +1070,31 @@ class Theory:
             diagnostic = Diagnostic(stage, message, code=error.code)
             rejected.append(DeclarationIssue(self.name, "bundle", diagnostic))
             for decl in bundle_declarations:
-                if decl["kind"] == "theorem":
+                if decl["kind"] == "theorem" or decl["name"] in external_theorems:
                     outcome[decl["name"]] = TheoremResult(
                         decl["name"], Status.REJECTED, (diagnostic,), None
                     )
         else:
             by_name = {decl["name"]: decl for decl in bundle_declarations}
             for r in report.results:
+                if r.name in external_theorems:
+                    if r.status != REJECTED:
+                        outcome[r.name] = TheoremResult(
+                            r.name,
+                            Status.EXTERNAL_VERIFIED,
+                            (),
+                            frozenset(),
+                            external=frozenset({r.name}),
+                        )
+                    else:
+                        assert r.error is not None
+                        diagnostic = Diagnostic(
+                            "kernel", f"{r.error.message} ({r.error.path})", code=r.error.code
+                        )
+                        outcome[r.name] = TheoremResult(
+                            r.name, Status.REJECTED, (diagnostic,), None
+                        )
+                    continue
                 if r.kind != "theorem":
                     if r.status != REJECTED:
                         verified.append(by_name[r.name])
@@ -1020,9 +1105,20 @@ class Theory:
                     )
                     rejected.append(DeclarationIssue(r.name, r.kind, diagnostic))
                 elif r.status == VERIFIED:
-                    axioms = frozenset(r.axioms or ())
-                    outcome[r.name] = TheoremResult(r.name, Status.VERIFIED, (), axioms)
-                    verified.append(by_name[r.name])
+                    all_axioms = frozenset(r.axioms or ())
+                    ext_deps = all_axioms & external_theorems
+                    real_axioms = all_axioms - external_theorems
+                    if ext_deps:
+                        outcome[r.name] = TheoremResult(
+                            r.name,
+                            Status.EXTERNAL_VERIFIED,
+                            (),
+                            real_axioms,
+                            external=ext_deps,
+                        )
+                    else:
+                        outcome[r.name] = TheoremResult(r.name, Status.VERIFIED, (), real_axioms)
+                        verified.append(by_name[r.name])
                 else:
                     assert r.error is not None
                     diagnostic = Diagnostic(
@@ -1034,7 +1130,7 @@ class Theory:
         for d in declarations:
             if isinstance(d, Theorem):
                 result = outcome[d.name]
-                d.status, d.axioms = result.status, result.axioms
+                d.status, d.axioms, d.external = result.status, result.axioms, result.external
                 if d.name in recorders:
                     steps = recorders[d.name].trace(d.name, d.statement, result.status)
                     result = replace(result, trace=steps)
@@ -1079,6 +1175,7 @@ class Theory:
         hashes: dict[str, str],
         claimed_axioms: dict[str, frozenset[str]],
         recorder: Recorder | None = None,
+        external_theorems: set[str] | None = None,
     ) -> tuple[TheoremResult, dict[str, Any] | None]:
         """Run the proof function; return the result so far and the bundle declaration."""
 
@@ -1153,7 +1250,8 @@ class Theory:
                 return DeclRef(
                     "definition", target.name, hashes[target.name], target.statement, params
                 )
-            kind = "axiom" if isinstance(target, Axiom) else "theorem"
+            is_ext = external_theorems is not None and target.name in external_theorems
+            kind = "axiom" if (isinstance(target, Axiom) or is_ext) else "theorem"
             params = tuple(p.name for p in target.statement.sort_params())
             return DeclRef(kind, target.name, hashes[target.name], target.statement, params)
 

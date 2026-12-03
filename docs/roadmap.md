@@ -211,6 +211,12 @@ M12 이후의 네 이정표는 아래 순서로 진행한다. 각 이정표는 M
   - **완료 기준:** 결과 타입이 타입 정의인 재귀 정의(예: 실수값 부분합 $\sum_{k<n} a_k$), 양성 조건과 생성 규칙의 거부 사례·변이 시험, 이전 인증서와 해시 유지, `List`의 기본 정리와 일반 유한합, 라그랑주 정리, Lean 교차 검증.
 
 - [ ] **M15 — 신뢰 기반 강화** (v1.0)
+  - **결정(2026-12-03):** 독립 재검증기는 Rust로 구현, 커널 메타 이론 Lean 4 형식화는 L0–L2 건전성 + de Bruijn·유전 대입 성질까지, `EXTERNAL_VERIFIED` 정리는 다른 Theory 참조를 허용하되 의존 정리로 상태를 전파(`VERIFIED`와 비혼합), 하위 단계 M15a–M15d로 나누어 진행.
+  - **하위 단계:**
+    - **M15a — 분리 검증 · `EXTERNAL_VERIFIED` · 신뢰 기반 문서** (완료 2026-12-03): 별도 커널 프로세스 검증(`check_bundle_isolated`, `Theory.check(isolated=True)`, `axw check --isolated`, 메모리 내 커널 변조 방어 테스트), 외부 검증 증명서(`.axwa`)와 `Status.EXTERNAL_VERIFIED` 전파 및 `.axwp` 비혼합(`Attestation`, `attest_lean`, `Theory.attest`), 신뢰 기반 문서 [trust-base.md](trust-base.md) 및 커널 규모 상한·표준 라이브러리 전용 임포트 검사(`tests/soundness/test_trust_base.py`).
+    - **M15b — 인증서 형식 v2:** 압축 정규 JSON과 구조 공유(DAG) 인코딩 `format_version = 2`, v1 하위 호환, `num.analysis` 크기 측정.
+    - **M15c — Rust 독립 재검증기와 퍼징:** 커널 명세 기반 Rust 독립 검사기, 저장소 전체 인증서·변이 인증서·퍼징 판정 대조.
+    - **M15d — 커널 메타 이론 Lean 4 형식화:** L0–L2 표준 모형 건전성과 de Bruijn·유전 대입 성질의 Lean 4.36.0 증명.
   - **검증 환경의 분리:** `Theory.check(isolated=True)`와 `axw check --isolated`는 인증서 바이트를 별도 프로세스의 커널에 넘긴다 (README §7의 목표). 증명 생성 코드가 커널 객체를 바꿀 수 없음을 테스트로 보인다.
   - **독립 재검증:** 커널 명세만 보고 작성한 두 번째 검사기(다른 언어 또는 독립 Python 구현)와 저장소의 모든 인증서·변이 인증서에서 판정을 대조한다. 인증서 퍼징(구조 변이, 해시 재계산)으로 두 구현의 불일치를 찾는다.
   - **`EXTERNAL_VERIFIED` 상태:** README §7의 정의대로, 자체 커널로 검증하지 않고 외부 환경(Lean 버전, 파일 해시, `#print axioms`)에서만 검증된 정리를 별도 상태로 기록한다. 기록은 인증서 밖의 증명서(attestation) 파일에 두어 선언 해시를 바꾸지 않는다. `VERIFIED`와 섞이지 않으며 공리 의존성처럼 의존 정리로 전파된다.

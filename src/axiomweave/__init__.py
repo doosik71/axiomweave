@@ -36,6 +36,13 @@ from axiomweave.errors import (
     TacticError,
 )
 from axiomweave.kernel import EXTENSIONAL_AXIOMS, STANDARD_AXIOMS
+from axiomweave.language.attestation import (
+    Attestation,
+    attest_lean,
+    load_attestation,
+    save_attestation,
+    statement_hash,
+)
 from axiomweave.language.inductive import DataType, PolyConst
 from axiomweave.language.proof import Fact, GoalView, ProofContext
 from axiomweave.language.theory import (
@@ -54,6 +61,7 @@ __all__ = [
     "EXTENSIONAL_AXIOMS",
     "STANDARD_AXIOMS",
     "And",
+    "Attestation",
     "Axiom",
     "AxwError",
     "AxwTypeError",
@@ -95,4 +103,8 @@ __all__ = [
     "Truth",
     "TypeApp",
     "Var",
+    "attest_lean",
+    "load_attestation",
+    "save_attestation",
+    "statement_hash",
 ]

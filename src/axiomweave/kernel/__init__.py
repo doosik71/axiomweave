@@ -20,6 +20,7 @@ from axiomweave.kernel.checker import (
     check_bundle,
 )
 from axiomweave.kernel.errors import Diagnostic
+from axiomweave.kernel.isolated import check_bundle_isolated
 
 __all__ = [
     "ACCEPTED",
@@ -35,5 +36,6 @@ __all__ = [
     "bundle_hash",
     "canonical_json",
     "check_bundle",
+    "check_bundle_isolated",
     "declaration_hash",
 ]

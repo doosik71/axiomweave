@@ -42,6 +42,11 @@ def _main(argv: list[str] | None) -> int:
     check = commands.add_parser("check", help="elaborate and verify the theories in a Python file")
     check.add_argument("file", type=Path)
     check.add_argument("--json", action="store_true", help="print the results as JSON")
+    check.add_argument(
+        "--isolated",
+        action="store_true",
+        help="verify certificates in a separate kernel subprocess (README §7)",
+    )
     verify = commands.add_parser("verify", help="verify a certificate bundle with the kernel")
     verify.add_argument("file", type=Path)
     search = commands.add_parser(
@@ -130,10 +135,10 @@ def _main(argv: list[str] | None) -> int:
         return lsp_main(args.policy)
     allowed = _allowed(getattr(args, "policy", "standard"))
     if args.command == "check" and args.json:
-        return _check_json(args.file, allowed)
+        return _check_json(args.file, allowed, isolated=args.isolated)
     try:
         if args.command == "check":
-            return _check(args.file, allowed)
+            return _check(args.file, allowed, isolated=args.isolated)
         if args.command == "search":
             return _search(args.file, args.words)
         if args.command == "axioms":
@@ -206,20 +211,20 @@ def _allowed(policy: str) -> list[str] | None:
     return list(EXTENSIONAL_AXIOMS)
 
 
-def _check(path: Path, allowed: list[str] | None = None) -> int:
+def _check(path: Path, allowed: list[str] | None = None, *, isolated: bool = False) -> int:
     roots = _roots(path)
     if not roots:
         print(f"{path}: no Theory objects found", file=sys.stderr)
         return 1
     ok = True
     for theory in roots:
-        report = theory.check(allowed)
+        report = theory.check(allowed, isolated=isolated)
         print(report)
         ok = ok and report.ok
     return 0 if ok else 1
 
 
-def _check_json(path: Path, allowed: list[str] | None = None) -> int:
+def _check_json(path: Path, allowed: list[str] | None = None, *, isolated: bool = False) -> int:
     """`axw check --json` (tooling-spec §4.3): the results of every root theory."""
     import json
 
@@ -244,7 +249,7 @@ def _check_json(path: Path, allowed: list[str] | None = None) -> int:
             ok = bool(roots)
             entries = []
             for theory in roots:
-                report = theory.check(allowed)
+                report = theory.check(allowed, isolated=isolated)
                 ok = ok and report.ok
                 handles = {d.name: d for d in theory.environment() if isinstance(d, Theorem)}
                 theorems = []
@@ -268,6 +273,7 @@ def _check_json(path: Path, allowed: list[str] | None = None) -> int:
                             "name": r.name,
                             "status": r.status.value,
                             "axioms": sorted(r.axioms or ()),
+                            "external": sorted(r.external),
                             "file": source[0] if source else None,
                             "line": source[1] if source else None,
                             "diagnostics": diagnostics,
