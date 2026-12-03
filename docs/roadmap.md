@@ -195,7 +195,7 @@ M12 이후의 네 이정표는 아래 순서로 진행한다. 각 이정표는 M
   - **하위 단계:**
     - **M14a — 논리·커널 명세** (완료 2026-12-03, 결정 M1–M8 승인): 규칙 I1–I4와 `arith.Nat`의 재귀자 N, 다형 명시 정의, 유일 선택 공리, 조건 E1–E8, 인코딩, 거부 사례, Lean 변환.
     - **M14b — 커널** (완료 2026-12-03): L5 검사기(`ty`, `papp`, `inductive`, 다형 명시 정의와 `def.types`, `ind_*`, `nat_rec`, 함수 반환 상수·재귀자의 추가 인자 적용과 유전 대입, 조건 E1–E9), 거부 사례와 변이 시험(58/59 사멸, 1개 겹침), 기존 42개 Theory(선언 7,437개) 해시·단편 유지, L5 Lean 4 내보내기 및 Lean 4.36.0 교차 검증(`Option`·`Prod`·`List`·실수 `num.real.Real` 부분합) ([kernel-spec §21.9](kernel-spec.md#219-m14b의-완료-확인-계획과-결과)).
-    - **M14c — DSL과 기본 자료형:** `thy.inductive`, 다형 정의, 재귀자를 쓰는 구조적 재귀 정의, `ctx.induction`의 일반화와 경우 분석, `Option`·`Sum`·`Prod`·`List`, Lean 내보내기.
+    - **M14c — DSL과 기본 자료형** (완료 2026-12-03): 표준 Theory `hol.choice`, `thy.inductive`·`DataType`·`PolyConst`·`TypeApp`, 다형 `thy.define`과 구조적 재귀 `thy.define_ind`(`DataType`·`arith.Nat`), `ctx.induction`·`ctx.cases`의 자료형 일반화, `graph`·`smt`·`latex` L5 지원, 기본 자료형 라이브러리 `data.option`(8)·`data.sum`(8)·`data.prod`(7)·`data.list`(27) 50개 정리, Lean 4.36.0 교차 검증 및 `#print axioms` 일치 ([language-spec §25](language-spec.md#25-단편-l5-dsl과-기본-자료형-m14c)).
     - **M14d — 유한합과 유한 집합:** 리스트 위의 일반 유한합·곱, 유한 집합과 기수, 라그랑주 정리, 결과 타입이 타입 정의인 재귀 예(실수값 부분합).
   - **논리·커널** (단편 `"L5"`):
     - 타입 생성자와 다형 상수: 타입에 매개변수를 받는 생성자(`List α`)와 HOL식 rank-1 다형 상수(`nil : List α`, `map : (α → β) → List α → List β`). 상수의 사용마다 타입 인자를 기록한다. 타입에 대한 양화와 의존 타입은 계속 없다.

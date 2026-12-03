@@ -10,7 +10,7 @@ import re
 from fractions import Fraction
 from typing import Any
 
-from axiomweave.core.expressions import PROP_TYPE, Fun, Prop, Sort, Term
+from axiomweave.core.expressions import PROP_TYPE, Fun, Prop, Sort, Term, TypeApp
 from axiomweave.errors import AxwError
 
 # Precedence, loosest first; a subexpression looser than its position is parenthesized.
@@ -88,6 +88,11 @@ def sort(s: Sort) -> str:
     template = sort_template(s)
     if template is not None:
         return template
+    if isinstance(s, TypeApp):
+        args = r"\,".join(
+            f"({sort(a)})" if isinstance(a, Fun | TypeApp) else sort(a) for a in s.args
+        )
+        return f"{sort(s.datatype)}\\,{args}"
     if isinstance(s, Fun):
         domain = sort(s.domain)
         if isinstance(s.domain, Fun):

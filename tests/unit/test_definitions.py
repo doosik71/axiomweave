@@ -109,7 +109,8 @@ def test_definitions_build_terms_like_constants() -> None:
         (lambda thy: thy.define("f", [Nat], Nat, lambda a, b: a), "must take 1 parameters"),
         (lambda thy: thy.define("f", [Nat], Nat, lambda a: Eq(a, a)), "must return a Term"),
         (lambda thy: thy.define("f", [Nat], Nat, lambda a: add(a, y)), "uses other variables"),
-        (lambda thy: thy.define("f", [Nat], Prop, lambda a: a), "result must be a Sort"),
+        (lambda thy: thy.define("f", [Nat], "not_a_type", lambda a: a), "expected a type"),
+        (lambda thy: thy.define("f", [Nat], Prop, lambda a: a), "expected Prop"),
         (
             lambda thy: thy.define_rec("f", [], Nat, zero=lambda: zero, succ=lambda n: n),
             "succ must take 2 parameters",

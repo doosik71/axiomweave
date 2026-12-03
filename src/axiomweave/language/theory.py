@@ -23,14 +23,21 @@ from axiomweave.core.expressions import (
     Eq,
     ForAll,
     Fun,
+    Lam,
     Prop,
     Sort,
     SortParam,
     Term,
+    TypeApp,
     Var,
+    _fresh_name,
     as_type,
     base_sorts,
     is_local_name,
+    rename_type,
+    to_expr,
+    to_term,
+    type_json,
 )
 from axiomweave.errors import AxwError, AxwTypeError, DeclarationError
 from axiomweave.kernel import (
@@ -45,6 +52,18 @@ from axiomweave.kernel import (
 )
 from axiomweave.kernel.axioms import ARITH_STATEMENTS
 from axiomweave.kernel.errors import E_AXIOM_NOT_ALLOWED
+from axiomweave.language.inductive import (
+    IND_AXIOMS,
+    NAT_REC_AXIOMS,
+    NAT_REC_NAME,
+    REC_AXIOMS,
+    DataType,
+    InductiveLaw,
+    NatRecLaw,
+    PolyConst,
+    _apply_poly,
+    make_nat_rec,
+)
 from axiomweave.language.proof import DeclRef, ProofContext
 from axiomweave.language.trace import ProofTrace, Recorder
 from axiomweave.language.typedef import (
@@ -182,16 +201,26 @@ class Theorem:
 
 
 class Definition(Const):
-    """Handle of a function defined with `thy.define` or `thy.define_rec`
-    (language-spec §17). It builds terms like a constant; `ctx.thm(handle)` gives
-    the defining statement."""
+    """Handle of a function (or in L5, polymorphic/higher-order function or predicate)
+    defined with `thy.define`, `thy.define_rec` or `thy.define_ind` (language-spec §17,
+    logic-spec §20.5). It builds terms like a constant; `ctx.thm(handle)` gives the
+    defining statement."""
 
-    __slots__ = ("recursive", "statement")
+    __slots__ = ("recursive", "result_type", "statement", "type_params")
 
     def __init__(
-        self, name: str, short: str, args: tuple[Sort, ...], result: Sort, theory: object
+        self,
+        name: str,
+        short: str,
+        args: tuple[Sort, ...],
+        result: Sort,
+        theory: object,
+        type_params: tuple[SortParam, ...] = (),
     ) -> None:
-        super().__init__(name, short, args, result, theory)
+        const_result: Sort | None = None if (result == PROP_TYPE and not type_params) else result
+        super().__init__(name, short, args, const_result, theory)
+        self.result_type = result
+        self.type_params = type_params
         self.statement: Prop | None = None
         self.recursive = False
 
@@ -203,25 +232,79 @@ class Definition(Const):
     def __repr__(self) -> str:
         return f"<Definition {self.name}: {self.statement}>"
 
-    def __call__(self, *args: Term) -> Term:
-        result = super().__call__(*args)
-        assert isinstance(result, Term)  # a definition defines a function
-        return result
+    def __getitem__(self, item: object) -> Callable[..., Any]:
+        if not self.type_params:
+            raise AxwTypeError(f"{self.short} is not polymorphic and takes no type arguments")
+        raw = item if isinstance(item, tuple) else (item,)
+        type_args = tuple(as_type(t) for t in raw)
+        if len(type_args) != len(self.type_params):
+            raise AxwTypeError(
+                f"{self.short} takes {len(self.type_params)} type arguments, got {len(type_args)}"
+            )
+
+        def call(*args: object) -> Any:
+            return _apply_poly(self, type_args, args)  # type: ignore[arg-type]
+
+        return call
+
+    def __call__(self, *args: Any) -> Any:
+        if self.type_params:
+            return PolyConst.__call__(self, *args)  # type: ignore[arg-type]
+        terms = tuple(to_term(a) for a in args)
+        if len(terms) < len(self.args):
+            raise AxwTypeError(f"{self.short} takes {len(self.args)} arguments, got {len(terms)}")
+        for i, (arg, sort) in enumerate(zip(terms[: len(self.args)], self.args, strict=True)):
+            if arg.sort != sort:
+                raise AxwTypeError(
+                    f"argument {i} of {self.short} has sort {arg.sort}, expected {sort}"
+                )
+        if self.result is None:
+            if len(terms) != len(self.args):
+                raise AxwTypeError(
+                    f"{self.short} takes {len(self.args)} arguments, got {len(terms)}"
+                )
+            return Prop(("pred", self, terms))
+        res: Sort = self.result
+        for i, arg in enumerate(terms[len(self.args) :], start=len(self.args)):
+            if not isinstance(res, Fun):
+                raise AxwTypeError(
+                    f"{self.short} takes {len(self.args)} arguments, got {len(terms)}"
+                )
+            if arg.sort != res.domain:
+                raise AxwTypeError(
+                    f"argument {i} of {self.short} has type {arg.sort}, expected {res.domain}"
+                )
+            res = res.codomain
+        return to_expr(Term(("app", self, terms), res))
 
     def to_json(self) -> dict[str, Any]:
-        assert self.statement is not None and self.result is not None
-        return {
+        assert self.statement is not None
+        res = "prop" if self.result is None else type_json(self.result)
+        decl: dict[str, Any] = {
             "kind": "definition",
             "name": self.name,
-            "args": [s.name for s in self.args],
-            "result": self.result.name,
-            "statement": self.statement.to_json(),
+            "args": [type_json(s) for s in self.args],
+            "result": res,
         }
+        if self.type_params:
+            decl["type_params"] = [p.name for p in self.type_params]
+        decl["statement"] = self.statement.to_json()
+        return decl
 
 
 Declaration = Axiom | Theorem | Sort | Const
 # What `ctx.thm` (and `ctx.lift`, for a TypeDef) may refer to.
-_REFERABLE = (Axiom, Theorem, Definition, TypeDef, TypedefLaw, Specification)
+_REFERABLE = (
+    Axiom,
+    Theorem,
+    Definition,
+    TypeDef,
+    TypedefLaw,
+    Specification,
+    DataType,
+    InductiveLaw,
+    NatRecLaw,
+)
 
 
 class Theory:
@@ -303,6 +386,12 @@ class Theory:
             if not isinstance(sort, SortParam):  # parameters need no declaration (§15)
                 self._require_visible(sort, name)
         for const in sorted(consts, key=lambda h: h.name):
+            if const.name == NAT_REC_NAME:
+                if not any(d.name == "arith.Nat" for d in self.environment()):
+                    raise DeclarationError(
+                        f"{name} uses {NAT_REC_NAME}, which needs arith.Nat; import arith"
+                    )
+                continue
             self._require_visible(const, name)
 
     def sort(self, name: str) -> Sort:
@@ -335,17 +424,156 @@ class Theory:
         self._declarations.append(handle)
         return handle() if not arg_sorts else handle
 
-    # --- definitions (language-spec §17) ----------------------------------------------
+    # --- definitions (language-spec §17, logic-spec §20.5) ----------------------------
 
     def define(
-        self, name: str, args: Sequence[Sort], result: Sort, body: Callable[..., Term]
+        self,
+        name: str,
+        args: Sequence[object],
+        result: object,
+        body: Callable[..., Any],
+        *,
+        params: Sequence[SortParam] = (),
     ) -> Definition:
-        """Define f(x1, …, xk) = body(x1, …, xk) explicitly."""
-        handle = self._new_definition(name, args, result)
+        """Define f(x1, …, xk) = body(x1, …, xk) explicitly (monomorphic or polymorphic)."""
+        handle = self._new_definition(name, args, result, params=params)
         xs = self._parameters(body, handle.args, handle.name, "body")
-        value = self._value(handle, body(*xs), xs, None, "body")
-        statement = _closure(xs, Eq(handle(*xs), value))
+        raw = body(*xs)
+        value = to_term(raw) if handle.result_type == PROP_TYPE and isinstance(raw, Prop) else raw
+        checked = self._value(handle, value, xs, None, "body")
+        lhs: Any = (
+            _apply_poly(handle, handle.type_params, xs)  # type: ignore[arg-type]
+            if handle.type_params
+            else handle(*xs)
+        )
+        statement = _closure(xs, Eq(lhs, checked))
+        allowed_params = {p.name for p in handle.type_params}
+        extra_params = [p.name for p in statement.sort_params() if p.name not in allowed_params]
+        if extra_params:
+            raise DeclarationError(
+                f"{handle.name}: body uses undeclared type parameter(s) {', '.join(extra_params)}"
+            )
         return self._add_definition(handle, statement)
+
+    def define_ind(
+        self,
+        name: str,
+        args: Sequence[object],
+        result: object,
+        cases: dict[str, Callable[..., Any]],
+        *,
+        on: int = -1,
+        params: Sequence[SortParam] = (),
+    ) -> Definition:
+        """Define a function by structural recursion on argument `on` (a `DataType`,
+        `TypeApp`, or `arith.Nat`), elaborated as an explicit L5 definition using the
+        recursor (`D.rec` or `arith.Nat.rec`)."""
+        arg_types = tuple(as_type(a) for a in args)
+        if not arg_types:
+            raise DeclarationError(f"define_ind {name}: needs at least one argument")
+        idx = on if on >= 0 else len(arg_types) + on
+        if not (0 <= idx < len(arg_types)):
+            raise DeclarationError(f"define_ind {name}: argument index {on} out of range")
+        res_type = as_type(result)
+        found = {d.name: d for d in self.environment()}
+        if not isinstance(found.get("hol.choice.unique_choice"), Axiom):
+            raise DeclarationError(
+                f"define_ind {name}: recursors need hol.choice.unique_choice; "
+                "import axiomweave.lib.hol.choice"
+            )
+        target_ty = arg_types[idx]
+        extra_indices = [i for i in range(len(arg_types)) if i != idx]
+        extra_count = len(extra_indices)
+
+        if target_ty.name == "arith.Nat":
+            nat, zero_const, succ_const = self._arithmetic(name)
+            if set(cases) != {"zero", "succ"}:
+                raise DeclarationError(f"define_ind {name}: Nat cases must be 'zero' and 'succ'")
+            nat_rec_h, _, _ = make_nat_rec(nat, _apply(zero_const), succ_const)
+
+            def nat_body(*xs: Any) -> Any:
+                target = xs[idx]
+                extra = [xs[i] for i in extra_indices]
+                avoid = {to_term(x).name for x in xs}
+                k_name = _fresh_name("k", avoid)
+                avoid.add(k_name)
+                ih_name = _fresh_name("ih", avoid)
+                k_var = Var(k_name, nat)
+                ih_var = Var(ih_name, res_type)
+                z_val = cases["zero"](*extra)
+                s_val = Lam([k_var, ih_var], cases["succ"](*extra, k_var, ih_var))
+                return nat_rec_h[res_type](z_val, s_val, target)
+
+            nat_body.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
+                [
+                    inspect.Parameter(f"x{i}", inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                    for i in range(len(arg_types))
+                ]
+            )
+            return self.define(name, arg_types, res_type, nat_body, params=params)
+
+        if isinstance(target_ty, TypeApp) and isinstance(target_ty.datatype, DataType):
+            dt = target_ty.datatype
+            dt_type_args = target_ty.args
+        elif isinstance(target_ty, DataType) and not target_ty.params:
+            dt = target_ty
+            dt_type_args = ()
+        else:
+            raise DeclarationError(
+                f"define_ind {name}: argument {on} has type {target_ty}, expected a DataType or Nat"
+            )
+
+        expected_keys = {cshort for _, cshort, _ in dt._ctor_specs}
+        if set(cases) != expected_keys:
+            raise DeclarationError(
+                f"define_ind {name}: cases must match constructors {sorted(expected_keys)}, "
+                f"got {sorted(cases)}"
+            )
+        own = dt.own_type()
+        mapping = {p.name: ty for p, ty in zip(dt.params, dt_type_args, strict=True)}
+
+        def ind_body(*xs: Any) -> Any:
+            target = xs[idx]
+            extra = [xs[i] for i in extra_indices]
+            base_avoid = {to_term(x).name for x in xs}
+            f_cases: list[Any] = []
+            for _, cshort, raw_args in dt._ctor_specs:
+                avoid = set(base_avoid)
+                fn = cases[cshort]
+                sigmas = tuple(rename_type(a, mapping) for a in raw_args)
+                rec_count = sum(1 for a in raw_args if a == own)
+                c_params = list(inspect.signature(fn).parameters)
+                want = extra_count + len(sigmas) + rec_count
+                if len(c_params) != want:
+                    raise DeclarationError(
+                        f"define_ind {name}: case {cshort!r} must take {want} parameters, "
+                        f"got {len(c_params)}"
+                    )
+                c_vars = []
+                for p_name, s in zip(
+                    c_params[extra_count : extra_count + len(sigmas)], sigmas, strict=True
+                ):
+                    vn = p_name if p_name not in avoid else _fresh_name(p_name, avoid)
+                    avoid.add(vn)
+                    c_vars.append(Var(vn, s))
+                ih_vars = []
+                for p_name in c_params[extra_count + len(sigmas) :]:
+                    vn = p_name if p_name not in avoid else _fresh_name(p_name, avoid)
+                    avoid.add(vn)
+                    ih_vars.append(Var(vn, res_type))
+                val = fn(*extra, *c_vars, *ih_vars)
+                bound = [*c_vars, *ih_vars]
+                f_cases.append(Lam(bound, val) if bound else val)
+            rec_types = (*dt_type_args, res_type)
+            return dt.rec[rec_types](*f_cases, target)
+
+        ind_body.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
+            [
+                inspect.Parameter(f"x{i}", inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                for i in range(len(arg_types))
+            ]
+        )
+        return self.define(name, arg_types, res_type, ind_body, params=params)
 
     def define_rec(
         self,
@@ -404,21 +632,43 @@ class Theory:
         )
         return self.define_rec(name, args, nat, zero, succ)
 
-    def _new_definition(self, name: str, args: Sequence[Sort], result: object) -> Definition:
+    def _new_definition(
+        self,
+        name: str,
+        args: Sequence[object],
+        result: object,
+        *,
+        params: Sequence[SortParam] = (),
+    ) -> Definition:
         if not is_local_name(name):
             raise DeclarationError(f"invalid definition name {name!r}")
-        arg_sorts = tuple(args)
-        for sort in arg_sorts:
-            if not isinstance(sort, Sort):
-                raise AxwTypeError(f"definition argument sorts must be Sort objects, got {sort!r}")
-        if not isinstance(result, Sort):
-            raise AxwTypeError(
-                f"a definition defines a function: result must be a Sort, got {result!r}"
-            )
+        arg_sorts = tuple(as_type(s) for s in args)
+        res_sort = as_type(result)
+        type_params: list[SortParam] = []
+        if params:
+            for p in params:
+                if not isinstance(p, SortParam):
+                    raise AxwTypeError(f"params must be SortParam objects, got {p!r}")
+                if p in type_params:
+                    raise DeclarationError(f"duplicate type parameter {p.name!r}")
+                type_params.append(p)
+        else:
+            for s in (*arg_sorts, res_sort):
+                for b in base_sorts(s):
+                    if isinstance(b, SortParam) and b not in type_params:
+                        type_params.append(b)
+        param_names = {p.name for p in type_params}
         full = self._new_name(name)
-        for sort in (*arg_sorts, result):
-            self._require_visible(sort, full)
-        return Definition(full, name, arg_sorts, result, self)
+        for sort in (*arg_sorts, res_sort):
+            for base in base_sorts(sort):
+                if isinstance(base, SortParam):
+                    if base.name not in param_names:
+                        raise DeclarationError(
+                            f"{full}: type parameter {base.name!r} is not in params"
+                        )
+                else:
+                    self._require_visible(base, full)
+        return Definition(full, name, arg_sorts, res_sort, self, tuple(type_params))
 
     def _arithmetic(self, name: str) -> tuple[Sort, Const, Const]:
         """arith.Nat, arith.zero and arith.succ, with the standard axioms in the environment."""
@@ -460,11 +710,11 @@ class Theory:
         """Check a defining term: its sort, free variables and uses of the handle."""
         if not isinstance(value, Term):
             raise DeclarationError(f"{handle.name}: {what} must return a Term, got {value!r}")
-        if value.sort != handle.result:
+        if value.sort != handle.result_type:
             raise DeclarationError(
-                f"{handle.name}: {what} has sort {value.sort}, expected {handle.result}"
+                f"{handle.name}: {what} has sort {value.sort}, expected {handle.result_type}"
             )
-        extra = value.free_vars() - {x.key for x in xs}
+        extra = value.free_vars() - {to_term(x).key for x in xs}
         if extra:
             names = ", ".join(sorted(n for n, _ in extra))
             raise DeclarationError(f"{handle.name}: {what} uses other variables: {names}")
@@ -535,6 +785,87 @@ class Theory:
         self._declarations.append(handle)
         return handle
 
+    # --- inductive datatypes (fragment L5, logic-spec §20) ----------------------------
+
+    def inductive(
+        self,
+        name: str,
+        params: Sequence[SortParam] = (),
+        constructors: Sequence[tuple[str, Sequence[object]]]
+        | Callable[[Sort], Sequence[tuple[str, Sequence[object]]]] = (),
+    ) -> DataType:
+        """Declare an inductive datatype `name` with type parameters `params` and
+        constructors `[(ctor_name, (arg_type, …)), …]` (or a callable receiving `Self`
+        for recursive datatypes). Introduces `D.ctor`, `D.rec`, and law handles
+        `D.inj_law`, `D.distinct_law`, `D.induct_law`, `D.rec_law` (logic-spec §20.3)."""
+        if not is_local_name(name):
+            raise DeclarationError(f"invalid datatype name {name!r}")
+        full = self._new_name(name)
+        type_params: list[SortParam] = []
+        for p in params:
+            if not isinstance(p, SortParam):
+                raise AxwTypeError(f"inductive params must be SortParam objects, got {p!r}")
+            if p in type_params:
+                raise DeclarationError(f"{full}: duplicate type parameter {p.name!r}")
+            type_params.append(p)
+        param_tuple = tuple(type_params)
+        param_names = {p.name for p in param_tuple}
+
+        self._arithmetic(name)
+        found = {d.name: d for d in self.environment()}
+        for axiom in ("hol.funext", "hol.propext"):
+            if not isinstance(found.get(axiom), Axiom):
+                raise DeclarationError(
+                    f"{full}: an inductive datatype needs {axiom}; "
+                    "import axiomweave.lib.hol (logic-spec §20.7 E4)"
+                )
+
+        placeholder = Sort(full, name, self)
+        self_ty: Sort = TypeApp(placeholder, param_tuple) if param_tuple else placeholder
+        raw_ctors = constructors(self_ty) if callable(constructors) else constructors
+        seen_ctors: set[str] = set()
+        raw_specs: list[tuple[str, str, tuple[Sort, ...]]] = []
+        for cshort, raw_args in raw_ctors:
+            if not is_local_name(cshort) or cshort == "rec":
+                raise DeclarationError(f"{full}: invalid constructor name {cshort!r}")
+            if cshort in seen_ctors:
+                raise DeclarationError(f"{full}: duplicate constructor {cshort!r}")
+            seen_ctors.add(cshort)
+            cfull = f"{full}.{cshort}"
+            arg_types: list[Sort] = []
+            for raw in raw_args:
+                ty = as_type(raw)
+                if ty == self_ty:
+                    arg_types.append(ty)
+                    continue
+                if any(b == placeholder for b in base_sorts(ty)):
+                    raise DeclarationError(
+                        f"{full}.{cshort}: {name} may occur in a constructor argument only as "
+                        f"{self_ty} itself (logic-spec §20.3 P1)"
+                    )
+                for base in base_sorts(ty):
+                    if isinstance(base, SortParam):
+                        if base.name not in param_names:
+                            raise DeclarationError(
+                                f"{full}.{cshort}: undeclared type parameter {base.name!r}"
+                            )
+                    else:
+                        self._require_visible(base, cfull)
+                arg_types.append(ty)
+            raw_specs.append((cfull, cshort, tuple(arg_types)))
+
+        # Replace placeholder occurrences with the real DataType own_type
+        handle = DataType.__new__(DataType)
+        Sort.__init__(handle, full, name, self)
+        real_own: Sort = TypeApp(handle, param_tuple) if param_tuple else handle
+        final_specs = tuple(
+            (cfull, cshort, tuple(real_own if a == self_ty else a for a in args))
+            for cfull, cshort, args in raw_specs
+        )
+        DataType.__init__(handle, full, name, self, param_tuple, final_specs)
+        self._declarations.append(handle)
+        return handle
+
     # --- axioms and theorems ------------------------------------------------------------
 
     def axiom(self, function: Callable[[], Prop]) -> Axiom:
@@ -572,7 +903,13 @@ class Theory:
         declarations = [d for theory in self._visible() for d in theory._declarations]
         names: set[str] = set()
         for d in declarations:
-            for name in (d.name, d.rep_const.name) if isinstance(d, TypeDef) else (d.name,):
+            if isinstance(d, TypeDef):
+                decl_names: tuple[str, ...] = (d.name, d.rep_const.name)
+            elif isinstance(d, DataType):
+                decl_names = (d.name, *(c.name for c in d.constructors), d.rec.name)
+            else:
+                decl_names = (d.name,)
+            for name in decl_names:
                 if name in names:
                     raise DeclarationError(f"{name} is declared twice in the environment")
                 names.add(name)
@@ -607,12 +944,14 @@ class Theory:
                     continue
                 signature_decl["hash"] = declaration_hash(signature_decl)
                 bundle_declarations.append(signature_decl)
-                if isinstance(d, Definition | TypeDef | Specification):
+                if isinstance(d, Definition | TypeDef | Specification | DataType):
                     hashes[d.name] = signature_decl["hash"]
                 if isinstance(d, Definition):
                     claimed_axioms[d.name] = d.axioms
                 elif isinstance(d, TypeDef):
                     claimed_axioms[d.name] = LAW_AXIOMS
+                elif isinstance(d, DataType):
+                    claimed_axioms[d.name] = IND_AXIOMS
                 elif isinstance(d, Specification):
                     claimed_axioms[d.name] = claimed_axioms[d.theorem.name]
                 continue
@@ -634,7 +973,9 @@ class Theory:
             hashes[d.name] = decl["hash"]
             claimed_axioms[d.name] = frozenset(decl["axioms"])
 
-        if any(isinstance(d, TypeDef | Specification) for d in declarations):
+        if _uses_l5(bundle_declarations):
+            self._fragment = "L5"
+        elif any(isinstance(d, TypeDef | Specification) for d in declarations):
             self._fragment = "L4T"
         elif _uses_higher_order(bundle_declarations):
             self._fragment = "L4"
@@ -757,6 +1098,18 @@ class Theory:
                 target = found
             if not isinstance(target, _REFERABLE):  # sorts, constants
                 raise AxwTypeError(f"thm expects a Theorem, Axiom or Definition, got {target!r}")
+            if isinstance(target, NatRecLaw):
+                return DeclRef(
+                    "nat_rec",
+                    NAT_REC_NAME,
+                    "",
+                    target.statement,
+                    target.param_order,
+                    ctors=(target.ctor,),
+                )
+            ind_law = target if isinstance(target, InductiveLaw) else None
+            if ind_law is not None:
+                target = ind_law.datatype
             law = target if isinstance(target, TypedefLaw) else None
             if law is not None:
                 target = law.typedef
@@ -769,6 +1122,23 @@ class Theory:
                 raise DeclarationError(f"{target.name} is not declared before {theorem.name}")
             if target.name not in hashes:
                 raise DeclarationError(f"{target.name} has no elaborated proof")
+            if ind_law is not None:
+                return DeclRef(
+                    ind_law.rule,
+                    target.name,
+                    hashes[target.name],
+                    ind_law.statement,
+                    ind_law.param_order,
+                    ctors=ind_law.ctors,
+                )
+            if isinstance(target, DataType):  # for ctx.induction / ctx.cases
+                return DeclRef(
+                    "inductive",
+                    target.name,
+                    hashes[target.name],
+                    target.induct_law.statement,
+                    tuple(p.name for p in target.params),
+                )
             if law is not None:
                 return DeclRef(law.rule, target.name, hashes[target.name], law.statement)
             if isinstance(target, TypeDef):  # for ctx.lift
@@ -779,7 +1149,10 @@ class Theory:
                 return DeclRef("spec", target.name, hashes[target.name], target.law)
             if isinstance(target, Definition):
                 assert target.statement is not None
-                return DeclRef("definition", target.name, hashes[target.name], target.statement)
+                params = tuple(p.name for p in target.type_params)
+                return DeclRef(
+                    "definition", target.name, hashes[target.name], target.statement, params
+                )
             kind = "axiom" if isinstance(target, Axiom) else "theorem"
             params = tuple(p.name for p in target.statement.sort_params())
             return DeclRef(kind, target.name, hashes[target.name], target.statement, params)
@@ -856,9 +1229,51 @@ def _mentions(term: Term, handle: Const, allowed: Term | None) -> bool:
     if allowed is not None and term == allowed:
         return False
     node = term._node
-    if node[0] != "app":
-        return False
-    return node[1] == handle or any(_mentions(a, handle, allowed) for a in node[2])
+    tag = node[0]
+    if tag in ("app", "papp"):
+        return node[1] == handle or any(_mentions(a, handle, allowed) for a in node[2])
+    if tag == "call":
+        return _mentions(node[1], handle, allowed) or any(
+            _mentions(a, handle, allowed) for a in node[2]
+        )
+    if tag == "lam":
+        return _mentions(node[2], handle, allowed)
+    if tag == "prop":
+        prop: Prop = node[1]
+        for sub in prop.subprops():
+            if sub.tag == "pred" and sub._node[1] == handle:
+                return True
+            if any(_mentions(t, handle, allowed) for t in sub.terms()):
+                return True
+    return False
+
+
+_L5_RULES = frozenset({"ind_inj", "ind_distinct", "ind_induct", "ind_rec", "nat_rec"})
+
+
+def _uses_l5(value: Any) -> bool:
+    """True if a bundle uses a fragment L5 construct (kernel-spec §21)."""
+    if isinstance(value, list):
+        if value and value[0] in ("ty", "papp"):
+            return True
+        return any(_uses_l5(v) for v in value)
+    if isinstance(value, dict):
+        if value.get("kind") == "inductive":
+            return True
+        if value.get("kind") == "definition":
+            if "type_params" in value:
+                return True
+            if value.get("result") == "prop" or isinstance(value.get("result"), list):
+                return True
+            if any(isinstance(a, list) or a == "prop" for a in value.get("args", ())):
+                return True
+            if _uses_higher_order(value.get("statement")):
+                return True
+        rule = value.get("rule")
+        if rule in _L5_RULES or (rule == "def" and "types" in value):
+            return True
+        return any(_uses_l5(v) for v in value.values())
+    return False
 
 
 def _add_sort_params(decl: dict[str, Any], statement: Prop) -> None:
@@ -939,9 +1354,16 @@ def _uses_equality(value: Any) -> bool:
 
 def _axioms_of(node: dict[str, Any], claimed: dict[str, frozenset[str]]) -> set[str]:
     """Axiom dependencies of a derivation (logic-spec §8.4); the kernel re-checks them."""
-    if node["rule"] == "ax":
+    rule = node["rule"]
+    if rule == "ax":
         return {node["name"]}
-    if node["rule"] in ("thm", "def", "spec", "typedef_pred", "typedef_inj", "typedef_lift"):
+    if rule in ("ind_inj", "ind_distinct", "ind_induct"):
+        return set(IND_AXIOMS)
+    if rule == "ind_rec":
+        return set(REC_AXIOMS)
+    if rule == "nat_rec":
+        return set(NAT_REC_AXIOMS)
+    if rule in ("thm", "def", "spec", "typedef_pred", "typedef_inj", "typedef_lift"):
         return set(claimed.get(node["name"], ()))
     result: set[str] = set()
     for value in node.values():

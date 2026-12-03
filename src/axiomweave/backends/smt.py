@@ -117,6 +117,9 @@ def counterexample(
     solver_name = f"Z3 {z3.get_version_string()}"
     if any(p.is_higher_order() for p in (target, *assumptions)):  # language-spec §18.8
         return Counterexample("unknown", None, "higher-order goal", False, premises, solver_name)
+    if any(p.is_l5() or _uses_inductive(p) for p in (target, *assumptions)):
+        reason = "an inductive datatype or polymorphic constant (not encoded)"
+        return Counterexample("unknown", None, reason, False, premises, solver_name)
     if any(_uses_type_definitions(p) for p in (target, *assumptions)):  # language-spec §19.3
         from axiomweave.backends.smt_numbers import search, uses_numbers
 
@@ -168,6 +171,13 @@ def counterexample(
             "found", None, f"model not shown: {exc}", checked, premises, solver_name
         )
     return Counterexample("found", displayed, "", checked, premises, solver_name)
+
+
+def _uses_inductive(prop: Prop) -> bool:
+    from axiomweave.language.inductive import DataType
+
+    sorts, _ = prop.symbols()
+    return any(isinstance(s, DataType) for s in sorts)
 
 
 def _is_comparison(prop: Prop) -> bool:

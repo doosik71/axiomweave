@@ -16,6 +16,7 @@ from axiomweave.core.expressions import (
     PROP_TYPE,
     Eq,
     Falsehood,
+    ForAll,
     Fun,
     Lam,
     PredicateSymbol,
@@ -24,6 +25,7 @@ from axiomweave.core.expressions import (
     Sort,
     SortParam,
     Term,
+    TypeApp,
     VarKey,
     _binder_var,
     _fresh_name,
@@ -53,13 +55,14 @@ Scope = frozenset[str]  # "h:<hypothesis>" and "v:<variable>" entries
 class DeclRef:
     """What a proof may know about an earlier declaration."""
 
-    # "axiom", "theorem", "definition", and in L4T "typedef", "typedef_pred",
-    # "typedef_inj" or "spec"
+    # "axiom", "theorem", "definition", "typedef", "typedef_pred", "typedef_inj", "spec",
+    # and in L5 "inductive", "ind_inj", "ind_distinct", "ind_induct", "ind_rec", "nat_rec"
     kind: str
     name: str
     hash: str
     statement: Prop
-    sort_params: tuple[str, ...] = ()  # fragment L2S
+    sort_params: tuple[str, ...] = ()  # fragment L2S / L5
+    ctors: tuple[int, ...] = ()  # fragment L5 constructor index(es)
 
 
 Resolver = Callable[[object], DeclRef]
@@ -112,6 +115,12 @@ def unify_sort(p: Sort, t: Sort, params: frozenset[str], mapping: dict[str, Sort
         return unify_sort(p.domain, t.domain, params, mapping) and unify_sort(
             p.codomain, t.codomain, params, mapping
         )
+    if isinstance(p, TypeApp) and isinstance(t, TypeApp):
+        return (
+            p.datatype == t.datatype
+            and len(p.args) == len(t.args)
+            and all(unify_sort(a, b, params, mapping) for a, b in zip(p.args, t.args, strict=True))
+        )
     return p == t
 
 
@@ -136,6 +145,13 @@ def unify_sorts(
             return sort(pn[1].sort, tn[1].sort) and term(pn[2], tn[2])
         if pn[0] == "call":
             if not term(pn[1], tn[1]):
+                return False
+        elif pn[0] == "papp":
+            if (
+                pn[1] != tn[1]
+                or len(pn[3]) != len(tn[3])
+                or not all(sort(a, b) for a, b in zip(pn[3], tn[3], strict=True))
+            ):
                 return False
         elif pn[1] != tn[1]:
             return False
@@ -499,10 +515,13 @@ class ProofContext:
         goal.solution = {"rule": "or_i2", "left": a, "of": sub}
         self._replace([sub])
 
-    def cases(
-        self, fact: Fact, names: tuple[str | None, str | None] | None = None
-    ) -> tuple[Fact, Fact]:
+    def cases(self, fact: Any, names: tuple[str | None, str | None] | None = None) -> Any:
         goal = self._current()
+        if isinstance(fact, Term):
+            if names is not None:
+                raise TacticError("cases on a datatype term does not take disjunction branch names")
+            self._cases_datatype(goal, fact)
+            return ()
         fact = self._fact(fact)
         self._in_scope(fact, goal)
         a, b = self._expect(fact.prop, "or", "cases")
@@ -521,6 +540,80 @@ class ProofContext:
         }
         self._replace([left, right])
         return Fact(a, _hyp(h1), left.names), Fact(b, _hyp(h2), right.names)
+
+    def _datatype_of(self, sort: Sort) -> tuple[Any, tuple[Sort, ...]] | None:
+        from axiomweave.language.inductive import DataType
+
+        if isinstance(sort, TypeApp) and isinstance(sort.datatype, DataType):
+            return sort.datatype, sort.args
+        if isinstance(sort, DataType) and not sort.params:
+            return sort, ()
+        return None
+
+    def _induct_fact(self, datatype: Any, type_args: tuple[Sort, ...]) -> Fact:
+        ref = self._resolve(datatype.induct_law)
+        sorts = {p.name: ty for p, ty in zip(datatype.params, type_args, strict=True)}
+        return self._instance(ref, None, sorts if sorts else None)
+
+    def _cases_datatype(self, goal: _Goal, term: Term) -> None:
+        info = self._datatype_of(term.sort)
+        if info is None:
+            raise TacticError(f"cases: {term} has type {term.sort}, expected a datatype")
+        self._check_free(term.free_vars(), goal, "cases")
+        datatype, type_args = info
+        v = self._motive_var(term.sort, goal.target, term)
+        body = goal.target.abstract(term, v)
+        ind_fact = self._induct_fact(datatype, type_args)
+        inst = self.spec(ind_fact, Lam(v, body))
+
+        # Extract H_1, ..., H_m from inst.prop = H_1 → ... → H_m → ∀v. body
+        cur = inst.prop
+        hyps: list[Prop] = []
+        for _ in datatype.constructors:
+            assert cur.tag == "imp"
+            hyps.append(cur.left)
+            cur = cur.right
+
+        subs: list[_Goal] = []
+        deriv: Any = inst._derivation
+        for hyp in hyps:
+            # Strip leading ∀ā and recursive IH premises from H_i
+            c_vars: list[Term] = []
+            h_cur = hyp
+            avoid = {x.name for x in goal.variables} | h_cur.var_names()
+            while h_cur.tag == "forall":
+                vn = h_cur.var.name
+                if vn in avoid:
+                    vn = _fresh_name(vn, avoid)
+                avoid.add(vn)
+                cv = term_var(vn, h_cur.var.sort)
+                c_vars.append(cv)
+                h_cur = h_cur.open(cv)
+            ih_props: list[Prop] = []
+            while h_cur.tag == "imp":
+                ih_props.append(h_cur.left)
+                h_cur = h_cur.right
+            sub_target = ForAll(c_vars, h_cur) if c_vars else h_cur
+            sub = goal.with_target(sub_target)
+            subs.append(sub)
+            # Lift proof of sub_target to proof of H_i
+            branch: Any = sub
+            for cv in c_vars:
+                branch = {"rule": "all_e", "of": branch, "term": cv}
+            used_hyps = {n for n, _ in goal.context}
+            ih_names: list[str] = []
+            for _ in ih_props:
+                hn = _fresh_name("_ih", used_hyps)
+                used_hyps.add(hn)
+                ih_names.append(hn)
+            for hn, ih_p in zip(reversed(ih_names), reversed(ih_props), strict=True):
+                branch = {"rule": "imp_i", "name": hn, "hyp": ih_p, "body": branch}
+            for cv in reversed(c_vars):
+                branch = {"rule": "all_i", "sort": type_json(cv.sort), "_var": cv, "body": branch}
+            deriv = {"rule": "imp_e", "fn": deriv, "arg": branch}
+
+        goal.solution = {"rule": "all_e", "of": deriv, "term": term}
+        self._replace(subs)
 
     def exfalso(self) -> None:
         goal = self._current()
@@ -738,7 +831,7 @@ class ProofContext:
         scope = self._join_scopes(f._scope, self._scope_of(a.free_vars()))
         return Fact(a, {"rule": "false_e", "of": f._derivation, "goal": a}, scope)
 
-    def spec(self, f: Fact, *terms: Term) -> Fact:
+    def spec(self, f: Fact, *terms: Term | Prop) -> Fact:
         """From `∀x₁ … xₙ. A` derive A[t₁/x₁, …, tₙ/xₙ]."""
         if isinstance(f, SchemaFact):
             mapping: dict[str, Sort] = {}
@@ -905,24 +998,34 @@ class ProofContext:
         scope = self._join_scopes(self._join(f, g), self._scope_of(free))
         return Fact(body.subst_var(var, u), derivation, scope)
 
-    # --- natural numbers (language-spec §14.4) ----------------------------------------
+    # --- natural numbers and inductive datatypes (language-spec §14.4, logic-spec §20) --
 
     def induction(self) -> None:
-        """Split `∀n:Nat. A` into `A[0/n]` and `∀n:Nat. A → A[S(n)/n]` using the
-        `arith.induction` axiom schema (no new kernel rule)."""
+        """Split `∀n:Nat. A` using `arith.induction`, or `∀x:D τ̄. A` for an inductive
+        datatype `D` using `ind_induct` (I3)."""
         goal = self._current()
         target = goal.target
         self._expect_quantifier(target, "forall", "induction")
         sort = target.var.sort
-        if sort.name != "arith.Nat":
-            raise TacticError(f"induction needs a goal ∀n:Nat, got {target}")
-        # Look the axiom up by its canonical name, so that any loaded copy of the
-        # `arith` library in this theory's environment is used.
-        motive = Prop.symbol("P", sort)
-        schema = self._instance(
-            self._resolve("arith.induction"), {motive: ((target.var,), target.body)}
-        )
-        self.apply(schema)
+        if sort.name == "arith.Nat":
+            # Look the axiom up by its canonical name, so that any loaded copy of the
+            # `arith` library in this theory's environment is used.
+            motive = Prop.symbol("P", sort)
+            schema = self._instance(
+                self._resolve("arith.induction"), {motive: ((target.var,), target.body)}
+            )
+            self.apply(schema)
+            return
+        info = self._datatype_of(sort)
+        if info is None:
+            raise TacticError(f"induction needs a goal ∀x:Nat or ∀x:DataType, got {target}")
+        datatype, type_args = info
+        ind_fact = self._induct_fact(datatype, type_args)
+        inst = self.spec(ind_fact, Lam(target.var, target.body))
+        if not datatype.constructors:
+            self.exact(inst)
+        else:
+            self.apply(inst)
 
     # --- extensionality (language-spec §18.6) --------------------------------------------
 
@@ -1298,6 +1401,14 @@ class ProofContext:
             elif isinstance(expected, Fun) and isinstance(given, Fun):
                 bind(expected.domain, given.domain)
                 bind(expected.codomain, given.codomain)
+            elif (
+                isinstance(expected, TypeApp)
+                and isinstance(given, TypeApp)
+                and expected.datatype == given.datatype
+                and len(expected.args) == len(given.args)
+            ):
+                for a, b in zip(expected.args, given.args, strict=True):
+                    bind(a, b)
 
         for key in subst or {}:
             name, arg_sorts = self._subst_key(key)
@@ -1335,17 +1446,46 @@ class ProofContext:
                 f"thm: {ref.name} is a type definition, not a statement; use "
                 f"ctx.thm({short}.pred_law) or ctx.thm({short}.inj_law) (language-spec §19)"
             )
+        if ref.kind == "inductive":
+            short = ref.name.rsplit(".", 1)[-1]
+            raise TacticError(
+                f"thm: {ref.name} is an inductive datatype, not a statement; use "
+                f"ctx.induction() or ctx.thm({short}.induct_law / .inj_law / .distinct_law / .rec_law)"
+            )
         if ref.kind in ("typedef_pred", "typedef_inj", "spec"):  # language-spec §19
             if subst or sorts:
                 raise TacticError(f"the law of {ref.name} takes no substitution or sorts")
-            reference = {"rule": ref.kind, "name": ref.name, "hash": ref.hash}
+            reference: dict[str, Any] = {"rule": ref.kind, "name": ref.name, "hash": ref.hash}
             return Fact(ref.statement, reference, frozenset())
-        if ref.kind == "definition":  # no schematic variables (language-spec §17.2)
+        if ref.kind == "definition":  # no schematic variables (language-spec §17.2, L5)
             if subst:
                 raise TacticError(f"{ref.name} is a definition and takes no substitution")
-            self._sort_args(ref, sorts)
+            sort_args = self._sort_args(ref, sorts)
+            statement = ref.statement.rename_sorts(sort_args) if sort_args else ref.statement
             reference = {"rule": "def", "name": ref.name, "hash": ref.hash}
-            return Fact(ref.statement, reference, frozenset())
+            if sort_args:
+                reference["types"] = [type_json(sort_args[p]) for p in ref.sort_params]
+            return Fact(statement, reference, frozenset())
+        if ref.kind in ("ind_inj", "ind_distinct", "ind_induct", "ind_rec"):
+            if subst:
+                raise TacticError(f"the law of {ref.name} takes no substitution")
+            sort_args = self._sort_args(ref, sorts)
+            statement = ref.statement.rename_sorts(sort_args) if sort_args else ref.statement
+            types = [type_json(sort_args[p]) for p in ref.sort_params]
+            reference = {"rule": ref.kind, "name": ref.name, "hash": ref.hash, "types": types}
+            if ref.kind in ("ind_inj", "ind_rec"):
+                reference["ctor"] = ref.ctors[0]
+            elif ref.kind == "ind_distinct":
+                reference["ctors"] = list(ref.ctors)
+            return Fact(statement, reference, frozenset())
+        if ref.kind == "nat_rec":
+            if subst:
+                raise TacticError("nat_rec takes no substitution")
+            sort_args = self._sort_args(ref, sorts)
+            statement = ref.statement.rename_sorts(sort_args)
+            types = [type_json(sort_args[p]) for p in ref.sort_params]
+            reference = {"rule": "nat_rec", "ctor": ref.ctors[0], "types": types}
+            return Fact(statement, reference, frozenset())
         sort_args = self._sort_args(ref, sorts)
         statement = ref.statement.rename_sorts(sort_args)
         signature = statement.signature()
@@ -1474,6 +1614,8 @@ def _match_term(
             return False
         return _match_term(p._node[2], t._node[2], metas, {**bound, pv.key: tv}, solution)
     if tag == "app" and p._node[1] != t._node[1]:
+        return False
+    if tag == "papp" and (p._node[1] != t._node[1] or p._node[3] != t._node[3]):
         return False
     pc, tc = p.children(), t.children()
     if len(pc) != len(tc):

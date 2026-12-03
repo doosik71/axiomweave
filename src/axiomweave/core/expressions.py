@@ -167,16 +167,46 @@ class Fun(Sort):
         return f"Fun({self.domain!r}, {self.codomain!r})"
 
 
+class TypeApp(Sort):
+    """A parameterized datatype applied to type arguments: D τ₁ … τₖ (k ≥ 1, L5)."""
+
+    __slots__ = ("args", "datatype")
+
+    datatype: Sort
+    args: tuple[Sort, ...]
+
+    def __init__(self, datatype: Sort, args: Sequence[object]) -> None:
+        parts = tuple(as_type(a) for a in args)
+        if not parts:
+            raise AxwTypeError(f"{datatype.short} requires at least one type argument")
+        name = f"({datatype.name} {' '.join(a.name for a in parts)})"
+        shown = " ".join(f"({a.short})" if isinstance(a, Fun | TypeApp) else a.short for a in parts)
+        super().__init__(name, f"{datatype.short} {shown}", datatype.theory)
+        self.datatype = datatype
+        self.args = parts
+
+    def __repr__(self) -> str:
+        args = ", ".join(repr(a) for a in self.args)
+        return f"TypeApp({self.datatype!r}, ({args}))"
+
+
 def type_json(sort: Sort) -> Any:
-    """Kernel encoding of a type: a sort name, "prop" or ["fun", a, b] (kernel-spec §19.2)."""
+    """Kernel encoding of a type: a sort name, "prop", ["fun", a, b], or ["ty", D, […]]
+    (kernel-spec §19.2, §21.2)."""
+    if isinstance(sort, TypeApp):
+        return ["ty", sort.datatype.name, [type_json(a) for a in sort.args]]
     if isinstance(sort, Fun):
         return ["fun", type_json(sort.domain), type_json(sort.codomain)]
     return sort.name
 
 
 def base_sorts(sort: Sort) -> Iterator[Sort]:
-    """The declared sorts and sort parameters a type is built from."""
-    if isinstance(sort, Fun):
+    """The declared sorts, datatypes and sort parameters a type is built from."""
+    if isinstance(sort, TypeApp):
+        yield sort.datatype
+        for arg in sort.args:
+            yield from base_sorts(arg)
+    elif isinstance(sort, Fun):
         yield from base_sorts(sort.domain)
         yield from base_sorts(sort.codomain)
     elif not isinstance(sort, _PropType):
@@ -185,6 +215,8 @@ def base_sorts(sort: Sort) -> Iterator[Sort]:
 
 def rename_type(sort: Sort, mapping: Mapping[str, Sort]) -> Sort:
     """Replace sort parameters in a type."""
+    if isinstance(sort, TypeApp):
+        return TypeApp(sort.datatype, tuple(rename_type(a, mapping) for a in sort.args))
     if isinstance(sort, Fun):
         return Fun(rename_type(sort.domain, mapping), rename_type(sort.codomain, mapping))
     if isinstance(sort, SortParam):
@@ -194,6 +226,14 @@ def rename_type(sort: Sort, mapping: Mapping[str, Sort]) -> Sort:
 
 def is_higher_type(sort: Sort) -> bool:
     return isinstance(sort, Fun | _PropType)
+
+
+def is_l5_type(sort: Sort) -> bool:
+    if isinstance(sort, TypeApp):
+        return True
+    if isinstance(sort, Fun):
+        return is_l5_type(sort.domain) or is_l5_type(sort.codomain)
+    return False
 
 
 class Const:
@@ -304,8 +344,8 @@ class Term:
         if tag == "var":
             free = frozenset({(node[1], sort.name)})
             names: dict[str, Sort] | None = {node[1]: sort}
-        elif tag in ("app", "call"):
-            parts: tuple[Term, ...] = node[2] if tag == "app" else (node[1], *node[2])
+        elif tag in ("app", "call", "papp"):
+            parts: tuple[Term, ...] = node[2] if tag in ("app", "papp") else (node[1], *node[2])
             free = frozenset().union(*(a._free for a in parts))
             names = _merge_sorts(*(a._names for a in parts))
             schemas = frozenset().union(*(a._schemas for a in parts))
@@ -365,7 +405,7 @@ class Term:
     def children(self) -> tuple["Term", ...]:
         """Immediate subterms: arguments, the head of a call, the body of a λ."""
         tag = self._node[0]
-        if tag == "app":
+        if tag in ("app", "papp"):
             args: tuple[Term, ...] = self._node[2]
             return args
         if tag == "call":
@@ -386,6 +426,15 @@ class Term:
         if tag in ("call", "lam", "prop") or is_higher_type(self.sort):
             return True
         return any(a.is_higher_order() for a in self.children())
+
+    def is_l5(self) -> bool:
+        """True if the term uses a fragment L5 construct (TypeApp or papp)."""
+        tag = self._node[0]
+        if tag == "papp" or is_l5_type(self.sort):
+            return True
+        if tag == "prop":
+            return bool(self._node[1].is_l5())
+        return any(a.is_l5() for a in self.children())
 
     def __call__(self, *args: "Term | Prop") -> "Term | Prop":
         """Apply a function-typed term; a λ head reduces at once (language-spec §18.3)."""
@@ -413,6 +462,11 @@ class Term:
         if tag == "app":
             const, args = self._node[1], self._node[2]
             return Term(("app", const, tuple(a._abstract(term, var) for a in args)), self.sort)
+        if tag == "papp":
+            const, args, types = self._node[1], self._node[2], self._node[3]
+            return Term(
+                ("papp", const, tuple(a._abstract(term, var) for a in args), types), self.sort
+            )
         if tag == "call":
             head = self._node[1]._abstract(term, var)
             return apply_term(head, tuple(a._abstract(term, var) for a in self._node[2]))
@@ -450,6 +504,11 @@ class Term:
         if tag == "app":
             const, args = self._node[1], self._node[2]
             return Term(("app", const, tuple(a._subst(terms, schema) for a in args)), self.sort)
+        if tag == "papp":
+            const, args, types = self._node[1], self._node[2], self._node[3]
+            return Term(
+                ("papp", const, tuple(a._subst(terms, schema) for a in args), types), self.sort
+            )
         if tag == "call":
             head = self._node[1]._subst(terms, schema)
             return apply_term(head, tuple(a._subst(terms, schema) for a in self._node[2]))
@@ -469,6 +528,14 @@ class Term:
         if tag == "app":
             const, args = self._node[1], self._node[2]
             return ["app", const.name, [a.to_json(scope) for a in args]]
+        if tag == "papp":
+            const, args, types = self._node[1], self._node[2], self._node[3]
+            return [
+                "papp",
+                const.name,
+                [type_json(ty) for ty in types],
+                [a.to_json(scope) for a in args],
+            ]
         if tag == "call":
             return ["call", _index(self._node[1], scope), [a.to_json(scope) for a in self._node[2]]]
         if tag == "lam":
@@ -580,6 +647,13 @@ class Term:
         if tag == "lam":
             var, body = self._node[1], self._node[2]
             return f"(λ{var.name}:{var.sort}. {body})"
+        if tag == "papp":
+            head = self._node[1].short
+            types = ", ".join(str(t) for t in self._node[3])
+            args = self._node[2]
+            if not args:
+                return f"{head}[{types}]"
+            return f"{head}[{types}]({', '.join(str(a) for a in args)})"
         head = self._node[1].short if tag == "app" else self._node[1].name
         args = self._node[2]
         if not args:
@@ -632,6 +706,14 @@ def apply_term(head: Term, args: tuple[Term, ...]) -> Term:
         if tag == "call":
             whole = (*head._node[2], *args)
             return Term(("call", head._node[1], whole), _result_sort(head.sort, len(args)))
+        if tag == "app":
+            whole = (*head._node[2], *args)
+            return Term(("app", head._node[1], whole), _result_sort(head.sort, len(args)))
+        if tag == "papp":
+            whole = (*head._node[2], *args)
+            return Term(
+                ("papp", head._node[1], whole, head._node[3]), _result_sort(head.sort, len(args))
+            )
         if tag != "lam":
             raise AxwTypeError(f"{head} is not a function")
         var, body = head._node[1], head._node[2]
@@ -895,6 +977,15 @@ class Prop:
                 return True
         return False
 
+    def is_l5(self) -> bool:
+        """True if the proposition uses a fragment L5 construct (TypeApp or papp)."""
+        for p in self.subprops():
+            if p.tag in _QUANTIFIERS and is_l5_type(p.var.sort):
+                return True
+            if any(t.is_l5() for t in p.terms()):
+                return True
+        return False
+
     def signature(self) -> dict[str, tuple[Sort, ...]]:
         """Argument sorts of each schematic variable; raises if a name has two."""
         result: dict[str, tuple[Sort, ...]] = {}
@@ -915,6 +1006,10 @@ class Prop:
             sorts.update(base_sorts(t.sort))
             if t.tag == "app":
                 consts.add(t._node[1])
+            elif t.tag == "papp":
+                consts.add(t._node[1])
+                for ty in t._node[3]:
+                    sorts.update(base_sorts(ty))
             elif t.tag == "lam":
                 sorts.update(base_sorts(t._node[1].sort))
             if t.tag != "prop":
@@ -944,7 +1039,12 @@ class Prop:
         def term(t: Term) -> None:
             sort(t.sort)
             tag = t._node[0]
-            if tag in ("app", "call"):
+            if tag == "papp":
+                for ty in t._node[3]:
+                    sort(ty)
+                for a in t._node[2]:
+                    term(a)
+            elif tag in ("app", "call"):
                 for a in t.children():
                     term(a)
             elif tag == "lam":
@@ -983,7 +1083,15 @@ class Prop:
                 new = rename_type(t.sort, mapping)
                 return t if new == t.sort else term_var(node[1], new)
             if tag == "app":
-                return Term(("app", node[1], tuple(term(a) for a in node[2])), t.sort)
+                return Term(
+                    ("app", node[1], tuple(term(a) for a in node[2])), rename_type(t.sort, mapping)
+                )
+            if tag == "papp":
+                types = tuple(rename_type(ty, mapping) for ty in node[3])
+                return Term(
+                    ("papp", node[1], tuple(term(a) for a in node[2]), types),
+                    rename_type(t.sort, mapping),
+                )
             if tag == "call":
                 head = term(node[1])
                 return Term(
@@ -1203,6 +1311,14 @@ def _term_key(term: Term, bound: tuple[VarKey, ...]) -> Any:
         return ("f", *key)
     if tag == "app":
         return ("app", term._node[1].name, tuple(_term_key(a, bound) for a in term._node[2]))
+    if tag == "papp":
+        types = tuple(ty.name for ty in term._node[3])
+        return (
+            "papp",
+            term._node[1].name,
+            types,
+            tuple(_term_key(a, bound) for a in term._node[2]),
+        )
     if tag == "call":
         head = _term_key(term._node[1], bound)
         return ("call", head, tuple(_term_key(a, bound) for a in term._node[2]))
@@ -1323,6 +1439,9 @@ def _rename_bound(expr: "Prop | Term", names: set[str], avoid: set[str]) -> "Pro
         if tag == "app":
             args = tuple(_rename_bound(a, names, avoid) for a in expr._node[2])
             return Term(("app", expr._node[1], args), expr.sort)
+        if tag == "papp":
+            args = tuple(_rename_bound(a, names, avoid) for a in expr._node[2])
+            return Term(("papp", expr._node[1], args, expr._node[3]), expr.sort)
         if tag == "call":
             head = _rename_bound(expr._node[1], names, avoid)
             args = tuple(_rename_bound(a, names, avoid) for a in expr._node[2])

@@ -2136,3 +2136,95 @@ ctx.ring_eq(t, u, using=h)
 - **Lean 교차 검증:** 예제의 인증서 전체(선언 581개)가 Lean 4.36으로 검사되고 `#print axioms`가 커널의 공리 의존과 일치한다.
 - **인스턴스의 증명:** 구조 술어의 성분은 대부분 수 체계 라이브러리의 정리와 그대로 α-동치이다. 왼쪽 역원 $-x + x = 0$(수 체계의 `ring`)과 덧셈의 단조성 $x \le y \to x + z \le y + z$(라이브러리는 $z + x \le z + y$)만 짧은 증명을 더하였다.
 - **이름 충돌:** 한 명제 안에서 같은 이름이 두 정렬로 쓰일 수 없으므로(§12.3), 사상의 약어(`is_group_hom`, `kernel`)는 묶는 변수를 사상의 이름을 따라 짓고(`x_f`), `S.forall`은 본문과 정렬이 다른 구조 술어의 묶인 변수의 이름을 바꾼다.
+
+## 25. 단편 L5 DSL과 기본 자료형 (M14c)
+
+> **상태:** 확정 · 구현됨 (`axiomweave.language.inductive`, `axiomweave.lib.hol.choice`, `axiomweave.lib.data`, M14c). 이 절은 [logic-spec.md §20](logic-spec.md#20-단편-l5-귀납적-자료형과-다형성-m14a)과 [kernel-spec.md §21](kernel-spec.md#21-단편-l5-귀납적-자료형과-다형성)의 L5를 DSL로 쓰는 방법과 기본 자료형 라이브러리를 정의한다.
+
+### 25.1. 표준 Theory `hol.choice`
+
+```python
+from axiomweave.lib.hol.choice import choice, unique_choice
+```
+
+- `hol.choice`는 표준 공리 `hol.choice.unique_choice`([kernel-spec §21.1](kernel-spec.md#211-유일-선택-공리와-정책))를 선언한다. 단편은 `L4`이며 외연 정책(`EXTENSIONAL_AXIOMS`)에서 검증된다.
+- 기존 `hol` Theory는 변경하지 않으므로 L4·L4T의 기존 인증서와 해시는 그대로이다.
+- 재귀자 법칙(I4, N)을 쓰는 L5 Theory는 `hol.choice`를 가져와야 한다. 생성자의 단사·다름(I1, I2)과 귀납 원리(I3)만 쓰는 정리는 `hol.choice.unique_choice`에 의존하지 않는다.
+
+### 25.2. 귀납적 자료형 선언 `thy.inductive`
+
+```python
+from axiomweave import SortParam, Theory
+from axiomweave.lib.hol.choice import choice
+from axiomweave.lib.hol.hol import hol
+
+thy = Theory("data.list", imports=[hol, choice])
+A = SortParam("A")
+List = thy.inductive(
+    "List",
+    params=(A,),
+    constructors=lambda self: [
+        ("nil", ()),
+        ("cons", (A, self)),
+    ],
+)
+```
+
+| API                                         | 의미                                                                                                                                                                  |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `thy.inductive(name, params=(), constructors=...)` | `DataType`(`Sort`의 하위 클래스)를 돌려준다. `constructors`는 `(이름, 인자 타입 튜플)` 목록 또는 자기 타입(`self`)을 받아 목록을 돌려주는 함수이다. `hol`과 `hol.choice`가 환경에 없으면 `DeclarationError`. |
+| `D(T₁, …)`                                  | 매개변수 자료형을 타입 인자에 적용한 `TypeApp`(`Sort`의 하위 클래스). 0-매개변수 자료형은 `D` 자체가 `Sort`이다.                                                      |
+| `D.<ctor>`                                  | 생성자 핸들. 매개변수 자료형이면 `PolyConst`, 0-매개변수이면 `Const`이다.                                                                                             |
+| `c[T₁, …](a₁, …)` / `c(a₁, …)`              | `PolyConst` 호출. 타입 인자를 대괄호로 명시하거나, 인자 항의 타입에서 `SortParam`이 모두 결정되면 생략할 수 있다 (`cons(x, nil[A]())`).                                |
+| `D.rec`                                     | 재귀자 `PolyConst`(타입 매개변수 `(*params, R)`). `arith.Nat`의 재귀자는 `make_nat_rec(Nat, zero, succ)`로 얻는다.                                                    |
+| `D.inj_law(ctor)`, `D.distinct_law(c1, c2)`, `D.induct_law`, `D.rec_law(ctor)` | 각각 I1(`ind_inj`), I2(`ind_distinct`), I3(`ind_induct`), I4(`ind_rec`) 법칙 핸들. `ctx.thm(law, sorts=…)`로 인스턴스화한다.                                         |
+
+### 25.3. 다형 명시 정의와 구조적 재귀
+
+```python
+xs = Var("xs", List(A))
+ys = Var("ys", List(A))
+x = Var("x", A)
+
+append = thy.define_ind(
+    "append",
+    [xs, ys],
+    Fun(List(A), List(A)),   # 반환 타입(생략 가능 — 본문에서 추론 가능할 때)
+    cases={
+        "nil": lambda: ys,
+        "cons": lambda x, xs, ih: cons[A](x, ih),
+    },
+    on=0,
+    params=(A,),
+)
+```
+
+- **다형 명시 정의 (`thy.define(..., params=(A, …))`):** L2D의 `thy.define`을 L5로 확장하여 타입 매개변수 `params`, 함수·`Prop` 반환 타입, 람다·`TypeApp`·`papp` 본문을 허용한다. `params`가 비어 있고 L5 구성을 쓰지 않으면 기존 L2D 인코딩을 그대로 내므로 해시가 바뀌지 않는다.
+- **구조적 재귀 (`thy.define_ind(name, vars, cases, *, on=-1, params=())`):** 대상 인자 `vars[on]`의 타입이 `DataType`, `TypeApp`, 또는 `arith.Nat`일 때 해당 재귀자(`D.rec` 또는 `arith.Nat.rec`)를 호출하는 명시 정의로 정교화한다.
+  - `cases`는 생성자 이름(또는 `arith.Nat`의 `"zero"`, `"succ"`)별 분기 본문이다. 재귀 인자가 있는 분기에는 생성자 인자 뒤에 재귀 결과 변수(`ih`)가 붙는다.
+  - 나머지 인자(`vars`에서 `on`을 뺀 변수)가 있으면 결과 타입을 함수 타입으로 감싸 재귀자 호출 뒤 나머지 인자에 추가 적용한다(커널의 과잉 적용, kernel-spec §21.4).
+  - 정의 법칙은 `ctx.thm(f, sorts={...})`로 펼칠 수 있으며, 생성자별 계산 등식은 `D.rec_law(ctor)`(또는 `arith.Nat`의 `nat_rec`)로 증명한다.
+
+### 25.4. 증명 문맥과 도구 지원
+
+| 연산 / 도구                               | 확장                                                                                                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ctx.induction()`                         | 목표가 `∀x:D(…). A`일 때 `D.induct_law`를 `λx. A`로 특수화하여 생성자별 하위 목표를 만든다. 생성자가 0개(`Empty`)이면 목표를 바로 닫는다. `arith.Nat`은 종전과 같다. |
+| `ctx.cases(t)`                            | 인자가 `Fact`(선언지 `A ∨ B`)이면 종전과 같고, `DataType`/`TypeApp` 타입의 `Term`이면 `D.induct_law`로 생성자별 경우로 나눈다(재귀 귀납 가정은 숨긴다).       |
+| `ctx.thm(decl, sorts=…)`                  | 다형 정의(`def.types`), `InductiveLaw`(`ind_inj`, `ind_distinct`, `ind_induct`, `ind_rec`), `NatRecLaw`(`nat_rec`)를 지원한다.                               |
+| 단편 선택 (`Theory.check`)                | 번들에 `inductive`, `TypeApp`, `papp`, 다형 정의, `ind_*`, `nat_rec`이 하나라도 있으면 단편 `"L5"`를 선택한다. 아니면 기존 L0–L4T 규칙을 유지한다.          |
+| `knowledge.graph`, `backends.smt`, `language.latex` | 의존 그래프는 `inductive` 노드와 `ty`/`papp`/`ind_*` 간선을 지원한다. Z3 반례 탐색은 L5 목표에서 `unknown`을 돌려준다. LaTeX는 `TypeApp`과 `papp`를 출력한다. |
+
+### 25.5. 기본 자료형 라이브러리 (`axiomweave.lib.data`)
+
+네 Theory 모두 단편 `L5`이며 외연 정책(`EXTENSIONAL_AXIOMS`)으로 검증된다.
+
+| Theory (모듈)                  | 자료형과 생성자                              | 정의                                                             | 정리 수 | 주요 정리                                                                                                                |
+| ------------------------------ | -------------------------------------------- | ---------------------------------------------------------------- | ------: | ------------------------------------------------------------------------------------------------------------------------ |
+| `data.option` (`data.option`)  | `Option(A)`: `none`, `some(a)`               | `is_some`, `map_option`, `get_or_else`                           |       8 | `none_ne_some`, `some_inj`, `map_none`, `map_some`, `map_id`, `map_comp`, `get_or_else_none`, `get_or_else_some`         |
+| `data.sum` (`data.sum`)        | `Sum(A, B)`: `inl(a)`, `inr(b)`              | `swap`, `bimap`                                                  |       8 | `inl_ne_inr`, `inl_inj`, `inr_inj`, `swap_inl`, `swap_inr`, `swap_swap`, `bimap_inl`, `bimap_inr`                        |
+| `data.prod` (`data.prod`)      | `Prod(A, B)`: `pair(a, b)`                   | `fst`, `snd`, `swap`                                             |       7 | `pair_inj`, `fst_pair`, `snd_pair`, `pair_fst_snd`, `prod_ext`, `swap_pair`, `swap_swap`                                 |
+| `data.list` (`data.list`)      | `List(A)`: `nil`, `cons(x, xs)`              | `append`, `length`, `map_list`, `foldr`, `reverse`, `mem`        |      27 | `nil_ne_cons`, `cons_inj`, `append_*`(결합·항등원), `length_*`, `map_*`(항등·합성·append·length), `foldr_*`, `reverse_*`(대합·append·length), `mem_*` |
+
+- 생성자 성질만 쓰는 정리(`none_ne_some`, `some_inj`, `inl_ne_inr`, `inl_inj`, `inr_inj`, `pair_inj`, `nil_ne_cons`, `cons_inj`)는 `hol.funext`, `hol.propext`에만 의존하며 `hol.choice.unique_choice`에 의존하지 않는다.
+- 네 Theory 모두 Lean 4.36.0 교차 검증과 `#print axioms` 검사를 통과한다 (`tests/unit/test_inductive.py`).

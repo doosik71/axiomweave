@@ -23,6 +23,7 @@ from axiomweave.core.expressions import (
     SortParam,
     Term,
     Truth,
+    TypeApp,
     Var,
 )
 from axiomweave.errors import (
@@ -35,6 +36,7 @@ from axiomweave.errors import (
     TacticError,
 )
 from axiomweave.kernel import EXTENSIONAL_AXIOMS, STANDARD_AXIOMS
+from axiomweave.language.inductive import DataType, PolyConst
 from axiomweave.language.proof import Fact, GoalView, ProofContext
 from axiomweave.language.theory import (
     Axiom,
@@ -58,6 +60,7 @@ __all__ = [
     "BackendUnavailableError",
     "CheckReport",
     "Const",
+    "DataType",
     "DeclarationError",
     "DeclarationIssue",
     "Definition",
@@ -75,6 +78,7 @@ __all__ = [
     "Ne",
     "Not",
     "Or",
+    "PolyConst",
     "PredicateSymbol",
     "ProofContext",
     "ProofNotFound",
@@ -89,5 +93,6 @@ __all__ = [
     "TheoremResult",
     "Theory",
     "Truth",
+    "TypeApp",
     "Var",
 ]

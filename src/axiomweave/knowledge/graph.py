@@ -123,6 +123,7 @@ class Graph:
             "definition": "octagon",
             "typedef": "box3d",
             "spec": "hexagon",
+            "inductive": "box3d",
         }
         lines = [f"digraph {json.dumps(self.theory)} {{", "  rankdir=BT;"]
         for n in self.nodes:
@@ -168,23 +169,33 @@ class Graph:
 
 
 def _type_names(value: Any) -> Iterator[str]:
-    """Sort names in a type (kernel-spec §19.2): `"prop"` and function types are not sorts."""
+    """Sort and datatype names in a type (kernel-spec §19.2, §21.2)."""
     if isinstance(value, list) and value[:1] == ["fun"]:
         yield from _type_names(value[1])
         yield from _type_names(value[2])
+    elif isinstance(value, list) and value[:1] == ["ty"]:
+        yield value[1]
+        for arg in value[2]:
+            yield from _type_names(arg)
     elif isinstance(value, str) and value != "prop":
         yield value
 
 
 def _symbols(value: Any) -> Iterator[str]:
     """Sort and constant names in a kernel proposition or term (kernel-spec §4, §13.3,
-    §19.3)."""
+    §19.3, §21.2)."""
     if not isinstance(value, list) or not value:
         return
     tag = value[0]
     if tag in ("app", "pred"):
         yield value[1]
         for arg in value[2]:
+            yield from _symbols(arg)
+    elif tag == "papp":
+        yield value[1]
+        for ty in value[2]:
+            yield from _type_names(ty)
+        for arg in value[3]:
             yield from _symbols(arg)
     elif tag in ("forall", "exists", "lam"):
         yield from _type_names(value[1])
@@ -197,8 +208,20 @@ def _symbols(value: Any) -> Iterator[str]:
             yield from _symbols(arg)
 
 
-# derivation rules that refer to a declaration by name (kernel-spec §5, §18, §20)
-_REFERRING = ("thm", "ax", "def", "spec", "typedef_pred", "typedef_inj", "typedef_lift")
+# derivation rules that refer to a declaration by name (kernel-spec §5, §18, §20, §21)
+_REFERRING = (
+    "thm",
+    "ax",
+    "def",
+    "spec",
+    "typedef_pred",
+    "typedef_inj",
+    "typedef_lift",
+    "ind_inj",
+    "ind_distinct",
+    "ind_induct",
+    "ind_rec",
+)
 
 
 def _references(value: Any) -> Iterator[str]:
@@ -226,9 +249,12 @@ def build_graph(data: bytes, allowed_axioms: Mapping[str, str]) -> Graph:
     seen: set[Edge] = set()
     accepted: set[str] = set()
     typedefs: set[str] = set()
+    owner: dict[str, str] = {}
 
     def declaration_of(symbol: str) -> str:
-        """T.rep is not a declaration of its own: it belongs to the typedef T."""
+        """T.rep belongs to typedef T; constructors and D.rec belong to inductive D."""
+        if symbol in owner:
+            return owner[symbol]
         if symbol.endswith(".rep") and symbol[: -len(".rep")] in typedefs:
             return symbol[: -len(".rep")]
         return symbol
@@ -242,10 +268,18 @@ def build_graph(data: bytes, allowed_axioms: Mapping[str, str]) -> Graph:
         nodes.append(Node(name, kind, result.status, tuple(result.axioms or ()), standard))
         if kind == "typedef":
             typedefs.add(name)
+        if kind == "inductive":
+            owner[name + ".rec"] = name
+            for ctor in decl["constructors"]:
+                owner[ctor["name"]] = name
         mentioned: list[str] = []
         if kind in ("const", "definition", "spec"):
             for sort in [*decl["args"], decl["result"]]:
                 mentioned.extend(_type_names(sort))
+        if kind == "inductive":
+            for ctor in decl["constructors"]:
+                for arg in ctor["args"]:
+                    mentioned.extend(_type_names(arg))
         if kind in ("axiom", "theorem", "definition"):
             mentioned.extend(_symbols(decl["statement"]))
         if kind == "typedef":
