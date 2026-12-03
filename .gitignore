@@ -13,3 +13,6 @@ PROMPTS.md
 # Local Jupyter notebooks
 /notebooks/
 .ipynb_checkpoints/
+
+# Independent Rust verifier
+target/

@@ -6,6 +6,46 @@ on:
   pull_request:
 
 jobs:
+  rust-verifier:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: uv sync --locked
+      - name: Rust formatting and lint
+        run: |
+          cargo fmt --manifest-path rust/axw-check/Cargo.toml --check
+          cargo clippy --locked --all-targets --manifest-path rust/axw-check/Cargo.toml -- -D warnings
+      - name: Rust tests and build
+        run: |
+          cargo test --locked --manifest-path rust/axw-check/Cargo.toml
+          cargo build --locked --release --manifest-path rust/axw-check/Cargo.toml
+      - name: Replay Python soundness inputs in Rust
+        shell: bash
+        run: |
+          binary=rust/axw-check/target/release/axw-check
+          if [ "$RUNNER_OS" = "Windows" ]; then binary="$binary.exe"; fi
+          uv run pytest tests/soundness -q --rust-verifier "$binary"
+      - name: All certificates and seeded differential fuzzing
+        run: uv run python tools/rust_differential.py --corpus --cases 1000 --seed 1503
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: rust-verifier-${{ matrix.os }}
+          path: |
+            build/m15c/*.axwp
+            build/m15c/*.json
+            build/m15c/*.txt
+            build/m15c/soundness/
+
   test:
     strategy:
       fail-fast: false

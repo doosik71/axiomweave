@@ -440,6 +440,11 @@ GitHub Actions([.github/workflows/ci.yml](.github/workflows/ci.yml))는 `master`
 
 테스트 통과와 코드 커버리지 자체는 커널의 논리적 건전성을 증명하지 않는다.
 
+M15c의 [Rust 독립 재검증기](docs/rust-verifier.md)는 Python 없이 L0–L5의 인증서를
+검사한다. `cargo build --locked --release --manifest-path rust/axw-check/Cargo.toml`로
+별도로 빌드하며, 전체 라이브러리·예제의 v1·v2·gzip 인증서와 변이 입력을 Python
+커널과 대조하는 재현 도구·CI를 제공한다. Python 패키지의 필수 의존성은 바뀌지 않는다.
+
 ### Build
 
 ```bash

@@ -215,7 +215,7 @@ M12 이후의 네 이정표는 아래 순서로 진행한다. 각 이정표는 M
   - **하위 단계:**
     - **M15a — 분리 검증 · `EXTERNAL_VERIFIED` · 신뢰 기반 문서** (완료 2026-12-03): 별도 커널 프로세스 검증(`check_bundle_isolated`, `Theory.check(isolated=True)`, `axw check --isolated`, 메모리 내 커널 변조 방어 테스트), 외부 검증 증명서(`.axwa`)와 `Status.EXTERNAL_VERIFIED` 전파 및 `.axwp` 비혼합(`Attestation`, `attest_lean`, `Theory.attest`), 신뢰 기반 문서 [trust-base.md](trust-base.md) 및 커널 규모 상한·표준 라이브러리 전용 임포트 검사(`tests/soundness/test_trust_base.py`).
     - **M15b — 인증서 형식 v2** (완료 2026-12-03: 51개 Theory의 합 v1 212.1 MB → v2 32.6 MB → gzip 3.8 MB, 해시·판정 동일, 변이 시험 16/17): 구조 공유(DAG) 인코딩 `format_version = 2`와 선택적 gzip, v1 하위 호환, `num.analysis` 크기 측정. 결정(2026-12-03): 선언·번들 해시는 펼친 v1 정규 JSON의 해시로 유지, DAG + 선택적 gzip(압축 해제는 TCB에 포함), 내보내기 기본은 v2. 측정: `num.analysis` v1 22.8 MB, 노드 173만 개 중 서로 다른 것 9.4만 개, zlib만으로 0.73 MB. [kernel-spec §22](kernel-spec.md#22-인증서-형식-v2-구조-공유와-압축-m15b)
-    - **M15c — Rust 독립 재검증기와 퍼징:** 커널 명세 기반 Rust 독립 검사기, 저장소 전체 인증서·변이 인증서·퍼징 판정 대조.
+    - **M15c — Rust 독립 재검증기와 퍼징** (완료 2026-12-03): 명세 기반 L0–L5 Rust 검사기 `rust/axw-check`(Python 호출 없음), v1·v2·gzip, 전체 51개 Theory·8,506개 선언의 153개 입력 판정·의존 공리 일치, seed 1503의 구조·논리·바이트 변이 1,000회 불일치 0, 기존 건전성 입력 재생, Rust 자체 바이트 퍼징 2,000회, Windows·Ubuntu CI. 실행·신뢰 경계·검증 결과: [rust-verifier.md](rust-verifier.md).
     - **M15d — 커널 메타 이론 Lean 4 형식화:** L0–L2 표준 모형 건전성과 de Bruijn·유전 대입 성질의 Lean 4.36.0 증명.
   - **검증 환경의 분리:** `Theory.check(isolated=True)`와 `axw check --isolated`는 인증서 바이트를 별도 프로세스의 커널에 넘긴다 (README §7의 목표). 증명 생성 코드가 커널 객체를 바꿀 수 없음을 테스트로 보인다.
   - **독립 재검증:** 커널 명세만 보고 작성한 두 번째 검사기(다른 언어 또는 독립 Python 구현)와 저장소의 모든 인증서·변이 인증서에서 판정을 대조한다. 인증서 퍼징(구조 변이, 해시 재계산)으로 두 구현의 불일치를 찾는다.
