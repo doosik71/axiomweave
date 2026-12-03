@@ -16,3 +16,9 @@ PROMPTS.md
 
 # Independent Rust verifier
 target/
+
+# Lean metatheory build products
+.lake/
+*.olean
+*.ilean
+*.olean.*

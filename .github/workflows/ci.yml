@@ -6,6 +6,29 @@ on:
   pull_request:
 
 jobs:
+  metatheory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: formal/axiomcore
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+      - run: uv sync --locked --no-dev
+      - name: Build, audit axioms, and reject invalid proofs
+        run: uv run --no-dev python tools/check_metatheory.py
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: metatheory-probes
+          path: build/m15d/
+
   rust-verifier:
     strategy:
       fail-fast: false
