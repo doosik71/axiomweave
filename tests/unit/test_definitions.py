@@ -218,11 +218,13 @@ def test_lean_export_of_definitions(tmp_path: Path) -> None:
     path = thy.export(tmp_path / "functions.axwp")
     text = export_lean(path.read_bytes(), STANDARD_AXIOMS).text
     assert (
-        "noncomputable def «demo».«functions».«double» (x0 : «arith».«Nat») : «arith».«Nat» :=\n"
-        "  («arith».«add» x0 x0)"
+        "noncomputable def «demo».«functions».«double» («var:0» : «arith».«Nat») : «arith».«Nat» :=\n"
+        "  («arith».«add» «var:0» «var:0»)"
     ) in text
     assert "@_root_.Nat.rec (fun _ => «arith».«Nat») («arith».«succ» «arith».«zero»)" in text
-    assert "(ih : «arith».«Nat») => («arith».«mul» ih x0)) x1" in text  # pow recurses on x1
+    assert (
+        "(«rec:ih» : «arith».«Nat») => («arith».«mul» «rec:ih» «var:0»)) «var:1»" in text
+    )  # pow recurses on x1
     assert "theorem «demo».«functions».«fact».«_def» :" in text
     assert "«demo».«functions».«fact».«_def»)" in text  # used by the proof of fact_two
     lean = shutil.which("lean")

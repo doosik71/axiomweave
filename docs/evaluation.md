@@ -293,6 +293,8 @@
 
 #### 6단계 — LaTeX 표시 보완 (`latex.py` 소견) · 소
 
+> **완료 (2026-12-03):** 우선순위에 `\leftrightarrow`(가장 느슨한 연결사)와 위첨자 단계를 더하고, 뺄셈의 오른쪽 괄호, 이중 부정, 분수 리터럴 접기, `typeset`의 자리 표시 검사를 고쳤다. 회귀 테스트는 `tests/unit/test_latex.py`의 `test_parentheses_and_literals`, `test_typeset_rejects_placeholders_without_an_argument`이다.
+
 - 뺄셈의 오른쪽 음수에 괄호(`x - (-y)`), 위첨자 자리의 위첨자 인자에 괄호(`(x^{-1})^{-1}`, `(n^{m})^{k}`), 이중 부정은 괄호 없이(`\neg \neg P`), `\leftrightarrow`를 `\to`보다 느슨한 우선순위로 둔다.
 - 수 리터럴은 보기의 상수이거나 정수 리터럴일 때만 접는다 (`\frac{1}{2} + \frac{1}{3}`이 `\frac{5}{6}`이 되지 않게).
 - `typeset`이 틀의 `#0`과 인자 수를 넘는 `#k`를 등록할 때 거부한다.

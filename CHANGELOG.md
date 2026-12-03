@@ -4,6 +4,11 @@
 
 ## 미배포 (Unreleased)
 
+### LaTeX 표시 보완 (점검 보고 6단계)
+
+- 고친 결함: `x - (-y)`가 $x - -y$로, 위첨자 위의 위첨자가 $x^{-1}^{-1}$처럼 LaTeX 오류로, `Rat(1, 2) + Rat(1, 3)`이 $\frac{5}{6}$으로, 이중 부정이 $\neg (\neg P)$로, `P → (Q ↔ R)`이 괄호 없이 표기되던 문제 ([tooling-spec §5.4](docs/tooling-spec.md#54-latex-표기-규칙)). `↔`은 `→`보다 느슨한 우선순위를 갖고, 위첨자·끝 `!`의 틀은 원자가 아닌 단계로 다룬다.
+- `notation.typeset`이 `#0`이나 인자 수를 넘는 자리 표시를 등록할 때 거부한다.
+
 ### 도구·언어 서버·명령행 견고성 (점검 보고 5단계)
 
 - 고친 결함: Windows의 VS Code가 보내는 `file:///d%3A/...` URI를 언어 서버가 파일로 읽지 못하던 문제. `file:` 이외의 스킴은 무시하고 UNC 경로를 처리한다. `axw lsp --policy extensional`로 외연 정책 파일도 검사한다 ([tooling-spec §4](docs/tooling-spec.md#4-언어-서버-lsp)).

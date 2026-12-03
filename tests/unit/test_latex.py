@@ -107,3 +107,37 @@ def test_notebook_reprs() -> None:
         latex(3)
     with pytest.raises(TypeError):
         formula("x")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        # evaluation §5.3, step 6
+        (x - (-y), r"x - (-y)"),
+        (x - y * x, r"x - y \cdot x"),
+        (x - (y + x), r"x - (y + x)"),
+        (RE.inv(RE.inv(x)), r"(x^{-1})^{-1}"),
+        (FN.power(FN.power(n, m), PE.numeral(2)), r"(n^{m})^{2}"),
+        (FN.fact(FN.fact(n)), r"(n!)!"),
+        (Rat(1, 2) + Rat(1, 3), r"\frac{1}{2} + \frac{1}{3}"),  # not folded to 5/6
+        (~~P, r"\neg \neg P"),
+        (Implies(P, Iff(Q, R)), r"P \to (Q \leftrightarrow R)"),
+        (Iff(Implies(P, Q), R), r"(P \to Q) \leftrightarrow R"),
+    ],
+)
+def test_parentheses_and_literals(value: object, expected: str) -> None:
+    assert latex(value) == expected
+
+
+def test_typeset_rejects_placeholders_without_an_argument() -> None:
+    from axiomweave import Theory
+    from axiomweave.errors import AxwTypeError
+
+    thy = Theory("demo.latex.placeholders")
+    S = thy.sort("S")
+    g = thy.const("g", [S], S)
+    for template in (r"#0", r"#2 + #1"):  # #0, and #2 for a one-argument constant
+        with pytest.raises(AxwTypeError):
+            typeset(g, template)
+    with pytest.raises(AxwTypeError):
+        typeset(S, r"#1")  # a sort takes no argument

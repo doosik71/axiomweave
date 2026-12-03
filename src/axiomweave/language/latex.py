@@ -14,7 +14,9 @@ from axiomweave.core.expressions import PROP_TYPE, Fun, Prop, Sort, Term
 from axiomweave.errors import AxwError
 
 # Precedence, loosest first; a subexpression looser than its position is parenthesized.
-QUANT, IMP, OR, AND, NOT, REL, ADD, MUL, NEG, ATOM = range(10)
+# SUP is a term with a superscript or a postfix sign (x^{-1}, n^{m}, n!): it may stand
+# anywhere an atom may, except right before another ^ or !.
+QUANT, IFF, IMP, OR, AND, NOT, REL, ADD, MUL, NEG, SUP, ATOM = range(12)
 
 _NAT_ZERO, _NAT_SUCC = "arith.zero", "arith.succ"
 
@@ -153,10 +155,13 @@ def _prop(p: Prop) -> tuple[str, int]:
         if p.left.tag == "eq":
             left, right = p.left.sides
             return f"{_wrap(_term(left), ADD)} \\ne {_wrap(_term(right), ADD)}", REL
-        return r"\neg " + _wrap(_prop(p.left), REL + 1), NOT
+        inner = _prop(p.left)
+        # ¬¬P without parentheses; a relation or looser in parentheses: ¬(x < y)
+        return r"\neg " + (inner[0] if inner[1] == NOT else _wrap(inner, REL + 1)), NOT
     if tag == "and" and _is_iff(p):
         a, b = p.left.left, p.left.right
-        return f"{_wrap(_prop(a), OR)} \\leftrightarrow {_wrap(_prop(b), OR)}", IMP
+        # ↔ binds more loosely than →: P → (Q ↔ R)
+        return f"{_wrap(_prop(a), OR)} \\leftrightarrow {_wrap(_prop(b), OR)}", IFF
     prec, symbol = {"and": (AND, r"\land"), "or": (OR, r"\lor"), "imp": (IMP, r"\to")}[tag]
     first = _wrap(_prop(p.left), prec + 1)
     # → is right-associative; a right-nested ∧ or ∨ keeps its parentheses (as Prop.__str__)
@@ -240,9 +245,15 @@ def _abbreviation(x: Any, is_prop: bool) -> tuple[str, int] | None:
                 continue
         except AxwError:
             continue
-        result = REL if is_prop else ATOM
+        result = REL if is_prop else _template_level(entry.template)
         return _fill(entry.template, arguments, result), result
     return None
+
+
+def _template_level(template: str) -> int:
+    """SUP for a term template with a superscript or a trailing postfix sign (#1^{-1},
+    #1^{#2}, #1!), so that it is parenthesized before another one; ATOM otherwise."""
+    return SUP if "^" in template or template.rstrip().endswith("!") else ATOM
 
 
 def _fill(template: str, arguments: Any, result: int) -> str:
@@ -323,7 +334,8 @@ def _application(const: Any, args: Any, prec: int) -> tuple[str, int]:
 
     template = const_template(const.name)
     if template is not None:
-        return _fill(template, args, prec), prec
+        level = prec if prec == REL else _template_level(template)
+        return _fill(template, args, level), level
     head = r"\operatorname{" + const.short.replace("_", r"\_") + "}"
     return _call(head, args), ATOM
 
@@ -351,7 +363,11 @@ def _number(t: Term) -> tuple[str, int] | None:
         return f"{_wrap(_term(left), MUL)} \\cdot {_wrap(_term(right), NEG + 1)}", MUL
     negated = _parts(right, system)
     if negated is not None and negated[0] == "neg":
-        return f"{_wrap(_term(left), ADD)} - {_wrap(_term(negated[1][0]), ADD + 1)}", ADD
+        subtrahend = _term(negated[1][0])  # x - (-y), x - (y + z), but x - y·z
+        shown = (
+            subtrahend[0] if subtrahend[1] > ADD and subtrahend[1] != NEG else f"({subtrahend[0]})"
+        )
+        return f"{_wrap(_term(left), ADD)} - {shown}", ADD
     right_value = _literal_value(right, system)
     if right_value is not None and right_value < 0:
         return f"{_wrap(_term(left), ADD)} - {_literal(-right_value)[0]}", ADD
@@ -385,8 +401,10 @@ def _literal_value(t: Term, system: Any) -> Fraction | None:
         if parts is not None and parts[0] == "const":
             return Fraction(parts[1][0])
     value = _value(t, system)
-    if value is None or value.denominator != 1 or system.view is None:
-        return value
+    if value is None or system.view is None:
+        return value  # Nat: succ(…(zero))
+    if value.denominator != 1:
+        return None  # 1/2 + 1/3 is a sum; only the view's constants are fractions
     if system.literal is None or system.literal(int(value)) != t:
         return None
     return value

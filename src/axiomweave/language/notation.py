@@ -210,6 +210,15 @@ def typeset(target: object, template: str, args: tuple[Sort, ...] = ()) -> None:
 
     if not isinstance(template, str):
         raise AxwTypeError(f"typeset expects a template string, got {template!r}")
+    import re
+
+    used = {int(k) for k in re.findall(r"#(\d)", template)}
+    arity = 0 if isinstance(target, Sort) else len(args) or len(getattr(target, "args", ()))
+    if any(k < 1 or k > arity for k in used):
+        raise AxwTypeError(
+            f"typeset: the template {template!r} uses #{max(used | {0})} or #0, but the target "
+            f"takes {arity} argument(s) (#1 … #{arity})"
+        )
     if isinstance(target, Sort):
         _SORT_TEMPLATES[target.name] = template
     elif isinstance(target, Const):
