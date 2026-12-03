@@ -1145,3 +1145,137 @@ M12b의 완료 기준([roadmap.md](roadmap.md)의 M12b)에 따라 확인한 결�
 4. **DSL과 예제:** [examples/logic/type_definitions.py](../examples/logic/type_definitions.py)에서 정수 동치류, `Int`, T4와 상수 명세로 정의한 덧셈 `add`, T2와 외연성으로 증명한 `int_ext`, `add`로 정의한 `EvenInt`, `EvenInt`의 T4로 정의한 `double`이 모두 검증된다 (`tests/unit/test_typedef.py`).
 5. **전체 회귀:** 전체 테스트(676개)가 통과한다. `axw bench`(dev 모음)에서 `portfolio`는 이전과 같이 provable 75문제를 모두 풀고 경보는 없다. 전체 시간은 269.0초이며, 같은 기계에서 구현 전 커밋(HEAD)으로 잰 269.4초와 같다 (§19.11의 221.3초와의 차이는 측정 환경의 차이이다).
 6. **Lean 4.36.0 교차 검증:** 예제 인증서(선언 93개, 정리 84개)가 오류 없이 검사되고 `#print axioms`가 커널의 의존 공리와 맞는다. `Classical.choice`는 어디에도 나타나지 않는다 (interop-spec §3.11).
+
+## 21. 단편 L5: 귀납적 자료형과 다형성
+
+> **상태:** 확정 (M14a, 2026-12-03 승인) · 구현 예정 (M14b). 이 절은 [logic-spec.md §20](logic-spec.md#20-단편-l5-귀납적-자료형과-다형성-m14a)의 L5를 인증서에 인코딩하고 검사하는 방법을 정의한다. 이 절에서 정하지 않은 사항은 §20의 L4T를 따른다. 구현은 M14b이다.
+
+### 21.1. 단편 표시
+
+번들의 `fragment`는 `"L5"`이다. L5는 L4T의 모든 구성을 포함한다. 아래의 타입·항·선언·노드는 L5 번들에서만 허용되며, 다른 단편의 번들에 나타나면 `E_FRAGMENT`이다. `format_version`은 1을 유지한다. L0–L4T 번들의 인코딩, 해시, 검사는 바뀌지 않는다.
+
+### 21.2. 타입과 항의 인코딩
+
+| 구성                                                     | JSON                                         | 조건                                                                                     |
+| -------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 자료형의 적용 $D\ \tau_1 \cdots \tau_k$ ($k \ge 1$)       | `["ty", D, [τ1, …, τk]]`                     | $D$는 매개변수 $k$개의 자료형. 매개변수가 없는 자료형은 종과 같이 이름 문자열로 쓴다.    |
+| 다형 상수의 포화 적용 $c_{\bar\tau}\ t_1 \cdots t_n$      | `["papp", c, [τ1, …, τp], [t1, …, tn]]`      | $c$는 타입 매개변수 $p \ge 1$개의 다형 상수, $n$은 그 상수의 인자 수 ($n = 0$ 허용)    |
+
+- 다형 상수는 매개변수가 있는 자료형의 생성자, 모든 재귀자, `arith.Nat.rec`, 타입 매개변수를 가진 정의이다. 매개변수가 없는 자료형의 생성자는 단형 상수이므로 기존 `["app", c, [...]]`로 쓴다. 두 인코딩은 상수의 종류로 정해지므로 유일하다 (`app`에 다형 상수, `papp`에 단형 상수를 쓰면 `E_TYPE`).
+- `["ty", D, []]`, `["papp", c, [], …]`는 `E_FORMAT`이다.
+- 타입이 오는 모든 자리(§19.2의 목록과 `papp`의 타입 인자, `inductive`의 생성자 인자, L5 정의의 `args`·`result`)에 `ty`를 쓸 수 있다.
+
+### 21.3. 선언
+
+**자료형.**
+
+```json
+{"kind": "inductive", "name": "list.List", "params": ["A"],
+ "constructors": [
+   {"name": "list.List.nil", "args": []},
+   {"name": "list.List.cons", "args": ["A", ["ty", "list.List", ["A"]]]}],
+ "hash": "sha256:…"}
+```
+
+- 키는 `kind`, `name`, `params`, `constructors`, `hash`이다. `params`는 서로 다른 지역 이름의 배열(빈 배열 허용)이고 `prop`일 수 없다 (`E_NAME`). `constructors`는 배열(빈 배열 허용)이며 각 원소의 키는 `name`, `args`이다.
+- 선언은 자료형 `name`(매개변수 수 $k$), 생성자들, 재귀자 `name + ".rec"`를 도입한다. 이 이름들은 서로 다르고 환경에 없어야 한다 (`E_DUPLICATE_DECL`, 4단계의 번들 수준 검사에 포함).
+- 생성자 인자의 타입: 재귀 인자는 정확히 `["ty", name, params]`(매개변수가 없으면 `name`)이다. 그 밖의 인자는 `name`을 담지 않아야 한다 (`E_DEFINITION`, logic-spec P1). 인자 타입의 지역 이름은 `params`에 있어야 하고(`E_UNKNOWN_DECL`), 종과 자료형은 앞서 수락된 것이어야 한다 (`E_UNKNOWN_DECL`).
+- (E4) 환경에 `arith`의 표준 공리 7개와 `hol.funext`, `hol.propext`가 표준 해시로 수락되어 있어야 한다 (`E_DEFINITION`).
+- 재귀자의 서명: 타입 매개변수 `params ++ [γ]`(γ는 `params`와 겹치지 않는 새 이름으로 커널이 내부적으로 둔다. 인코딩에서는 `papp`의 마지막 타입 인자이다), 인자 $F_1, \ldots, F_m$과 대상 $\bar D$ (logic-spec I4).
+
+**정의 (L5 번들).** §18.2의 `definition`에 선택 키 `type_params`(서로 다른 지역 이름의 비어 있지 않은 배열)를 더한다.
+
+- L5 번들의 명시 정의에서 `args`·`result`는 모든 타입(§21.2, `"prop"`과 함수 타입 포함)이고, `statement`는 `forall` $k$개 안의 `["eq", LHS, t]`이다. LHS는 `type_params`가 없으면 `["app", f, [v_{k-1}, …, v_0]]`, 있으면 `["papp", f, [α1, …, αp], [v_{k-1}, …, v_0]]`이다. $t$는 L5 항이며 $f$를 담지 않는다. 타입의 지역 이름은 `type_params`에 있어야 한다.
+- §19.4의 "정의에 `lam`·`call`·종이 아닌 타입이 나타나면 `E_DEFINITION`"은 L5 번들의 명시 정의에 적용하지 않는다. 원시 재귀 정의는 L5에서도 §18.3의 일차 꼴과 D10을 그대로 따르며 `type_params`를 가질 수 없다 (`E_DEFINITION`).
+- `type_params`가 없고 일차 꼴인 정의의 인코딩과 해시는 L2D와 같다.
+
+**유일 선택 공리.** `hol.choice.unique_choice`는 일반 `axiom` 선언이며 표준 명제와 해시는 다음과 같이 고정한다 (`sort_params: ["A", "B"]`).
+
+```json
+["forall", ["fun", "A", ["fun", "B", "prop"]],
+ ["imp",
+  ["forall", "A", ["exists", "B",
+    ["and", ["call", 2, [V1, V0]],
+            ["forall", "B", ["imp", ["call", 3, [V2, V0]], ["eq", V0, V1]]]]]],
+  ["exists", ["fun", "A", "B"],
+    ["forall", "A", ["call", 2, [V0, ["call", 1, [V0]]]]]]]]
+```
+
+여기서 `V0`, `V1`, `V2`는 `["var", 0]` 등이다. `EXTENSIONAL_AXIOMS`에 이 이름과 해시를 더한다.
+
+### 21.4. 참조 노드
+
+| `rule`         | 키                                                         | 결론 (logic-spec §20.4)                     | 의존 공리                                                                                     |
+| -------------- | ---------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `ind_inj`      | `name`, `hash`, `ctor` (정수), `types`                     | I1 (생성자 `ctor`, 인자가 하나 이상)        | `hol.funext`, `hol.propext`                                                                   |
+| `ind_distinct` | `name`, `hash`, `ctors` (정수 두 개, 오름차순), `types`    | I2                                          | 같음                                                                                          |
+| `ind_induct`   | `name`, `hash`, `types`                                    | I3                                          | 같음                                                                                          |
+| `ind_rec`      | `name`, `hash`, `ctor`, `types` (길이 $k + 1$)             | I4의 생성자 `ctor`에 대한 등식              | 같음과 `hol.choice.unique_choice`                                                             |
+| `nat_rec`      | `ctor` (0: 영, 1: 계승), `types` (길이 1)                   | N의 해당 등식                               | `arith.succ_ne_zero`, `arith.succ_inj`, `arith.induction`, `hol.funext`, `hol.propext`, `hol.choice.unique_choice` |
+
+- `types`는 타입의 배열이다. `ind_*`는 자료형의 매개변수 수 $k$(재귀자는 $k + 1$, 마지막이 결과 타입 γ)와 길이가 같아야 한다 (`E_TYPE`). 매개변수가 없는 자료형의 I1–I3은 `"types": []`이다. 타입 인자는 현재 선언의 종 매개변수를 담을 수 있다 (자료형의 규칙은 균일하므로 C3과 같은 제한이 없다, logic-spec §20.7).
+- `ctor`·`ctors`의 범위를 벗어나거나, 인자 없는 생성자의 `ind_inj`, `ctors`가 같거나 내림차순이면 `E_FORMAT`.
+- (E3) `ind_rec`, `nat_rec`는 환경에 `hol.funext`, `hol.propext`, `hol.choice.unique_choice`가 표준 해시로 수락되어 있어야 한다 (`E_DEFINITION`). `nat_rec`는 `arith`의 표준 공리 7개도 요구한다.
+- 결론은 커널이 선언에서 계산한다 (21.5). 노드의 결론과 주장이 다르면 `E_CONCLUSION_MISMATCH`이다.
+
+### 21.5. 법칙의 정확한 모양
+
+$\theta$를 `types`로 매개변수를 바꾸는 대입이라 하고, 생성자 $c$의 인자 타입을 $\sigma_1\theta, \ldots, \sigma_n\theta$, $\bar D\theta$를 $T$라 쓴다. $\mathrm{C}(c, \bar u)$는 생성자의 적용(다형이면 `papp`, 아니면 `app`)이다. 바인더는 왼쪽부터 바깥이다.
+
+| 규칙                           | 모양                                                                                                                                                                                               |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I1 ($c$, $n \ge 1$)            | `forall` $\sigma_1 \ldots \sigma_n$ ($a$), `forall` $\sigma_1 \ldots \sigma_n$ ($b$), `["imp", ["eq", C(c, ā), C(c, b̄)], E]`, $E$는 `["eq", a_1, b_1]`, …의 왼쪽 결합 `and` ($n = 1$이면 등식 하나) |
+| I2 ($c_i$, $c_j$)              | `forall` $c_i$의 인자 ($\bar a$), `forall` $c_j$의 인자 ($\bar b$), `["imp", ["eq", C(c_i, ā), C(c_j, b̄)], ["false"]]`                                                                         |
+| I3                             | `["forall", ["fun", T, "prop"], ["imp", H_1, … ["imp", H_m, ["forall", T, ["call", P, [x]]]]]]`, $H_i$는 `forall` $c_i$의 인자 안의 `["imp", P(a_{r_1}), … ["imp", P(a_{r_q}), P(C(c_i, ā))]]` (재귀 인자의 위치 순서, $q = 0$이면 함의 없이 $P(C(c_i, \bar a))$) |
+| I4 ($c_i$)                     | `forall` $F_1 \ldots F_m$ ($\bar f$), `forall` $c_i$의 인자 ($\bar a$), `["eq", R(C(c_i, ā)), f_i(ā, R(a_{r_1}), …, R(a_{r_q}))]`. $R(u)$ = `["papp", D.rec, θ ++ [γ], [f_1, …, f_m, u]]`, $f_i(\ldots)$는 인자가 있으면 `call`, 없으면 `var` |
+| N (영)                         | `forall γ` ($z$), `forall ["fun", "arith.Nat", ["fun", γ, γ]]` ($s$), `["eq", NR(Z), z]`                                                                                                        |
+| N (계승)                       | 위 두 바인더와 `forall "arith.Nat"` ($n$), `["eq", NR(S(n)), s(n, NR(n))]`. $NR(u)$ = `["papp", "arith.Nat.rec", [γ], [z, s, u]]`                                                                |
+
+- 인덱스는 위치에 따라 이동한 값이다. 모든 법칙은 β-정규형이며 커널은 정규화 없이 만든다.
+
+### 21.6. 검사
+
+1. **디코딩:** `ty`, `papp`, `inductive`, `type_params`, 21.4의 노드는 L5 번들에서만 디코딩한다.
+2. **선언:** `inductive`는 21.3의 순서(이름, 매개변수, 인자 타입, P1, E4)로 검사하고, 통과하면 자료형·생성자·재귀자를 환경에 더한다. 자료형은 종 목록에 선언 순서와 함께 기록한다 (D11·E6의 순서 판정에 쓴다).
+3. **타입 검사:** `["ty", D, ts]`는 $D$가 매개변수 $|ts|$개의 자료형이고 각 원소가 적격한 타입일 때 적격하다. `["papp", c, ts, us]`는 $c$가 매개변수 $|ts|$개의 다형 상수이고, 서명을 $ts$로 인스턴스화한 인자 타입과 $us$의 타입이 같을 때 결과 타입을 갖는다.
+4. **E8:** 자료형을 담은 번들에서 `sort_params`를 가진 모든 공리 선언은 해시가 `hol.funext` 또는 `hol.choice.unique_choice`의 표준 해시와 같아야 한다 (번들 수준, D8과 같은 위치와 방법).
+5. **D9·D10과의 관계:** 자료형 타입은 `typedef` 종이 아니므로 D9(C1)의 대상이 아니다. 다만 자료형의 인자에 `typedef` 종이 들어간 타입(예: `["ty", "pair.Prod", ["num.Real", "num.Real"]]`)을 서명에 담은 `const`는 D9에 따라 거부한다 (타입 안의 모든 종을 검사). D10의 확장 기호 판정은 `papp`의 상수와 타입 인자도 본다.
+6. **D11·E6:** `typedef_lift`의 `args`에 자료형 타입이 오면, 자료형과 그 타입 인자의 종이 모두 선언 순서상 그 `typedef` 이전이어야 하고 종 매개변수를 담지 않아야 한다.
+7. **의존 공리:** 21.4의 표대로 더한다.
+
+### 21.7. 거부 사례
+
+| 사례                                                                                                                                                    | 오류 코드               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| L5가 아닌 번들의 `ty`, `papp`, `inductive`, `type_params`, `ind_*`, `nat_rec`                                                                            | `E_FRAGMENT`            |
+| 빈 타입 인자의 `ty`·`papp`, 생성자 번호의 범위 밖, 인자 없는 생성자의 `ind_inj`, `ctors`의 순서                                                          | `E_FORMAT`              |
+| 매개변수 이름 `prop`                                                                                                                                    | `E_NAME`                |
+| 중첩·무한 분기(재귀 인자가 아닌 자리의 $D$), 재귀 인자의 매개변수가 다름(비균일), `arith`·외연 공리가 없거나 해시가 다름(E4), 유일 선택이 없음(E3), 다형 사용자 공리(E8), 재귀하는 다형 정의, `type_params`를 가진 원시 재귀 정의 | `E_DEFINITION`          |
+| 선언되지 않은 매개변수·종·자료형·상수, 뒤에 선언된 자료형의 사용                                                                                         | `E_UNKNOWN_DECL`        |
+| 자료형·생성자·재귀자 이름의 중복                                                                                                                        | `E_DUPLICATE_DECL`      |
+| `types`의 길이, `papp`의 타입 인자 수·인자 타입의 불일치, `app`과 `papp`의 혼동                                                                          | `E_TYPE`                |
+| 참조 해시의 불일치                                                                                                                                      | `E_HASH_MISMATCH`       |
+| 계산한 법칙과 다른 결론의 주장                                                                                                                          | `E_CONCLUSION_MISMATCH` |
+
+M14b는 각 행을 `tests/soundness/test_kernel_l5.py`로 확인하고, 새 검사마다 변이 시험(그 검사를 끈 커널에서 테스트가 실패하는지)을 한다.
+
+### 21.8. Lean 변환
+
+| AxiomWeave                                  | Lean 4                                                                                                   |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `inductive D [params]`                      | `inductive` 선언 (생성자와 재귀자는 내보낸 이름의 정의로 감싼다) |
+| `ty`, `papp`                                | 타입·상수의 명시적 인자 적용 `(@c τ1 … t1 …)`                                                            |
+| `D.rec`                                     | Lean의 재귀자 `D.rec`(motive는 상수 함수 `fun _ => γ`)를 감싼 정의                                       |
+| I1, I2, I3                                  | `injection`, `noConfusion`(`nomatch`), `D.rec`(또는 `induction`)로 증명한 정리                           |
+| I4, N                                       | `rfl` (Lean 재귀자의 ι-축약)                                                                             |
+| `arith.Nat.rec`                             | `Nat.rec`를 감싼 정의                                                                                    |
+| `hol.choice.unique_choice`                  | 정리 (`Classical.choose`로 증명)                                                                         |
+
+- `#print axioms` 대조(interop-spec §3)에서 `hol.choice.unique_choice` ↦ `Classical.choice`, `propext`, `Quot.sound`이다. I4·N은 Lean에서 공리 없이 증명되므로, 커널이 기록한 의존 집합은 Lean의 집합을 포함한다 (§18.8의 검사 방향과 같다).
+
+### 21.9. M14b의 완료 확인 계획
+
+1. 21.7의 거부 사례와 수락 사례(빈 자료형, 매개변수 둘, 함수 타입 인자, `typedef` 종을 담은 일반 인자, 결과 타입이 `typedef`·함수·`Prop`인 재귀자, 다형 정리 안에서 매개변수로 인스턴스화한 규칙)의 커널 테스트. 법칙은 커널 코드와 따로 손으로 쓴 인코딩과 비교한다.
+2. 새 검사 전부의 변이 시험.
+3. 라이브러리와 예제의 기존 Theory 전체를 구현 전후에 검사하여 결과·단편·선언 해시가 같음을 확인. `STANDARD_AXIOMS`와 기존 `EXTENSIONAL_AXIOMS` 항목의 해시도 같다.
+4. 작은 L5 예제(Option, Prod, List와 그 재귀 정의, `arith.Nat.rec`로 정의한 실수 부분합)의 Lean 교차 검증과 공리 의존성 대조.
