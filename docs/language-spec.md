@@ -2228,3 +2228,32 @@ append = thy.define_ind(
 
 - 생성자 성질만 쓰는 정리(`none_ne_some`, `some_inj`, `inl_ne_inr`, `inl_inj`, `inr_inj`, `pair_inj`, `nil_ne_cons`, `cons_inj`)는 `hol.funext`, `hol.propext`에만 의존하며 `hol.choice.unique_choice`에 의존하지 않는다.
 - 네 Theory 모두 Lean 4.36.0 교차 검증과 `#print axioms` 검사를 통과한다 (`tests/unit/test_inductive.py`).
+
+## 26. 유한합, 유한 집합, 라그랑주 정리 (M14d)
+
+> **상태:** 확정 · 구현됨 (`axiomweave.lib.data.bigop`, `axiomweave.lib.data.finset`, `axiomweave.lib.algebra.finite`, [examples/data/partial_sum.py](../examples/data/partial_sum.py), M14d). 모든 Theory는 단편 `L5`이며 외연 정책(`EXTENSIONAL_AXIOMS`)으로 검증된다.
+
+### 26.1. 리스트 위의 일반 유한합·유한곱 (`data.bigop`)
+
+- `bigop[A, B](op, e, f, xs)`는 `data.list.foldr`를 써서 `f`의 값을 이항 연산 `op`와 항등원 `e`로 접는 다형 명시 정의이다. 메타 수준 별칭 `list_sum`, `list_prod`를 둔다.
+- 정리 10개(모두 직관주의, `classical.em` 미사용): `bigop_nil`, `bigop_cons`, `bigop_singleton`·`bigop_append`·`bigop_const_id`(`Monoid`), `bigop_map`, `bigop_congr`, `bigop_op`·`bigop_reverse`(`CommMonoid`), `bigop_const_nat`(자연수 덧셈에서 상수합 $= c \cdot \mathrm{length}(xs)$).
+
+### 26.2. 유한 집합과 기수 (`data.finset`)
+
+- 집합 `S : Set(A)`(`A → Prop`)에 대해 중복 없는 리스트 `nodup : List A → Prop`(`define_ind`)를 바탕으로 메타 수준 술어 `represents(xs, S)`, `has_card(S, n)`, `is_finite(S)`를 둔다.
+- 정리 16개:
+  - 직관주의(14개): `mem_map`, `nodup_nil`, `nodup_cons`, `mem_split`, `nodup_append`, `nodup_map_inj`, `nodup_length_le`, `has_card_unique`(기수의 유일성), `has_card_empty`, `has_card_singleton`, `has_card_insert`, `has_card_disjoint_union`, `has_card_image_inj`, `pigeonhole`(비둘기집 원리).
+  - 고전 논리(`classical.em`, 2개): `list_filter_exists`, `subset_finite`(유한 집합의 부분집합은 유한).
+
+### 26.3. 유한군과 라그랑주 정리 (`alg.finite`)
+
+- 좌잉여류 `lcoset(mul, g, H) := image(λh. mul(g, h), H)`와 서로소 대표자 술어 `coset_nodup`(`define_ind`), 전개 함수 `flatten_cosets`를 사용한다.
+- 정리 10개:
+  - 공리 없음(2개): `mem_lcoset_self`, `lcoset_eq_of_mem`(교차하는 좌잉여류는 같다).
+  - 직관주의 L5(4개): `coset_nodup_nil`, `coset_nodup_cons`, `lcoset_card`(모든 좌잉여류의 기수는 $|H|$와 같다), `flatten_cosets_props`.
+  - 고전 논리(`classical.em`, 4개): `coset_reps_exist`, `lagrange`($|H| \mid |G|$), `subgroup_has_card`, `lagrange_index`.
+
+### 26.4. 타입 정의 결과 타입의 재귀 (`examples/data/partial_sum.py`)
+
+- `demo.partial_sum`은 `thy.define_ind`로 `arith.Nat.rec`의 결과 타입을 `typedef`인 `num.real.Real`로 두어 실수값 부분합 $\sum_{k<n} a_k$를 정의하고, `partial_sum_zero`, `partial_sum_succ`, `partial_sum_zero_seq`, `partial_sum_add`(선형성), `partial_sum_scale`(동차성) 5개 정리를 증명한다.
+- `data.bigop`, `data.finset`, `alg.finite`, `demo.partial_sum` 모두 Lean 4.36.0 교차 검증과 `#print axioms` 검사를 통과한다 (`tests/unit/test_finite_and_sums.py`).
