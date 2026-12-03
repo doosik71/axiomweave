@@ -155,6 +155,10 @@ classical.peirce -> classical.em
 | 그 밖의 요청                      | 오류 `-32601` (MethodNotFound). `initialize` 전의 요청은 `-32002`. 그 밖의 알림은 무시                  |
 
 - 검사는 저장된 파일을 대상으로 하며, 편집 중인(저장하지 않은) 내용은 검사하지 않는다 (`change: 0`).
+- 문서 URI는 `file:` 스킴만 검사한다 (`untitled:`, `git:` 등은 무시). 퍼센트 인코딩을 풀고, Windows에서는 VS Code가 보내는 `file:///d%3A/...`의 드라이브와 UNC 경로(`file://server/share/...`)를 처리한다.
+- 헤더나 본문을 읽을 수 없는 메시지(음수·숫자가 아닌 `Content-Length`, 잘못된 JSON)에는 `-32700`(ParseError)으로, 처리 중 예외가 난 요청에는 `-32603`(InternalError)으로 답하고 다음 메시지를 계속 처리한다. `shutdown` 뒤의 요청에는 `-32600`(InvalidRequest)으로 답한다 (`exit`만 받는다).
+- `axw lsp --policy extensional`은 검사에 `axw check --policy extensional`을 쓴다 (기본값 `standard`). `hol`이나 `num.*`을 가져오는 파일에 필요하다.
+- 서버는 열거나 저장한 파일을 자식 프로세스에서 실행한다 (§4.1). 신뢰하지 않는 작업 공간에서는 서버를 켜지 않는다.
 - 한 번의 검사에는 120초의 시간 제한이 있다. 넘으면 그 사실을 진단으로 보고한다.
 
 ### 4.3. `axw check --json`
@@ -176,6 +180,8 @@ classical.peirce -> classical.em
 - 진단의 `file`, `line`은 Elaboration 오류가 난 증명 코드의 위치이다 (`Diagnostic.location`). 커널·환경 단계의 진단에는 없다.
 - `rejected`는 `CheckReport.rejected`이다 (language-spec §5.6): 커널이 거부한 정리 아닌 선언과 거부된 번들(종류 `bundle`). 선언 위치는 기록하지 않는다.
 - 파일을 가져오는 중 예외가 나면 `error`에 메시지와, 그 파일 안에서 예외가 난 줄을 둔다.
+- 사용자 코드가 표준 출력에 쓴 내용(예: `print(ctx)`)은 표준 오류로 보낸다. 표준 출력에는 JSON 한 줄만 나온다.
+- 같은 Theory가 파일의 두 이름에 묶여 있어도 한 번만 검사하고 보고한다.
 
 ### 4.4. 진단과 표시 내용
 
@@ -189,7 +195,7 @@ classical.peirce -> classical.em
 | 증명이 없는 `UNPROVEN`                      | 정리 선언 줄              | Warning | 정리 상태                  |
 | `VERIFIED`                                  | (진단 없음)               | —       | 선언 줄에 상태와 의존 공리 |
 
-- 가져온 Theory의 정리(다른 파일에 선언됨)는 진단이 없으면 표시하지 않는다.
+- 가져온 Theory의 정리(다른 파일에 선언됨)는 진단이 없으면 표시하지 않는다. 진단이 있으면 그 줄 번호는 다른 파일의 것이므로 1행에 표시한다.
 - 진단 메시지는 `정리 이름: [단계] 오류 코드 메시지`이고, 목표 상태가 있으면 다음 줄부터 덧붙인다.
 
 ### 4.5. 편집기 설정

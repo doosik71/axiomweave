@@ -82,8 +82,8 @@ def test_spec_example_propositional() -> None:
         (
             "theorem «demo».«logic».«imp_trans» («P» : Prop) («Q» : Prop) («R» : Prop) :\n"
             "    ((«P» → «Q») → ((«Q» → «R») → («P» → «R»))) :=\n"
-            "  (fun («h_h1» : («P» → «Q»)) => (fun («h_h2» : («Q» → «R»)) => "
-            "(fun («h_h3» : «P») => («h_h2» («h_h1» «h_h3»)))))\n"
+            "  (fun («hyp:h1» : («P» → «Q»)) => (fun («hyp:h2» : («Q» → «R»)) => "
+            "(fun («hyp:h3» : «P») => («hyp:h2» («hyp:h1» «hyp:h3»)))))\n"
         )
     ]
 
@@ -103,9 +103,11 @@ def test_spec_example_first_order() -> None:
         f"axiom {u} : Type",
         (
             f"theorem «demo».«fol».«all_and_left» («P» : {u} → Prop) («Q» : {u} → Prop) :\n"
-            f"    ((∀ (x0 : {u}), ((«P» x0) ∧ («Q» x0))) → (∀ (x0 : {u}), («P» x0))) :=\n"
-            f"  (fun («h_h1» : (∀ (x0 : {u}), ((«P» x0) ∧ («Q» x0)))) => (fun (x0 : {u}) => "
-            "(@And.left («P» x0) («Q» x0) («h_h1» x0))))\n"
+            f"    ((∀ («var:0» : {u}), ((«P» «var:0») ∧ («Q» «var:0»))) → "
+            f"(∀ («var:0» : {u}), («P» «var:0»))) :=\n"
+            f"  (fun («hyp:h1» : (∀ («var:0» : {u}), ((«P» «var:0») ∧ («Q» «var:0»)))) => "
+            f"(fun («var:0» : {u}) => "
+            "(@_root_.And.left («P» «var:0») («Q» «var:0») («hyp:h1» «var:0»))))\n"
         ),
     ]
 
@@ -135,8 +137,8 @@ def test_schematic_variables_outside_the_statement_become_true() -> None:
     assert blocks(text)[1] == (
         "theorem «demo».«logic».«q» («Q» : Prop) :\n"
         "    («Q» → «Q») :=\n"
-        "  (fun («h_h» : «Q») => (@And.left «Q» ((True → True) → (True → True)) "
-        "(@And.intro «Q» ((True → True) → (True → True)) «h_h» («demo».«logic».«id» (True → True)))))\n"
+        "  (fun («hyp:h» : «Q») => (@_root_.And.left «Q» ((_root_.True → _root_.True) → (_root_.True → _root_.True)) "
+        "(@_root_.And.intro «Q» ((_root_.True → _root_.True) → (_root_.True → _root_.True)) «hyp:h» («demo».«logic».«id» (_root_.True → _root_.True)))))\n"
     )
 
 
@@ -159,7 +161,7 @@ def test_user_axiom_and_classical_em() -> None:
     em_block, user_block, use_block = blocks(text)
     assert em_block == (
         "theorem «classical».«em» («P» : Prop) :\n"
-        "    («P» ∨ («P» → False)) :=\n"
+        "    («P» ∨ («P» → _root_.False)) :=\n"
         "  (_root_.Classical.em «P»)"
     )
     assert user_block == "axiom «demo».«logic».«k» («P» : Prop) («Q» : Prop) :\n    («P» → «Q»)"
@@ -281,7 +283,7 @@ def test_lean_accepts_exported_certificate(name: str, tmp_path: Path) -> None:
 def test_lean_rejects_a_tampered_export(tmp_path: Path) -> None:
     # Guard against a vacuous check: a wrong proof step must fail in Lean.
     text = export_lean(encode(bundle(IMP_TRANS)), STANDARD_AXIOMS).text
-    tampered = text.replace("(«h_h2» («h_h1» «h_h3»))", "(«h_h1» «h_h3»)")
+    tampered = text.replace("(«hyp:h2» («hyp:h1» «hyp:h3»))", "(«hyp:h1» «hyp:h3»)")
     assert tampered != text
     path = tmp_path / "tampered.lean"
     path.write_text(tampered, encoding="utf-8")

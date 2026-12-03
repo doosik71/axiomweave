@@ -199,12 +199,18 @@ def _spec_law(name: str) -> str:
     return f"«{name}.law»"
 
 
+# Names the translation introduces contain ":", which no AxiomWeave name has, so they
+# cannot capture or be captured by a user's parameter, hypothesis or declaration.
 def _hyp(name: str) -> str:
-    return f"«h_{name}»"
+    return f"«hyp:{name}»"
 
 
 def _var(depth: int) -> str:
-    return f"x{depth}"
+    return f"«var:{depth}»"
+
+
+_IH = "«rec:ih»"  # the recursive call in a primitive recursive definition
+_LIFT = "«hyp:lift»"  # the hypothesis of T4
 
 
 def _apply(head: str, args: list[str]) -> str:
@@ -253,7 +259,7 @@ class _Writer:
     def _constant(self, name: str, args: list[str]) -> str:
         """A constant applied: rep is Subtype.val, a spec constant is its parameter."""
         if name.endswith(".rep") and name[: -len(".rep")] in self.typedefs:
-            return _apply("Subtype.val", args)
+            return _apply("_root_.Subtype.val", args)
         if name in self.specs:
             return _apply(_spec(name), args)
         return _apply(_name(name), [*self.args_of(name), *args])
@@ -317,7 +323,7 @@ class _Writer:
             return table.nodes[prop][2]
 
         def rfl(sorts: tuple[str, ...]) -> str:
-            return self._lambda(sorts, (), "rfl") if sorts else "rfl"
+            return self._lambda(sorts, (), "_root_.rfl") if sorts else "_root_.rfl"
 
         head = f"noncomputable def {_name(d.name)}{binders} : {result} :="
         if table.nodes[d.statement][0] != "and":  # explicit definition
@@ -331,13 +337,13 @@ class _Writer:
                 ("app", d.name, tuple(table.make(("var", i)) for i in reversed(range(k))))
             )
             zero_case = self.term(right_side(base, m), tuple(d.args[:m]))
-            step_case = self.term(right_side(step, k), tuple(d.args), {call: "ih"})
+            step_case = self.term(right_side(step, k), tuple(d.args), {call: _IH})
             definition = (
                 f"{head}\n  @_root_.Nat.rec (fun _ => {result}) {zero_case}\n"
-                f"    (fun ({_var(m)} : {_name(_NAT)}) (ih : {result}) => {step_case}) {_var(m)}"
+                f"    (fun ({_var(m)} : {_name(_NAT)}) ({_IH} : {result}) => {step_case}) {_var(m)}"
             )
             proof = (
-                f"(@And.intro {self.prop(base, ())} {self.prop(step, ())} "
+                f"(@_root_.And.intro {self.prop(base, ())} {self.prop(step, ())} "
                 f"{rfl(tuple(d.args[:m]))} {rfl(tuple(d.args))})"
             )
         statement = self.prop(d.statement, ())
@@ -354,7 +360,7 @@ class _Writer:
         self.consts[d.name + ".rep"] = ((d.name, *domain), result)
         self.params = {}
         binders = self.binders(d.name)
-        value = f"@Subtype {self._type(d.over)} {self.term(d.pred, ())}"
+        value = f"@_root_.Subtype {self._type(d.over)} {self.term(d.pred, ())}"
         return f"abbrev {_name(d.name)}{binders} : Type :=\n  {value}"
 
     def _spec(self, d: Declaration) -> str:
@@ -450,15 +456,15 @@ class _Writer:
         if tag in ("var", "call", "lam", "app"):  # a Prop-typed variable or application
             return self.term(prop, delta)
         if tag == "false":
-            return "False"
+            return "_root_.False"
         if tag == "atom":
             # Schematic variables that are not parameters of the declaration occur
             # only inside the proof; they are uniformly replaced by True (§3.5).
-            return _name(node[1]) if self.params.get(node[1]) == () else "True"
+            return _name(node[1]) if self.params.get(node[1]) == () else "_root_.True"
         if tag == "pvar":
             sorts = tuple(self.sort_of(a, delta) for a in node[2])
             if self.params.get(node[1]) != sorts:
-                return "True"
+                return "_root_.True"
             return _apply(_name(node[1]), [self.term(a, delta) for a in node[2]])
         if tag == "pred":
             return self._constant(node[1], [self.term(a, delta) for a in node[2]])
@@ -468,7 +474,7 @@ class _Writer:
             return f"({quantifier} ({_var(len(delta))} : {self._type(node[1])}), {body})"
         if tag == "eq":
             sort = self._type(self.sort_of(node[1], delta))
-            return f"(@Eq {sort} {self.term(node[1], delta)} {self.term(node[2], delta)})"
+            return f"(@_root_.Eq {sort} {self.term(node[1], delta)} {self.term(node[2], delta)})"
         symbol = {"and": "∧", "or": "∨", "imp": "→"}[tag]
         return f"({self.prop(node[1], delta)} {symbol} {self.prop(node[2], delta)})"
 
@@ -495,23 +501,25 @@ class _Writer:
         if rule == "and_i":
             a, left = self.proof(delta, gamma, node[2])
             b, right = self.proof(delta, gamma, node[3])
-            return table.make(("and", a, b)), f"(@And.intro {show(a)} {show(b)} {left} {right})"
+            return table.make(
+                ("and", a, b)
+            ), f"(@_root_.And.intro {show(a)} {show(b)} {left} {right})"
 
         if rule in ("and_e1", "and_e2"):
             premise, of = self.proof(delta, gamma, node[2])
             _, a, b = table.nodes[premise]
             field = "left" if rule == "and_e1" else "right"
-            return (a if rule == "and_e1" else b), f"(@And.{field} {show(a)} {show(b)} {of})"
+            return (a if rule == "and_e1" else b), f"(@_root_.And.{field} {show(a)} {show(b)} {of})"
 
         if rule == "or_i1":
             a, of = self.proof(delta, gamma, node[2])
             b = node[3]
-            return table.make(("or", a, b)), f"(@Or.inl {show(a)} {show(b)} {of})"
+            return table.make(("or", a, b)), f"(@_root_.Or.inl {show(a)} {show(b)} {of})"
 
         if rule == "or_i2":
             a = node[2]
             b, of = self.proof(delta, gamma, node[3])
-            return table.make(("or", a, b)), f"(@Or.inr {show(a)} {show(b)} {of})"
+            return table.make(("or", a, b)), f"(@_root_.Or.inr {show(a)} {show(b)} {of})"
 
         if rule == "or_e":
             _, _, of_node, left_name, left_node, right_name, right_node = node
@@ -521,7 +529,7 @@ class _Writer:
             c, left = self.proof(delta, {**gamma, left_name: (a, depth)}, left_node)
             _, right = self.proof(delta, {**gamma, right_name: (b, depth)}, right_node)
             return c, (
-                f"(@Or.elim {show(a)} {show(b)} {show(c)} {of} "
+                f"(@_root_.Or.elim {show(a)} {show(b)} {show(c)} {of} "
                 f"(fun ({_hyp(left_name)} : {show(a)}) => {left}) "
                 f"(fun ({_hyp(right_name)} : {show(b)}) => {right}))"
             )
@@ -539,7 +547,7 @@ class _Writer:
         if rule == "false_e":
             _, of = self.proof(delta, gamma, node[2])
             goal = node[3]
-            return goal, f"(@False.elim {show(goal)} {of})"
+            return goal, f"(@_root_.False.elim {show(goal)} {of})"
 
         if rule == "all_i":
             _, _, sort, body_node = node
@@ -559,7 +567,7 @@ class _Writer:
             motive = self._lambda((sort,), delta, show(prop, (*delta, sort)))
             witness_text = self.term(witness, delta)
             return table.make(("exists", sort, prop)), (
-                f"(@Exists.intro {self._type(sort)} {motive} {witness_text} {of})"
+                f"(@_root_.Exists.intro {self._type(sort)} {motive} {witness_text} {of})"
             )
 
         if rule == "ex_e":
@@ -572,14 +580,14 @@ class _Writer:
             motive = self._lambda((sort,), delta, show(prop, inner))
             x = _var(len(delta))
             return conclusion, (
-                f"(@Exists.elim {self._type(sort)} {motive} {show(conclusion)} {of} "
+                f"(@_root_.Exists.elim {self._type(sort)} {motive} {show(conclusion)} {of} "
                 f"(fun ({x} : {self._type(sort)}) ({_hyp(name)} : {show(prop, inner)}) => {body}))"
             )
 
         if rule == "eq_refl":
             term = node[2]
             sort = self._type(self.sort_of(term, delta))
-            return table.make(("eq", term, term)), f"(@rfl {sort} {self.term(term, delta)})"
+            return table.make(("eq", term, term)), f"(@_root_.rfl {sort} {self.term(term, delta)})"
 
         if rule == "eq_e":
             _, _, eq_node, motive, of_node = node
@@ -589,7 +597,7 @@ class _Writer:
             _, of = self.proof(delta, gamma, of_node)
             motive_text = self._lambda((sort,), delta, show(motive, (*delta, sort)))
             return table.instantiate(motive, (right,)), (
-                f"(@Eq.subst {self._type(sort)} {motive_text} {self.term(left, delta)} "
+                f"(@_root_.Eq.subst {self._type(sort)} {motive_text} {self.term(left, delta)} "
                 f"{self.term(right, delta)} {eq} {of})"
             )
 
@@ -610,7 +618,9 @@ class _Writer:
                 elif self.params.get(key) == sorts:
                     args.append(_name(key))
                 else:
-                    args.append(self._lambda(sorts, delta, "True") if sorts else "True")
+                    args.append(
+                        self._lambda(sorts, delta, "_root_.True") if sorts else "_root_.True"
+                    )
             return table.substitute(statement, subst), _apply(_name(name), args)
 
         if rule == "def":  # the theorem written after the definition
@@ -626,14 +636,14 @@ class _Writer:
             conclusion = typedef_law(table, name, self.typedefs[name], rule, sigmas)
             names = [_var(len(delta) + i) for i in range(len(sigmas) + 2)]
             if rule == "typedef_pred":
-                lean = f"fun {names[0]} => Subtype.property {names[0]}"
+                lean = f"fun {names[0]} => _root_.Subtype.property {names[0]}"
             elif rule == "typedef_inj":
-                lean = f"fun {names[0]} {names[1]} h => Subtype.ext h"
+                lean = f"fun {names[0]} {names[1]} {_LIFT} => _root_.Subtype.ext {_LIFT}"
             else:  # T4: g s̄ = ⟨F s̄, h s̄⟩
                 f, s_names = names[0], names[1 : len(sigmas) + 1]
-                value, proof = _apply(f, s_names), _apply("h", s_names)
+                value, proof = _apply(f, s_names), _apply(_LIFT, s_names)
                 bound = f"fun {' '.join(s_names)} => " if s_names else ""
-                lean = f"fun {f} h => ⟨{bound}⟨{value}, {proof}⟩, {bound}rfl⟩"
+                lean = f"fun {f} {_LIFT} => ⟨{bound}⟨{value}, {proof}⟩, {bound}_root_.rfl⟩"
             return conclusion, f"(show {show(conclusion)} from {lean})"
 
         raise AssertionError(f"unhandled rule {rule!r}")

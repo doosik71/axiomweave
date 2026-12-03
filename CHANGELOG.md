@@ -4,6 +4,14 @@
 
 ## 미배포 (Unreleased)
 
+### 도구·언어 서버·명령행 견고성 (점검 보고 5단계)
+
+- 고친 결함: Windows의 VS Code가 보내는 `file:///d%3A/...` URI를 언어 서버가 파일로 읽지 못하던 문제. `file:` 이외의 스킴은 무시하고 UNC 경로를 처리한다. `axw lsp --policy extensional`로 외연 정책 파일도 검사한다 ([tooling-spec §4](docs/tooling-spec.md#4-언어-서버-lsp)).
+- 언어 서버가 잘못된 헤더·JSON이나 처리 중 예외로 끝나지 않고 오류로 답한다. `shutdown` 뒤의 요청은 거부하고, 다른 파일에 선언된 정리의 진단은 1행에 둔다.
+- `axw check --json`이 사용자 코드의 출력(`print(ctx)` 등)을 표준 오류로 보내 JSON만 표준 출력에 쓴다. 두 이름에 묶인 Theory는 한 번만 검사한다. 명령이 끝나면 `sys.path`를 되돌리고, `axw prove`는 바꾼 증명 함수를 되돌린다. 가져오기의 닫힘은 공유된 Theory를 한 번만 방문한다 (깊이 20의 다이아몬드에서 수백만 항목이던 문제). `axw export-lean --check`의 `lean` 실행에 시간 한도(600초)와 실행 오류 처리를 더하였다. `axw` 스크립트는 심링크를 따라간다.
+- Lean 내보내기: 생성하는 이름을 `«var:d»`, `«hyp:h»`, `«rec:ih»`로 바꾸어 사용자의 이름과 겹치지 않게 하고, 코어 상수에 `_root_.`을 붙여 같은 이름의 선언에 가려지지 않게 하였다 ([interop-spec §3.3](docs/interop-spec.md#33-이름)). 출력 텍스트가 바뀐다.
+- Jupyter: 미증명만 있는 검사 보고서의 머리를 `REJECTED`가 아니라 `UNPROVEN`으로 표시한다.
+
 ### L4/L4T 이론의 자동화와 그래프 (점검 보고 4단계)
 
 - 고친 결함: `hol`이나 `num.analysis`를 가져온 이론에서 `ctx.ring()`(λ항·명제 항), `ctx.prove()`(정리의 모양 비교), `ctx.search()`(명제로 쓴 항)가 예외로 끝나던 문제. 이런 항은 α-동치 키를 가진 원자로 다룬다. 검색은 함수 타입 안의 종 매개변수도 맞춘다.

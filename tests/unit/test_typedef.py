@@ -245,9 +245,9 @@ def test_lean_export_of_type_definitions(example: ModuleType, tmp_path: Path) ->
     path = example.thy.export(tmp_path / "td.axwp")
     export = export_lean(path.read_bytes(), EXTENSIONAL_AXIOMS)
     text = export.text
-    assert "abbrev «examples».«type_definitions».«Int» : Type :=\n  @Subtype" in text
+    assert "abbrev «examples».«type_definitions».«Int» : Type :=\n  @_root_.Subtype" in text
     assert "(«examples.type_definitions.add» :" in text  # a spec is a parameter
-    assert "Subtype.property" in text and "Subtype.ext" in text
+    assert "_root_.Subtype.property" in text and "_root_.Subtype.ext" in text
     assert "Classical" not in text
     lean = shutil.which("lean")
     if lean is None:

@@ -9,5 +9,14 @@ if ! command -v uv >/dev/null 2>&1; then
     exit 1
 fi
 
-project_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# Follow symbolic links (e.g. ~/.local/bin/axw -> <project>/axw) to the project folder.
+script=$0
+while [ -L "$script" ]; do
+    target=$(readlink -- "$script")
+    case $target in
+        /*) script=$target ;;
+        *) script=$(dirname -- "$script")/$target ;;
+    esac
+done
+project_dir=$(CDPATH= cd -- "$(dirname -- "$script")" && pwd)
 exec uv run --quiet --project "$project_dir" axw "$@"

@@ -281,6 +281,8 @@
 
 #### 5단계 — 도구·LSP·CLI 견고성 (P0-7, P2 보안·CLI, Lean 식별자) · 중
 
+> **완료 (2026-12-03):** Lean의 생성 이름은 AxiomWeave 이름에 없는 `:`을 넣어(`«var:d»`, `«hyp:h»`) 겹칠 수 없게 하고, 코어 상수는 `_root_.`으로 한정하였다 (명세 interop-spec §3.3·§3.5 개정, 실제 `lean`으로 두 재현을 확인). `sys.path`는 증명 함수가 실행 중에 사용자 모듈을 가져올 수 있으므로 불러온 직후가 아니라 명령이 끝날 때 되돌린다. `axw` 스크립트의 심링크 처리는 이 환경(Windows)에서 심링크를 만들 수 없어 실제로 확인하지 못했다 (직접 실행과 `sh -n` 구문 검사만 확인). 회귀 테스트는 `tests/unit/test_tooling_robustness.py`이다.
+
 - `lsp.uri_to_path`: Windows 드라이브(`/d%3A/`), UNC, `file` 이외 스킴을 처리한다. `axw lsp --policy`를 더해 `axw check`에 전달한다.
 - `axw check --json`: 사용자 코드를 불러오고 검사하는 동안 표준 출력을 표준 오류로 돌린다.
 - LSP: `Content-Length` 검증, 메시지마다 예외 처리, `shutdown` 뒤 요청 거부(`InvalidRequest`), 다른 파일의 진단은 1행에 둔다.

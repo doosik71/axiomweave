@@ -69,7 +69,13 @@ def report_html(report: Any) -> str:
     for issue in report.rejected:
         note = escape(f"{issue.kind}: " + str(issue.diagnostic).splitlines()[0])
         rows.append([code(issue.name), badge("REJECTED"), "", note])
-    title = f"theory {escape(report.theory)}: {badge('VERIFIED' if report.ok else 'REJECTED')}"
+    if report.ok:
+        overall = "VERIFIED"
+    elif report.rejected or any(r.status.value == "REJECTED" for r in report.results):
+        overall = "REJECTED"
+    else:
+        overall = "UNPROVEN"  # only open proofs: shown as such, not as a rejection
+    title = f"theory {escape(report.theory)}: {badge(overall)}"
     return section(title, table(("theorem", "status", "axioms", "diagnostics"), rows))
 
 

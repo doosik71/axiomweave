@@ -11,10 +11,12 @@ dependencies and `axw prove` closes unproven theorems with `ctx.prove()`
 """
 
 import argparse
+import contextlib
 import importlib.util
 import shutil
 import subprocess
 import sys
+import traceback  # imported before any user directory is on sys.path
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
@@ -22,6 +24,14 @@ from typing import Any
 
 
 def main(argv: list[str] | None = None) -> int:
+    saved = list(sys.path)  # user folders added while loading proof files
+    try:
+        return _main(argv)
+    finally:
+        sys.path[:] = saved
+
+
+def _main(argv: list[str] | None) -> int:
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
@@ -83,7 +93,15 @@ def main(argv: list[str] | None = None) -> int:
     graph.add_argument("--format", choices=("text", "dot", "json"), default="text")
     graph.add_argument("-o", "--output", type=Path, help="write the graph to a file")
     graph.add_argument("--why", nargs=2, metavar=("THEOREM", "TARGET"))
-    commands.add_parser("lsp", help="run the language server on stdin/stdout (tooling-spec §4)")
+    lsp = commands.add_parser(
+        "lsp", help="run the language server on stdin/stdout (tooling-spec §4)"
+    )
+    lsp.add_argument(
+        "--policy",
+        choices=("standard", "extensional"),
+        default="standard",
+        help="axiom policy of the checks it runs (as axw check --policy)",
+    )
     for sub in (verify, export, graph):
         sub.add_argument(
             "--allow",
@@ -109,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "lsp":
         from axiomweave.interfaces.lsp import main as lsp_main
 
-        return lsp_main()
+        return lsp_main(args.policy)
     allowed = _allowed(getattr(args, "policy", "standard"))
     if args.command == "check" and args.json:
         return _check_json(args.file, allowed)
@@ -157,8 +175,6 @@ def _load_module(path: Path) -> ModuleType:
     try:
         return _import(path)
     except Exception as exc:  # any failure of user code is reported
-        import traceback
-
         target = str(path.resolve()).lower()
         frames = [
             f
@@ -174,7 +190,9 @@ def _import(path: Path) -> ModuleType:
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, str(path.resolve().parent))
+    folder = str(path.resolve().parent)
+    if folder not in sys.path:  # main() restores sys.path when the command ends
+        sys.path.insert(0, folder)
     spec.loader.exec_module(module)
     return module
 
@@ -189,12 +207,7 @@ def _allowed(policy: str) -> list[str] | None:
 
 
 def _check(path: Path, allowed: list[str] | None = None) -> int:
-    from axiomweave.language.theory import Theory
-
-    module = _load_module(path)
-    theories = [v for v in vars(module).values() if isinstance(v, Theory)]
-    imported = {id(t) for theory in theories for t in _imports_closure(theory)}
-    roots = [t for t in theories if id(t) not in imported]
+    roots = _roots(path)
     if not roots:
         print(f"{path}: no Theory objects found", file=sys.stderr)
         return 1
@@ -210,7 +223,7 @@ def _check_json(path: Path, allowed: list[str] | None = None) -> int:
     """`axw check --json` (tooling-spec §4.3): the results of every root theory."""
     import json
 
-    from axiomweave.language.theory import Theorem, Theory
+    from axiomweave.language.theory import Theorem
 
     def location(text: str | None) -> tuple[str | None, int | None]:
         if not text:
@@ -220,65 +233,65 @@ def _check_json(path: Path, allowed: list[str] | None = None) -> int:
 
     result: dict[str, object] = {"file": str(path), "error": None, "theories": []}
     ok = False
-    try:
-        module = _load_module(path)
-    except _LoadError as exc:
-        result["error"] = {"message": str(exc), "line": exc.line}
-    else:
-        theories = [v for v in vars(module).values() if isinstance(v, Theory)]
-        imported = {id(t) for theory in theories for t in _imports_closure(theory)}
-        roots = [t for t in theories if id(t) not in imported]
-        ok = bool(roots)
-        entries = []
-        for theory in roots:
-            report = theory.check(allowed)
-            ok = ok and report.ok
-            handles = {d.name: d for d in theory.environment() if isinstance(d, Theorem)}
-            theorems = []
-            for r in report.results:
-                source = handles[r.name].source if r.name in handles else None
-                diagnostics = []
-                for d in r.diagnostics:
-                    file, line = location(d.location)
-                    diagnostics.append(
+    # print() in the user's file must not mix with the JSON on stdout (tooling-spec §4.3)
+    with contextlib.redirect_stdout(sys.stderr):
+        try:
+            module = _load_module(path)
+        except _LoadError as exc:
+            result["error"] = {"message": str(exc), "line": exc.line}
+        else:
+            roots = _root_theories(module)
+            ok = bool(roots)
+            entries = []
+            for theory in roots:
+                report = theory.check(allowed)
+                ok = ok and report.ok
+                handles = {d.name: d for d in theory.environment() if isinstance(d, Theorem)}
+                theorems = []
+                for r in report.results:
+                    source = handles[r.name].source if r.name in handles else None
+                    diagnostics = []
+                    for d in r.diagnostics:
+                        file, line = location(d.location)
+                        diagnostics.append(
+                            {
+                                "stage": d.stage,
+                                "message": d.message,
+                                "code": d.code,
+                                "file": file,
+                                "line": line,
+                                "goals": d.goals,
+                            }
+                        )
+                    theorems.append(
                         {
-                            "stage": d.stage,
-                            "message": d.message,
-                            "code": d.code,
-                            "file": file,
-                            "line": line,
-                            "goals": d.goals,
+                            "name": r.name,
+                            "status": r.status.value,
+                            "axioms": sorted(r.axioms or ()),
+                            "file": source[0] if source else None,
+                            "line": source[1] if source else None,
+                            "diagnostics": diagnostics,
                         }
                     )
-                theorems.append(
+                rejected = [
                     {
-                        "name": r.name,
-                        "status": r.status.value,
-                        "axioms": sorted(r.axioms or ()),
-                        "file": source[0] if source else None,
-                        "line": source[1] if source else None,
-                        "diagnostics": diagnostics,
+                        "name": issue.name,
+                        "kind": issue.kind,
+                        "stage": issue.diagnostic.stage,
+                        "message": issue.diagnostic.message,
+                        "code": issue.diagnostic.code,
+                    }
+                    for issue in report.rejected
+                ]
+                entries.append(
+                    {
+                        "theory": theory.name,
+                        "ok": report.ok,
+                        "theorems": theorems,
+                        "rejected": rejected,
                     }
                 )
-            rejected = [
-                {
-                    "name": issue.name,
-                    "kind": issue.kind,
-                    "stage": issue.diagnostic.stage,
-                    "message": issue.diagnostic.message,
-                    "code": issue.diagnostic.code,
-                }
-                for issue in report.rejected
-            ]
-            entries.append(
-                {
-                    "theory": theory.name,
-                    "ok": report.ok,
-                    "theorems": theorems,
-                    "rejected": rejected,
-                }
-            )
-        result["theories"] = entries
+            result["theories"] = entries
     print(json.dumps(result, ensure_ascii=False))
     return 0 if ok else 1
 
@@ -306,10 +319,17 @@ def _search(path: Path, words: list[str]) -> int:
 
 def _roots(path: Path) -> list[Any]:
     """The top-level theories of a file that no other top-level theory imports."""
+
+    return _root_theories(_load_module(path))
+
+
+def _root_theories(module: ModuleType) -> list[Any]:
     from axiomweave.language.theory import Theory
 
-    module = _load_module(path)
-    theories = [v for v in vars(module).values() if isinstance(v, Theory)]
+    theories: list[Theory] = []
+    for value in vars(module).values():  # one Theory bound to two names counts once
+        if isinstance(value, Theory) and all(value is not t for t in theories):
+            theories.append(value)
     imported = {id(t) for theory in theories for t in _imports_closure(theory)}
     return [t for t in theories if id(t) not in imported]
 
@@ -369,10 +389,14 @@ def _prove(path: Path, allowed: list[str] | None = None) -> int:
                 decl._proof = automatic(decl)
                 attempted.append(decl)
     ok = True
-    for theory in roots:
-        report = theory.check(allowed)
-        print(report)
-        ok = ok and report.ok
+    try:
+        for theory in roots:
+            report = theory.check(allowed)
+            print(report)
+            ok = ok and report.ok
+    finally:
+        for decl in attempted:  # leave the (possibly imported) theorems as they were
+            decl._proof = None
     for decl in attempted:
         print(f"{'found' if decl.name in found else 'open':<6} {decl.name}")
     return 0 if ok else 1
@@ -472,14 +496,21 @@ def _bench(
     return 1 if found else 0
 
 
+LEAN_TIMEOUT = 600  # seconds for one `lean` run of axw export-lean --check
+
+
 def _imports_closure(theory: object) -> list[object]:
     from axiomweave.language.theory import Theory
 
     assert isinstance(theory, Theory)
     result: list[object] = []
+    seen: set[int] = set()
     pending = list(theory.imports)
     while pending:
         current = pending.pop()
+        if id(current) in seen:  # a theory imported along two paths is visited once
+            continue
+        seen.add(id(current))
         result.append(current)
         pending.extend(current.imports)
     return result
@@ -582,23 +613,32 @@ def _export_lean(path: Path, output: Path, policy: dict[str, str], check: bool) 
     if lean is None:
         print("lean      skipped (`lean` not found)")
         return 3
-    version = subprocess.run(
-        [lean, "--version"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    print(f"lean      {version.stdout.strip()}")
-    checked = subprocess.run(
-        [lean, str(output)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
+    try:
+        version = subprocess.run(
+            [lean, "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=LEAN_TIMEOUT,
+        )
+        print(f"lean      {version.stdout.strip()}")
+        checked = subprocess.run(
+            [lean, str(output)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=LEAN_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"lean      FAILED (no answer within {LEAN_TIMEOUT} s)")
+        return 1
+    except OSError as exc:
+        print(f"lean      FAILED ({exc})")
+        return 1
     if checked.returncode != 0:
         print(checked.stdout + checked.stderr, end="")
         print("lean      FAILED")

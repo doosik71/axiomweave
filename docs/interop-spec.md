@@ -29,8 +29,8 @@
 | 증명 변환           | 도출 트리의 각 노드를 명시적 Lean 항으로 옮긴다. 모든 암묵 인자를 `@`로 채운다.   | Lean의 추론(elaboration)에 의존하지 않아 불일치의 원인이 분명하다.             |
 | 스키마 변수         | 정리와 공리의 스키마 변수는 Lean 정리의 명시적 매개변수가 된다.                   | $\mathrm{Thm}$/$\mathrm{Ax}$ 인스턴스화가 함수 적용이 된다.                    |
 | 종·상수·사용자 공리 | Lean `axiom` 선언으로 옮긴다.                                                     | 의미를 고정하지 않는 선언이라는 점이 같다.                                     |
-| 표준 공리           | Lean 코어의 정의로 **증명**한다 (`classical.em`, `arith.*`).                      | 표준 공리가 Lean의 표준 의미에서 참임을 함께 검사한다.                         |
-| 결과의 지위         | 교차 검증 결과는 보고서에만 기록한다. 검증 상태와 의존 공리 집합은 바뀌지 않는다. | 원칙 1.                                                                        |
+| 표준 공리 | Lean 코어의 정의로 **증명**한다 (`classical.em`, `arith.*`). | 표준 공리가 Lean의 표준 의미에서 참임을 함께 검사한다. |
+| --------- | ------------------------------------------------------------ | ------------------------------------------------------ |
 
 ## 3. Lean 4 내보내기
 
@@ -56,32 +56,36 @@ set_option autoImplicit false
 
 ### 3.3. 이름
 
-| 대상                  | Lean 표기                                                                         |
-| --------------------- | --------------------------------------------------------------------------------- |
-| 선언 이름 `a.b.c`     | 각 성분을 `«…»`로 감싼 `«a».«b».«c»`                                              |
-| 스키마 변수 `P`       | `«P»`                                                                             |
-| 가정 이름 `h`         | `«h_h»` (가정 이름에 `h_` 접두사. 생성된 변수 이름 `x0`, `x1`, …과 겹치지 않는다) |
-| 속박 변수 (de Bruijn) | 바인더가 놓인 깊이 $d$ (바깥에서 0부터)에 따라 `x0`, `x1`, …                      |
+| 대상                       | Lean 표기                                                                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 선언 이름 `a.b.c`          | 각 성분을 `«…»`로 감싼 `«a».«b».«c»`                                                                                         |
+| 스키마 변수 `P`            | `«P»`                                                                                                                        |
+| 가정 이름 `h`              | `«hyp:h»`                                                                                                                    |
+| 속박 변수 (de Bruijn)      | 바인더가 놓인 깊이 $d$ (바깥에서 0부터)에 따라 `«var:0»`, `«var:1»`, …                                                       |
+| 변환이 만드는 그 밖의 이름 | 원시 재귀의 귀납 가정 `«rec:ih»`, T4 증명의 가정 `«hyp:lift»`                                                                |
+| Lean 코어의 이름           | `_root_.`을 붙인다: `_root_.False`, `_root_.True`, `@_root_.Eq`, `@_root_.And.intro`, `@_root_.rfl`, `_root_.Subtype.val` 등 |
 
 - 모든 이름 성분을 `«…»`로 감싸므로 Lean 예약어(`at`, `fun`, `example` 등)와 충돌하지 않는다.
 - 선언은 루트 이름공간에 둔다. `arith.Nat` 같은 이름은 `«arith».«Nat»`이며 Lean의 `Nat`과 다른 이름이다 (표준 대응은 §3.6에서 정의로 연결한다).
-- 스키마 변수 이름이 `x0`처럼 생성된 이름과 같으면 Lean에서 가려질(shadowing) 수 있다. 이 경우 Lean이 파일을 거부할 수는 있으나 잘못된 증명을 수락하지는 않는다. Lean은 내보낸 명제 자체에 대해 증명을 검사하기 때문이다.
+- 변환이 만드는 이름에는 `:`이 들어 있다. AxiomWeave의 이름(스키마 변수, 가정, 선언)에는 `:`이 없으므로, 사용자의 이름이 생성된 이름을 가리거나 생성된 이름에 가려지지 않는다.
+- Lean은 선언 `«a».«b».«c»`의 본문에서 이름공간 `a.b`를 연다. 그래서 사용자가 `rfl`, `Eq`, `True` 같은 이름의 선언을 두면 같은 이름의 코어 상수가 가려진다. 코어 상수는 모두 `_root_.`을 붙여 쓴다. `∀`, `∃`, `∧`, `∨`, `→` 표기는 Lean이 위생적으로(hygienic) 풀므로 그대로 쓴다.
+- 어느 경우에도 이름이 가려지면 Lean이 파일을 거부할 수는 있으나 잘못된 증명을 수락하지는 않는다. Lean은 내보낸 명제 자체에 대해 증명을 검사하기 때문이다.
 
 ### 3.4. 명제와 항
 
 | AxiomWeave                                   | Lean 4                                         |
 | -------------------------------------------- | ---------------------------------------------- |
-| $\bot$                                       | `False`                                        |
+| $\bot$                                       | `_root_.False`                                 |
 | $A \land B$                                  | `(A ∧ B)`                                      |
 | $A \lor B$                                   | `(A ∨ B)`                                      |
 | $A \to B$                                    | `(A → B)`                                      |
 | 원자 $P$, 스키마 술어 $P(t_1, …)$            | `«P»`, `(«P» t₁ …)`                            |
 | 술어 기호 $p(t_1, …)$, 함수 기호 $f(t_1, …)$ | `(p t₁ …)`, `(f t₁ …)`, 인자가 없으면 `p`, `f` |
-| $\forall x{:}S.\, A$                         | `(∀ (xd : S), A)`                              |
-| $\exists x{:}S.\, A$                         | `(∃ (xd : S), A)`                              |
-| $t =_S u$                                    | `(@Eq S t u)`                                  |
+| $\forall x{:}S.\, A$                         | `(∀ («var:d» : S), A)`                         |
+| $\exists x{:}S.\, A$                         | `(∃ («var:d» : S), A)`                         |
+| $t =_S u$                                    | `(@_root_.Eq S t u)`                           |
 
-- 축약 표기는 커널 입력에 없으므로 내보내지 않는다. $\lnot A$는 `(A → False)`로 나타난다.
+- 축약 표기는 커널 입력에 없으므로 내보내지 않는다. $\lnot A$는 `(A → _root_.False)`로 나타난다.
 - 모든 복합 명제와 적용을 괄호로 감싼다. 연산자 우선순위에 의존하지 않는다.
 
 ### 3.5. 선언과 증명
@@ -98,31 +102,31 @@ set_option autoImplicit false
 - 매개변수 $P_i$는 명제의 스키마 변수이며, 명제에 처음 나타나는 순서로 나열한다. 타입 $\tau_i$는 인자가 없으면 `Prop`, 있으면 `S₁ → … → Prop`이다.
 - L2S 선언의 종 매개변수 $\alpha_j$([kernel-spec.md §16](kernel-spec.md#16-단편-l2s-종-매개변수))는 스키마 변수보다 앞에 `(α : Type)` 인자로 둔다. 참조 노드의 `sorts`는 그 인자에 종을 적용하는 것으로 옮긴다: `(n S₁ … a₁ …)`.
 - 표준 공리는 §3.6의 대응을 쓰며 `axiom`으로 내보내지 않는다.
-- **정의** ([kernel-spec.md §18](kernel-spec.md#18-단편-l2d-정의)): 명시 정의 $f(\bar{x}) = t$는 `noncomputable def f (x0 : S₁) … : R := t`로, 원시 재귀 정의는 마지막 인자에 대한 `Nat.rec`로 옮긴다: `noncomputable def f (x0 : S₁) … (xm : Nat) : R := @_root_.Nat.rec (fun _ => R) g (fun (xm : Nat) (ih : R) => h') xm`. $h'$는 $h$에서 재귀 호출 $f(\bar{x}, n)$을 `ih`로 바꾼 것이다. 정의 뒤에 정의 명제를 `theorem f._def : D_f`로 쓰며, `arith.zero`, `arith.succ`가 `Nat.zero`, `Nat.succ`의 `abbrev`이므로 증명은 각 등식의 `rfl`이다. 참조 노드 `def f`는 `f._def`로 옮긴다.
+- **정의** ([kernel-spec.md §18](kernel-spec.md#18-단편-l2d-정의)): 명시 정의 $f(\bar{x}) = t$는 `noncomputable def f («var:0» : S₁) … : R := t`로, 원시 재귀 정의는 마지막 인자에 대한 `Nat.rec`로 옮긴다: `noncomputable def f («var:0» : S₁) … («var:m» : Nat) : R := @_root_.Nat.rec (fun _ => R) g (fun («var:m» : Nat) («rec:ih» : R) => h') «var:m»`. $h'$는 $h$에서 재귀 호출 $f(\bar{x}, n)$을 `«rec:ih»`로 바꾼 것이다. 정의 뒤에 정의 명제를 `theorem f._def : D_f`로 쓰며, `arith.zero`, `arith.succ`가 `Nat.zero`, `Nat.succ`의 `abbrev`이므로 증명은 각 등식의 `rfl`이다. 참조 노드 `def f`는 `f._def`로 옮긴다.
 - 정의의 Lean 변환은 Lean 4.36.0으로 교차 검증하였다: 예제 `examples/arithmetic/functions.py`의 인증서(선언 107개, `fact`·`pow` 정의와 `arith.function`의 정리 포함)를 `axw export-lean --check`가 받아들인다. `tests/unit/test_definitions.py`도 `lean`이 있으면 생성한 파일을 컴파일한다.
 
 **증명 노드** ($\llbracket\cdot\rrbracket$, 각 노드의 결론과 전제 명제는 §3.1의 재계산으로 얻는다)
 
-| 노드                                       | Lean 항                                                                            |
-| ------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `hyp h`                                    | `«h_h»`                                                                            |
-| `and_i` ($A$, $B$)                         | `(@And.intro A B ⟦left⟧ ⟦right⟧)`                                                  |
-| `and_e1`, `and_e2` ($A \land B$)           | `(@And.left A B ⟦of⟧)`, `(@And.right A B ⟦of⟧)`                                    |
-| `or_i1`, `or_i2` ($A \lor B$)              | `(@Or.inl A B ⟦of⟧)`, `(@Or.inr A B ⟦of⟧)`                                         |
-| `or_e` ($A \lor B$, 결론 $C$)              | `(@Or.elim A B C ⟦of⟧ (fun («h_h₁» : A) => ⟦left⟧) (fun («h_h₂» : B) => ⟦right⟧))` |
-| `imp_i h : A`                              | `(fun («h_h» : A) => ⟦body⟧)`                                                      |
-| `imp_e`                                    | `(⟦fn⟧ ⟦arg⟧)`                                                                     |
-| `false_e` (결론 $A$)                       | `(@False.elim A ⟦of⟧)`                                                             |
-| `all_i S`                                  | `(fun (xd : S) => ⟦body⟧)`                                                         |
-| `all_e t`                                  | `(⟦of⟧ t)`                                                                         |
-| `ex_i` ($S$, $\lambda x.\, A$, $t$)        | `(@Exists.intro S (fun (xd : S) => A) t ⟦of⟧)`                                     |
-| `ex_e h` ($S$, $\lambda x.\, A$, 결론 $C$) | `(@Exists.elim S (fun (xd : S) => A) C ⟦of⟧ (fun (xd : S) («h_h» : A) => ⟦body⟧))` |
-| `eq_refl t` ($S$)                          | `(@rfl S t)`                                                                       |
-| `eq_e` ($t =_S u$, 동기 $\lambda x.\, M$)  | `(@Eq.subst S (fun (xd : S) => M) t u ⟦eq⟧ ⟦of⟧)`                                  |
-| `thm n σ`, `ax n σ`                        | `(n a₁ …)`: $a_i$는 $n$의 매개변수 $P_i$에 대한 $\sigma(P_i)$                      |
+| 노드                                       | Lean 항                                                                                               |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `hyp h`                                    | `«hyp:h»`                                                                                             |
+| `and_i` ($A$, $B$)                         | `(@_root_.And.intro A B ⟦left⟧ ⟦right⟧)`                                                              |
+| `and_e1`, `and_e2` ($A \land B$)           | `(@_root_.And.left A B ⟦of⟧)`, `(@_root_.And.right A B ⟦of⟧)`                                         |
+| `or_i1`, `or_i2` ($A \lor B$)              | `(@_root_.Or.inl A B ⟦of⟧)`, `(@_root_.Or.inr A B ⟦of⟧)`                                              |
+| `or_e` ($A \lor B$, 결론 $C$)              | `(@_root_.Or.elim A B C ⟦of⟧ (fun («hyp:h₁» : A) => ⟦left⟧) (fun («hyp:h₂» : B) => ⟦right⟧))`         |
+| `imp_i h : A`                              | `(fun («hyp:h» : A) => ⟦body⟧)`                                                                       |
+| `imp_e`                                    | `(⟦fn⟧ ⟦arg⟧)`                                                                                        |
+| `false_e` (결론 $A$)                       | `(@_root_.False.elim A ⟦of⟧)`                                                                         |
+| `all_i S`                                  | `(fun («var:d» : S) => ⟦body⟧)`                                                                       |
+| `all_e t`                                  | `(⟦of⟧ t)`                                                                                            |
+| `ex_i` ($S$, $\lambda x.\, A$, $t$)        | `(@_root_.Exists.intro S (fun («var:d» : S) => A) t ⟦of⟧)`                                            |
+| `ex_e h` ($S$, $\lambda x.\, A$, 결론 $C$) | `(@_root_.Exists.elim S (fun («var:d» : S) => A) C ⟦of⟧ (fun («var:d» : S) («hyp:h» : A) => ⟦body⟧))` |
+| `eq_refl t` ($S$)                          | `(@_root_.rfl S t)`                                                                                   |
+| `eq_e` ($t =_S u$, 동기 $\lambda x.\, M$)  | `(@_root_.Eq.subst S (fun («var:d» : S) => M) t u ⟦eq⟧ ⟦of⟧)`                                         |
+| `thm n σ`, `ax n σ`                        | `(n a₁ …)`: $a_i$는 $n$의 매개변수 $P_i$에 대한 $\sigma(P_i)$                                         |
 
-- `xd`는 그 바인더의 깊이에 따른 이름이다 (§3.3).
-- `thm`/`ax`의 치환 값은 인자가 없으면 명제, 있으면 `(fun (xd : S₁) … => B)`이다. 치환에 없는 스키마 변수 $P_i$는 그대로 전달한다. 그 $P_i$가 현재 정리의 매개변수가 아니면 (증명 안에서만 나타나는 스키마 변수), 증명 전체에서 일관되게 `True` (인자가 있으면 `fun … => True`)로 대체한다. 도출은 균일 치환에 대해 닫혀 있으므로 이 대체는 증명의 타당성을 바꾸지 않는다 ([logic-spec.md §10](logic-spec.md#10-메타-성질)).
+- `«var:d»`는 그 바인더의 깊이 $d$에 따른 이름이다 (§3.3).
+- `thm`/`ax`의 치환 값은 인자가 없으면 명제, 있으면 `(fun («var:d» : S₁) … => B)`이다. 치환에 없는 스키마 변수 $P_i$는 그대로 전달한다. 그 $P_i$가 현재 정리의 매개변수가 아니면 (증명 안에서만 나타나는 스키마 변수), 증명 전체에서 일관되게 `True` (인자가 있으면 `fun … => True`)로 대체한다. 도출은 균일 치환에 대해 닫혀 있으므로 이 대체는 증명의 타당성을 바꾸지 않는다 ([logic-spec.md §10](logic-spec.md#10-메타-성질)).
 
 ### 3.6. 표준 공리의 Lean 대응
 
@@ -130,9 +134,9 @@ set_option autoImplicit false
 
 | AxiomWeave                               | Lean 대응                                                                                                     |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `classical.em`                           | `theorem «classical».«em» («P» : Prop) : («P» ∨ («P» → False)) := Classical.em «P»`                           |
-| `sort arith.Nat`                         | `abbrev «arith».«Nat» : Type := Nat`                                                                          |
-| `const arith.zero`, `succ`, `add`, `mul` | `Nat.zero`, `Nat.succ`, `Nat.add`, `Nat.mul`로 정의한 `def` (`abbrev`)                                        |
+| `classical.em`                           | `theorem «classical».«em» («P» : Prop) : («P» ∨ («P» → _root_.False)) := _root_.Classical.em «P»`             |
+| `sort arith.Nat`                         | `abbrev «arith».«Nat» : Type := _root_.Nat`                                                                   |
+| `const arith.zero`, `succ`, `add`, `mul` | `_root_.Nat.zero`, `_root_.Nat.succ`, `_root_.Nat.add`, `_root_.Nat.mul`로 정의한 `def` (`abbrev`)            |
 | `arith.*` 공리 7개                       | 위 정의 아래에서 Lean 코어로 증명한 `theorem`. 증명 항은 변환기가 정하며, 대상 Lean 버전에서 검사되어야 한다. |
 
 - 수락된 `arith.*` 표준 공리가 번들에 하나라도 있으면 `arith.Nat`과 네 상수는 `axiom`이 아니라 위 정의로 내보낸다. 번들의 해당 `sort`/`const` 선언은 인자·결과 종이 표준과 같을 때만 이 정의로 대체된다.
@@ -179,16 +183,17 @@ set_option autoImplicit false
 ```lean
 theorem «demo».«logic».«imp_trans» («P» : Prop) («Q» : Prop) («R» : Prop) :
     ((«P» → «Q») → ((«Q» → «R») → («P» → «R»))) :=
-  (fun («h_h1» : («P» → «Q»)) => (fun («h_h2» : («Q» → «R»)) => (fun («h_h3» : «P») =>
-    («h_h2» («h_h1» «h_h3»)))))
+  (fun («hyp:h1» : («P» → «Q»)) => (fun («hyp:h2» : («Q» → «R»)) => (fun («hyp:h3» : «P») =>
+    («hyp:h2» («hyp:h1» «hyp:h3»)))))
 
 axiom «demo».«fol».«U» : Type
 
 theorem «demo».«fol».«all_and_left» («P» : «demo».«fol».«U» → Prop) («Q» : «demo».«fol».«U» → Prop) :
-    ((∀ (x0 : «demo».«fol».«U»), ((«P» x0) ∧ («Q» x0))) → (∀ (x0 : «demo».«fol».«U»), («P» x0))) :=
-  (fun («h_h1» : (∀ (x0 : «demo».«fol».«U»), ((«P» x0) ∧ («Q» x0)))) =>
-    (fun (x0 : «demo».«fol».«U») =>
-      (@And.left («P» x0) («Q» x0) («h_h1» x0))))
+    ((∀ («var:0» : «demo».«fol».«U»), ((«P» «var:0») ∧ («Q» «var:0»))) →
+      (∀ («var:0» : «demo».«fol».«U»), («P» «var:0»))) :=
+  (fun («hyp:h1» : (∀ («var:0» : «demo».«fol».«U»), ((«P» «var:0») ∧ («Q» «var:0»)))) =>
+    (fun («var:0» : «demo».«fol».«U») =>
+      (@_root_.And.left («P» «var:0») («Q» «var:0») («hyp:h1» «var:0»))))
 ```
 
 ### 3.9. 검증 환경과 첫 교차 검증
@@ -251,17 +256,17 @@ L4 인증서의 변환과 공리 의존성 확인은 [language-spec.md §18.8](l
 
 > **상태:** 확정 · 구현됨 (M12b). [logic-spec.md §19.10](logic-spec.md#1910-lean-변환)의 변환을 구현한다.
 
-| L4T                                    | Lean 4                                                                                 |
-| -------------------------------------- | -------------------------------------------------------------------------------------- |
-| `typedef T over τ by P`                | `abbrev T (명세 매개변수) : Type := @Subtype τ P`                                      |
-| 타입 `T`                               | `(T c₁ hc₁ … cⱼ hcⱼ)`: `T` 앞의 명세 매개변수를 적용한다                               |
-| $\mathrm{rep}_T(t, \bar x)$            | `(Subtype.val t x̄)`                                                                    |
-| T1 참조                                | `(show T1 from fun x => Subtype.property x)`                                           |
-| T2 참조                                | `(show T2 from fun x y h => Subtype.ext h)` (η로 `rep t`와 `t.val`이 같다)             |
-| T4 참조 ($\sigma_1, \ldots, \sigma_k$) | `(show T4 from fun F h => ⟨fun s̄ => ⟨F s̄, h s̄⟩, fun s̄ => rfl⟩)`                        |
-| `spec c by e`                          | 주석 한 줄. `c`와 법칙은 그 뒤 모든 선언의 매개변수 `(«c» : σ) («c.law» : Q c)`가 된다 |
-| `c`의 사용, `spec` 참조                | 매개변수 `«c»`, `«c.law»`                                                              |
-| 뒤의 정의·정리·공리의 참조             | 선언 이름에 그 선언 앞의 명세 매개변수를 적용한다                                      |
+| L4T                                    | Lean 4                                                                                                            |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `typedef T over τ by P`                | `abbrev T (명세 매개변수) : Type := @_root_.Subtype τ P`                                                          |
+| 타입 `T`                               | `(T c₁ hc₁ … cⱼ hcⱼ)`: `T` 앞의 명세 매개변수를 적용한다                                                          |
+| $\mathrm{rep}_T(t, \bar x)$            | `(_root_.Subtype.val t x̄)`                                                                                       |
+| T1 참조                                | `(show T1 from fun «var:d» => _root_.Subtype.property «var:d»)`                                                   |
+| T2 참조                                | `(show T2 from fun «var:d» «var:d+1» «hyp:lift» => _root_.Subtype.ext «hyp:lift»)` (η로 `rep t`와 `t.val`이 같다) |
+| T4 참조 ($\sigma_1, \ldots, \sigma_k$) | `(show T4 from fun F «hyp:lift» => ⟨fun s̄ => ⟨F s̄, «hyp:lift» s̄⟩, fun s̄ => _root_.rfl⟩)`                      |
+| `spec c by e`                          | 주석 한 줄. `c`와 법칙은 그 뒤 모든 선언의 매개변수 `(«c» : σ) («c.law» : Q c)`가 된다                            |
+| `c`의 사용, `spec` 참조                | 매개변수 `«c»`, `«c.law»`                                                                                         |
+| 뒤의 정의·정리·공리의 참조             | 선언 이름에 그 선언 앞의 명세 매개변수를 적용한다                                                                 |
 
 - 명세 매개변수는 명세가 나온 뒤의 `typedef`, 정의(`._def` 정리 포함), 공리, 정리에 모두 붙는다. 쓰지 않는 매개변수도 붙이므로 참조할 때 넘길 인자가 선언 순서만으로 정해진다.
 - `Classical.choose`, `Classical.choice`를 쓰지 않는다. `#print axioms` 대조는 L4와 같고, 명세 매개변수는 Lean의 공리가 아니므로 의존 공리에 나타나지 않는다.
