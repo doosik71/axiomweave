@@ -13,8 +13,8 @@
 
 > **개발 상태:** Alpha · v0.8.0 (2026-12-02). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
 >
-> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D, 고차 논리 L4, 타입 정의와 상수 명세 L4T), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`, 소인수의 중복도 `arith.factor`, 산술의 기본 정리 `arith.fta`, 외연성 `hol`, 함수 `hol.function`, 술어 집합 `hol.set`, 고차 귀납 `hol.nat`, 정수 `num.int`, 유리수 `num.rat`), CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시, 언어 서버).
-> - **목표 명세(미구현):** 4.2–4.3의 실수 이론 예시, 고차 논리 등 로드맵의 Long-term 항목.
+> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D, 고차 논리 L4, 타입 정의와 상수 명세 L4T), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`, 소인수의 중복도 `arith.factor`, 산술의 기본 정리 `arith.fta`, 외연성 `hol`, 함수 `hol.function`, 술어 집합 `hol.set`, 고차 귀납 `hol.nat`, 정수 `num.int`, 유리수 `num.rat`, 데데킨트 실수 `num.real`, 기초 해석학 `num.analysis`), 수 표기(`+ - * < <=`)와 수 체계별 `ring`, 선형 산술 `linarith`, CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시와 증명 과정의 수식 표시, 언어 서버), 튜토리얼 노트북([docs/tutorial/](docs/tutorial/)).
+> - **다음 단계(미구현):** 대수 구조(M13), 귀납적 자료형과 다형성(M14), 신뢰 기반 강화(M15), 급수와 오일러 공식(M16) ([docs/roadmap.md](docs/roadmap.md)).
 
 ## Quick Start
 
@@ -185,7 +185,7 @@ def prove_binomial(ctx):
     ctx.ring()
 ```
 
-정리의 변수는 `ForAll`로 양화하고, 라이브러리 정리는 `ctx.thm(sq_nonneg)`로 가져와 `ctx.spec`으로 인스턴스화한다. `ctx.ring()`은 `Nat`, `Int`, `Rat`, `Real`의 환 항등식을 각 수 체계의 검증된 법칙으로 증명한다. 전체 예제는 [examples/numbers/notation.py](examples/numbers/notation.py)이다. 매개변수를 받는 정리 선언(`def thm(x: Real)`)과 전칭 정리의 적용 표기(`sq_nonneg(x)`)는 도입하지 않았다.
+정리의 변수는 `ForAll`로 양화하고, 라이브러리 정리는 `ctx.thm(sq_nonneg)`로 가져와 `ctx.spec`으로 인스턴스화한다. `ctx.ring()`은 `Nat`, `Int`, `Rat`, `Real`의 환 항등식을 각 수 체계의 검증된 법칙으로 증명한다. 전체 예제는 [examples/numbers/notation.py](examples/numbers/notation.py)이다. 수 체계는 외연 공리 `hol.funext`, `hol.propext`에 의존하므로 `axw check examples/numbers/notation.py --policy extensional`(또는 `thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)`)로 검사한다 ([language-spec §18.5](docs/language-spec.md#185-표준-theory-hol과-공리-정책)). 매개변수를 받는 정리 선언(`def thm(x: Real)`)과 전칭 정리의 적용 표기(`sq_nonneg(x)`)는 도입하지 않았다.
 
 ### 4.4. Syntax Conventions
 
@@ -297,7 +297,7 @@ uv lock --upgrade
 | 라이선스               | Apache-2.0 (`LICENSE`)                                                 |
 | 필수 의존성            | 없음 (커널과 DSL은 표준 라이브러리만 쓴다)                             |
 | 선택 의존성 (extras)   | `symbolic` = SymPy (`ctx.ring()`), `smt` = Z3 (`ctx.counterexample()`) |
-| 개발 의존성 그룹 `dev` | pytest, pytest-cov, hypothesis, ruff, mypy, SymPy, Z3                  |
+| 개발 의존성 그룹 `dev` | pytest, pytest-cov, hypothesis, ruff, mypy, SymPy, Z3, Jupyter         |
 | CLI 진입점             | `axw = "axiomweave.cli:main"`                                          |
 
 Lean 교차 검증(`axw export-lean --check`)에는 Python 의존성이 아닌 Lean 4 툴체인이 필요하다 ([docs/interop-spec.md §3.9](docs/interop-spec.md)).
@@ -307,7 +307,8 @@ Lean 교차 검증(`axw export-lean --check`)에는 Python 의존성이 아닌 L
 ```text
 axiomweave/
 ├── README.md, CHANGELOG.md, LICENSE, AGENTS.md
-├── .github/workflows/ci.yml      # 린트, 타입 검사, 테스트, 벤치마크 일부
+├── .github/workflows/ci.yml      # 린트, 타입 검사, 테스트, 벤치마크 일부, 최소 의존성
+│                                  # 환경의 테스트, wheel 검증
 ├── pyproject.toml, uv.lock, .python-version
 ├── axw, axw.bat                   # uv run 없이 axw를 실행하는 래퍼
 ├── src/axiomweave/
@@ -318,19 +319,21 @@ axiomweave/
 │   │   ├── rules.py               # 타입 검사와 결론 재계산
 │   │   ├── checker.py             # 번들 검사 단계와 보고서
 │   │   └── axioms.py              # 표준 공리 허용 목록
-│   ├── language/                  # DSL: theory.py, proof.py(전술), ring.py, numeric.py(계산)
-│   ├── lib/                       # AxiomLib: logic/, arithmetic/, hol/
+│   ├── language/                  # DSL: theory.py, proof.py(전술), ring.py, linarith.py,
+│   │                              # numeric.py(계산), notation.py(수 표기), latex.py, trace.py
+│   ├── lib/                       # AxiomLib: logic/, arithmetic/, hol/, numbers/
 │   ├── backends/                  # lean.py, smt.py(Z3), symbolic.py(SymPy)
 │   ├── ai/                        # propositional.py(auto), search.py, prove.py
 │   ├── bench/                     # 벤치마크 문제와 풀이기
 │   ├── knowledge/graph.py         # AxiomGraph
 │   ├── interfaces/lsp.py          # 언어 서버
-│   └── display.py                 # Jupyter HTML 표시
+│   └── display.py                 # Jupyter 표시 (HTML 표, LaTeX 수식)
 ├── tests/                         # unit/, integration/, soundness/
-├── examples/                      # logic/, arithmetic/, notebooks/tour.ipynb
+├── examples/                      # logic/, arithmetic/, numbers/, notebooks/tour.ipynb
 └── docs/                          # specification.md와 하위 명세 (logic, kernel, language,
-                                   # interop, ai, tooling), proposal.md,
-                                   # roadmap.md(로드맵), tutorial.md
+                                   # interop, ai, tooling), proposal.md, roadmap.md(로드맵),
+                                   # evaluation.md(점검 보고), tutorial.md,
+                                   # tutorial/(노트북 튜토리얼과 주제별 예제)
 ```
 
 ## 7. Proof Verification and Trust Model

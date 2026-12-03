@@ -65,6 +65,7 @@ axw graph FILE.axwp --format dot -o g.dot    # Graphviz DOT
 axw graph FILE.axwp --format json            # JSON
 axw graph FILE.axwp --why THEOREM TARGET     # uses 경로, 예: 정리 → … → classical.em
 axw graph FILE.axwp --allow NAME=HASH        # 표준 외 공리 허용 (axw verify와 같음)
+axw graph FILE.axwp --policy extensional    # 외연 정책 (hol.funext, hol.propext 허용)
 ```
 
 | 상황                                                           | 종료 코드 |
@@ -73,7 +74,7 @@ axw graph FILE.axwp --allow NAME=HASH        # 표준 외 공리 허용 (axw ver
 | 커널이 번들을 거부함, `--why`의 경로가 없음                    | 1         |
 | 사용법 오류 (파일 없음, `--allow` 형식, `--why`의 모르는 이름) | 2         |
 
-- **DOT:** 종은 상자, 상수는 타원, 공리는 마름모, 정리는 둥근 상자로 그린다. 표준 공리는 회색으로 채운다. `uses`는 실선, `mentions`는 점선이다. 간선은 의존하는 쪽에서 의존받는 쪽으로 향한다 (`rankdir=BT`).
+- **DOT:** 종은 상자, 상수는 타원, 공리는 마름모, 정리는 둥근 상자, 정의는 팔각형, 타입 정의는 입체 상자, 명세는 육각형으로 그린다 (§2.3). 표준 공리는 회색으로 채운다. `uses`는 실선, `mentions`는 점선이다. 간선은 의존하는 쪽에서 의존받는 쪽으로 향한다 (`rankdir=BT`).
 - **JSON:** `{"theory", "bundle_hash", "nodes": [{name, kind, status, axioms, standard}], "edges": [{from, to, kind}], "rejected": [...]}`.
 
 ### 2.6. 예
@@ -123,7 +124,7 @@ classical.peirce -> classical.em
 
 - `examples/notebooks/tour.ipynb`는 `auto`, `ring`, `prove`로 증명한 Theory의 검사 결과, 증명 상태, 정리 검색, 반례, 의존 그래프를 보여 준다.
 - 저장소에는 출력 없이 둔다 (`outputs`가 비어 있음). 테스트는 노트북의 형식(nbformat 4.5, 셀 `id`)을 확인하고, 코드 셀을 차례로 실행하여 각 결과가 표로 표시되는지 확인한다. 따라서 API가 바뀌어 노트북이 깨지면 테스트가 실패한다.
-- 노트북을 열려면 Jupyter가 필요하다 (`uv run --with jupyterlab jupyter lab`). Jupyter는 프로젝트 의존성에 넣지 않는다.
+- 노트북을 열려면 Jupyter가 필요하다 (`uv run jupyter lab`). Jupyter는 개발 의존성 그룹 `dev`에만 있고, 패키지의 필수·선택 의존성에는 넣지 않는다.
 
 ### 3.4. 범위 밖
 

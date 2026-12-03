@@ -4,6 +4,12 @@
 
 ## 미배포 (Unreleased)
 
+### CI와 문서 정합성 (점검 보고 7단계)
+
+- CI에 선택 의존성(SymPy, Z3, Jupyter) 없는 환경의 테스트(`minimal`)와, 빌드한 wheel을 프로젝트 밖에서 설치해 `axw check`를 돌리는 검증(`wheel`)을 더하였다.
+- `ruff`는 `docs/tutorial/`의 노트북을 검사하지 않는다 (학습용 셀; `examples/notebooks/tour.ipynb`는 계속 검사). CI의 린트·포맷 단계가 다시 통과한다.
+- 문서: README(구현 범위에 `num.real`·`num.analysis`·`linarith`·수식 표시, 다음 단계, 수 체계 예제의 `--policy extensional`, 개발 의존성의 Jupyter, 저장소 구조), tooling-spec(Jupyter 의존성, `axw graph --policy`, 그래프 노드 모양), specification.md(문서 상태, L5를 로드맵 M14와 맞춤, 의존 타입은 장기 연구), tutorial.md(노트북 튜토리얼 안내).
+
 ### LaTeX 표시 보완 (점검 보고 6단계)
 
 - 고친 결함: `x - (-y)`가 $x - -y$로, 위첨자 위의 위첨자가 $x^{-1}^{-1}$처럼 LaTeX 오류로, `Rat(1, 2) + Rat(1, 3)`이 $\frac{5}{6}$으로, 이중 부정이 $\neg (\neg P)$로, `P → (Q ↔ R)`이 괄호 없이 표기되던 문제 ([tooling-spec §5.4](docs/tooling-spec.md#54-latex-표기-규칙)). `↔`은 `→`보다 느슨한 우선순위를 갖고, 위첨자·끝 `!`의 틀은 원자가 아닌 단계로 다룬다.

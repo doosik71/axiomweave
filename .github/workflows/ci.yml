@@ -30,3 +30,33 @@ jobs:
         run: uv run axw bench --check-references
       - name: Benchmark smoke run
         run: uv run axw bench --category propositional --category first_order --solver auto
+
+  # The package has no required dependencies: the kernel, the libraries and the tactics must
+  # work without SymPy, Z3 and Jupyter (tests that need them are skipped).
+  minimal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install without the dev group
+        run: uv sync --locked --no-dev
+      - name: Tests without optional dependencies
+        run: uv run --no-sync --with pytest --with hypothesis pytest -q
+
+  # The built wheel works outside the project (README §10, Build).
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Build
+        run: uv build
+      - name: Check and verify with the installed wheel
+        run: |
+          wheel="$GITHUB_WORKSPACE/$(ls dist/*.whl)"
+          examples="$GITHUB_WORKSPACE/examples"
+          cd "$RUNNER_TEMP"  # outside the project: only the wheel provides axiomweave
+          axw() { uv run --isolated --no-project --with "$wheel" axw "$@"; }
+          axw --help
+          axw check "$examples/logic/implication.py"
+          axw check "$examples/numbers/notation.py" --policy extensional

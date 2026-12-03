@@ -302,6 +302,8 @@
 
 #### 7단계 — CI와 문서 정합성 (P2 CI·문서) · 소–중
 
+> **완료 (2026-12-03):** 튜토리얼 노트북은 `ruff` 대상에서 빼기로 하였다 (권장안). CI에 `minimal`(`uv sync --no-dev`에 pytest·hypothesis만 더한 환경)과 `wheel` 작업을 더하고, 지적된 문서 불일치를 고쳤다. 노트북 일괄 실행은 시간이 길어 CI에 넣지 않았다.
+
 - 튜토리얼 노트북의 `ruff` 결과를 정리한다. 노트북 셀을 고칠지 `*.ipynb`를 `ruff` 대상에서 뺄지 먼저 정한다 (노트북은 학습용 코드라 import 정렬 등을 강제하지 않는 쪽이 단순하다).
 - CI: 선택 의존성 없는 환경(`uv sync --no-dev`)의 테스트, `uv build` wheel 검증을 더한다. 노트북 일괄 실행은 시간이 길어 별도 작업(수동 또는 주기 실행)으로 둔다.
 - 문서: README(구현 범위, §4.3의 `--policy extensional`, `jupyter`, 디렉터리 구조), tooling-spec(§3.3의 Jupyter 의존성 문장, §2.3 노드 종류, §2.5 `--policy`, §4의 작업 공간 신뢰 안내), specification.md(상태 머리말, L5 정의를 roadmap과 맞춤), tutorial.md(`docs/tutorial/` 노트북 안내), CHANGELOG(튜토리얼 노트북 항목).

@@ -46,7 +46,9 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["*.md"]
+# docs/tutorial notebooks are teaching material: their cells are not held to the
+# import and style rules (examples/notebooks/tour.ipynb still is)
+extend-exclude = ["*.md", "docs/tutorial"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
