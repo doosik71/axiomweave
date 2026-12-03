@@ -13,7 +13,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from axiomweave.kernel import REJECTED, STANDARD_AXIOMS, check_bundle
+from axiomweave.kernel import REJECTED, STANDARD_AXIOMS, check_bundle, load_bundle
 from axiomweave.kernel.errors import Diagnostic
 
 USES = "uses"
@@ -243,7 +243,7 @@ def build_graph(data: bytes, allowed_axioms: Mapping[str, str]) -> Graph:
     if not report.bundle_ok:
         assert report.bundle_error is not None
         raise GraphError(report.bundle_error)
-    bundle = json.loads(data)
+    bundle = load_bundle(data)  # format 1 or 2, plain or gzip (kernel-spec §22.7)
     nodes: list[Node] = []
     edges: list[Edge] = []
     seen: set[Edge] = set()

@@ -12,7 +12,7 @@ AxiomWeave는 **증명 생성**과 **증명 검증**을 분리한다.
 | --- | --- | --- | --- |
 | **신뢰 (TCB)** | `src/axiomweave/kernel/` (AxiomCore) | **예** | 모든 인증서와 추론 규칙을 최종 판정한다. |
 | **신뢰 (TCB)** | 표준 공리 목록 (`kernel/axioms.py`) | **예** | 허용된 공리의 해시와 논리적 의미. |
-| **신뢰 (TCB)** | Python 3.12+ 런타임·표준 라이브러리(`json`, `hashlib`, `subprocess`) | **예** | 커널 실행 환경과 파서·SHA-256 구현. |
+| **신뢰 (TCB)** | Python 3.12+ 런타임·표준 라이브러리(`json`, `hashlib`, `zlib`, `subprocess`) | **예** | 커널 실행 환경과 파서·SHA-256 구현, gzip 인증서의 압축 해제([kernel-spec §22.4](kernel-spec.md#224-gzip-감싸기)). |
 | **신뢰 불필요** | `language/` (DSL, 전술, `ring`, `linarith`, `numeric`) | 아니오 | 생성된 인증서를 커널이 다시 검사한다. |
 | **신뢰 불필요** | `ai/` (`auto`, `search`, `prove`), `bench/` | 아니오 | 후보 증명을 만들 뿐 커널을 통과해야 `VERIFIED`가 된다. |
 | **신뢰 불필요** | `backends/` (SymPy, Z3, Lean 내보내기) | 아니오 | 외부 도구의 응답만으로 `VERIFIED`를 부여하지 않는다. |
@@ -26,17 +26,17 @@ AxiomWeave는 **증명 생성**과 **증명 검증**을 분리한다.
 | --- | --- | ---: |
 | `kernel/errors.py` | 오류 코드와 `Diagnostic` | 40 |
 | `kernel/axioms.py` | 표준·외연 공리 목록과 해시 | 151 |
-| `kernel/certificate.py` | JSON 파싱, 정규화, 해시, 자원 제한, `PropTable`, 유전 대입 | 1,149 |
+| `kernel/certificate.py` | JSON 파싱, gzip 해제, 형식 v2 펼침, 정규화, 해시, 자원 제한, `PropTable`, 유전 대입 | 1,278 |
 | `kernel/rules.py` | 단편 L0–L5 추론 규칙, 타입·정의·자료형 검사 | 1,200 |
 | `kernel/checker.py` | 번들 5단계 검사, 선언 순서 검사, 보고서 | 543 |
-| `kernel/isolated.py` | 별도 프로세스 검증 래퍼 (`check_bundle_isolated`) | 133 |
-| `kernel/__init__.py` | 공개 API 재노출 | 41 |
-| **합계** | **AxiomCore 전체** | **3,257** |
+| `kernel/isolated.py` | 별도 프로세스 검증 래퍼 (`check_bundle_isolated`) | 136 |
+| `kernel/__init__.py` | 공개 API 재노출 | 43 |
+| **합계** | **AxiomCore 전체** | **3,391** |
 
 ### 커널 코드 규모 상한
 
-- **핵심 논리 검사기 (`errors.py`, `axioms.py`, `certificate.py`, `rules.py`, `checker.py`) 상한:** **3,500줄** (현재 3,083줄).
-- **`kernel/` 패키지 전체 상한:** **4,000줄** (현재 3,257줄).
+- **핵심 논리 검사기 (`errors.py`, `axioms.py`, `certificate.py`, `rules.py`, `checker.py`) 상한:** **3,500줄** (현재 3,212줄).
+- **`kernel/` 패키지 전체 상한:** **4,000줄** (현재 3,391줄).
 - 상한을 넘는 변경은 새 단편이나 인증서 형식 버전을 위한 명세 승인 없이 병합하지 않는다. 편의 기능, 표기, 전술, 진단의 상세 안내는 커널 밖(`language/`)에 둔다.
 
 ## 3. 표준 공리와 정책

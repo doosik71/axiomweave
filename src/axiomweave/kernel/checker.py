@@ -18,7 +18,7 @@ from axiomweave.kernel.certificate import (
     bundle_hash,
     check_bundle_header,
     decode_declaration,
-    parse_json,
+    load_bundle,
 )
 from axiomweave.kernel.errors import (
     E_AXIOM_NOT_ALLOWED,
@@ -107,7 +107,7 @@ def _check_bundle_level(
     data: bytes, allowed_axioms: Mapping[str, str], limits: Limits
 ) -> tuple[PropTable, list[Declaration], str]:
     """Stages 1-5 (kernel-spec §8.2). Any failure rejects the whole bundle."""
-    value = parse_json(data, limits)  # stage 1
+    value = load_bundle(data, limits)  # stages 1-2: gzip, JSON, format v2 (§22.6)
     bundle = check_bundle_header(value, limits)  # stage 2
     if bundle_hash(bundle) != bundle["bundle_hash"]:
         raise KernelError(E_HASH_MISMATCH, "$.bundle_hash", "bundle hash does not match")

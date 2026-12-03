@@ -11,6 +11,7 @@ inductive datatypes and polymorphic constants (§21).
 import hashlib
 import json
 import re
+import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, NoReturn
@@ -27,7 +28,9 @@ from axiomweave.kernel.errors import (
 )
 
 FORMAT = "axwp"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 1  # the version of the expanded bundle that hashes are defined on
+SHARED_FORMAT_VERSION = 2  # structure sharing (kernel-spec §22)
+GZIP_MAGIC = b"\x1f\x8b"
 L0, L1, L2, L2S, L2D, L4, L4T, L5 = "L0", "L1", "L2", "L2S", "L2D", "L4", "L4T", "L5"
 FRAGMENTS = frozenset({L0, L1, L2, L2S, L2D, L4, L4T, L5})
 FIRST_ORDER = frozenset({L1, L2, L2S, L2D, L4, L4T, L5})  # terms, sorts and quantifiers
@@ -72,6 +75,10 @@ class Limits:
     max_declarations: int = 100_000
     max_beta: int = 1_000_000  # β-reductions per declaration (L4, kernel-spec §19.7)
     max_nesting: int = 4_096  # nested β-reductions (L4)
+    # format v2 (kernel-spec §22.5): shared entries, and the size of the expanded bundle
+    max_shared: int = 10_000_000
+    max_expanded_bytes: int = 1024 * 1024 * 1024
+    max_expanded_nodes: int = 100_000_000
 
 
 DEFAULT_LIMITS = Limits()
@@ -196,6 +203,128 @@ def parse_json(data: bytes, limits: Limits) -> Any:
         _fail(E_FORMAT, "$", f"invalid JSON: {exc.msg}")
     _check_values(value, "$")
     return value
+
+
+# --- format v2 and gzip (kernel-spec §22) -------------------------------------
+
+
+def gunzip(data: bytes, limits: Limits) -> bytes:
+    """The bytes of a certificate file: unwrapped if it is gzip (§22.4). At most one byte
+    more than the size limit is decompressed, so that `parse_json` rejects a larger
+    content."""
+    if not isinstance(data, bytes) or not data.startswith(GZIP_MAGIC):
+        return data  # parse_json checks the type and size
+    inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)  # gzip header, one member
+    try:
+        result = inflater.decompress(data, limits.max_bytes + 1)
+    except zlib.error as exc:
+        _fail(E_FORMAT, "$", f"invalid gzip data: {exc}")
+    if len(result) > limits.max_bytes:
+        return result  # rejected by parse_json (E_LIMIT)
+    if not inflater.eof:
+        _fail(E_FORMAT, "$", "truncated gzip data")
+    if inflater.unused_data:
+        _fail(E_FORMAT, "$", "gzip data with more than one member or trailing bytes")
+    return result
+
+
+def _is_ref(value: object) -> bool:
+    return isinstance(value, dict) and "#" in value
+
+
+def expand_shared(bundle: dict[str, Any], limits: Limits) -> dict[str, Any]:
+    """The v1 bundle of a v2 bundle (kernel-spec §22.2–22.3, §22.5). Shared entries are
+    resolved once and then referenced, not copied; the expanded size, node count and depth
+    are computed per entry before anything is expanded."""
+    shared = bundle.get("shared")
+    if not isinstance(shared, list):
+        _fail(E_FORMAT, "$.shared", "a format 2 bundle needs a 'shared' array")
+    if len(shared) > limits.max_shared:
+        _fail(E_LIMIT, "$.shared", f"more than {limits.max_shared} shared entries")
+    resolved: list[Any] = []
+    stats: list[tuple[int, int, int]] = []  # (canonical bytes, nodes, depth) per entry
+    totals = [0, 0]
+
+    def account(size: int, nodes: int, path: str) -> None:
+        if size > limits.max_expanded_bytes:
+            _fail(E_LIMIT, path, f"the expanded bundle exceeds {limits.max_expanded_bytes} bytes")
+        if nodes > limits.max_expanded_nodes:
+            _fail(E_LIMIT, path, f"the expanded bundle exceeds {limits.max_expanded_nodes} nodes")
+
+    def resolve(value: Any, path: str, bound: int) -> tuple[Any, int, int, int]:
+        """(expanded value, canonical bytes, JSON nodes, container depth)."""
+        if _is_ref(value):
+            index = value.get("#")
+            if len(value) != 1 or type(index) is not int:
+                _fail(E_FORMAT, path, "a reference is an object {'#': index}")
+            if index >= bound:
+                _fail(E_FORMAT, path, f"reference {index} must point to an earlier shared entry")
+            return (resolved[index], *stats[index])
+        if isinstance(value, list):
+            items = [resolve(v, f"{path}[{i}]", bound) for i, v in enumerate(value)]
+            size = 2 + max(len(items) - 1, 0) + sum(item[1] for item in items)
+            nodes = 1 + sum(item[2] for item in items)
+            depth = 1 + max((item[3] for item in items), default=0)
+            account(size, nodes, path)
+            return [item[0] for item in items], size, nodes, depth
+        if isinstance(value, dict):
+            entries = {k: resolve(v, f"{path}.{k}", bound) for k, v in value.items()}
+            size = 2 + max(len(entries) - 1, 0)
+            size += sum(len(canonical_json(k)) + 1 + e[1] for k, e in entries.items())
+            nodes = 1 + sum(e[2] for e in entries.values())
+            depth = 1 + max((e[3] for e in entries.values()), default=0)
+            account(size, nodes, path)
+            return {k: e[0] for k, e in entries.items()}, size, nodes, depth
+        return value, len(canonical_json(value)), 1, 0
+
+    for j, entry in enumerate(shared):
+        path = f"$.shared[{j}]"
+        if not isinstance(entry, list | dict) or _is_ref(entry):
+            _fail(E_FORMAT, path, "a shared entry must be an array or an object")
+        value, size, nodes, depth = resolve(entry, path, j)
+        resolved.append(value)
+        stats.append((size, nodes, depth))
+
+    declarations = bundle.get("declarations")
+    if not isinstance(declarations, list):
+        _fail(E_FORMAT, "$.declarations", "declarations must be an array")
+    expanded_decls = []
+    for i, decl in enumerate(declarations):
+        path = f"$.declarations[{i}]"
+        if not isinstance(decl, dict) or _is_ref(decl):
+            _fail(E_FORMAT, path, "a declaration must be an object, not a reference")
+        result = {}
+        for key, item in decl.items():
+            if key in ("hash", "axioms") and _is_ref(item):
+                _fail(E_FORMAT, f"{path}.{key}", f"'{key}' may not be a reference")
+            value, size, nodes, depth = resolve(item, f"{path}.{key}", len(shared))
+            if depth + 3 > limits.max_depth:  # bundle, declarations, declaration
+                _fail(E_LIMIT, f"{path}.{key}", f"nesting depth exceeds {limits.max_depth}")
+            totals[0] += size
+            totals[1] += nodes
+            account(totals[0], totals[1], path)
+            result[key] = value
+        expanded_decls.append(result)
+    for key, item in bundle.items():
+        if key != "declarations" and _is_ref(item):
+            _fail(E_FORMAT, f"$.{key}", "bundle keys may not be references")
+    expanded = {k: v for k, v in bundle.items() if k != "shared"}
+    expanded["format_version"] = FORMAT_VERSION
+    expanded["declarations"] = expanded_decls
+    return expanded
+
+
+def load_bundle(data: bytes, limits: Limits = DEFAULT_LIMITS) -> Any:
+    """Parse a certificate file of format 1 or 2, plain or gzip, into the JSON value of
+    its (expanded) v1 bundle (kernel-spec §22.7). Tools that read certificates use this."""
+    value = parse_json(gunzip(data, limits), limits)
+    if isinstance(value, dict) and value.get("format") == FORMAT:
+        version = value.get("format_version")
+        if type(version) is int and version == SHARED_FORMAT_VERSION:
+            return expand_shared(value, limits)
+        if type(version) is int and version != FORMAT_VERSION:
+            _fail(E_VERSION, "$.format_version", f"unsupported version {version}")
+    return value  # a v1 bundle with `shared` fails the key check of stage 2
 
 
 # --- names (kernel-spec §3) ---------------------------------------------------

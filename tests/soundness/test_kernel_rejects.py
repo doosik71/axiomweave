@@ -260,7 +260,7 @@ def test_duplicate_declaration() -> None:
     ("field", "value", "code"),
     [
         ("format", "other", E_VERSION),
-        ("format_version", 2, E_VERSION),
+        ("format_version", 3, E_VERSION),  # 2 is the shared format (kernel-spec §22)
         ("format_version", "1", E_FORMAT),
         ("fragment", "L3", E_VERSION),
         ("theory", "bad name", E_NAME),

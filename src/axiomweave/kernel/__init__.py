@@ -10,6 +10,7 @@ from axiomweave.kernel.certificate import (
     bundle_hash,
     canonical_json,
     declaration_hash,
+    load_bundle,
 )
 from axiomweave.kernel.checker import (
     ACCEPTED,
@@ -38,4 +39,5 @@ __all__ = [
     "check_bundle",
     "check_bundle_isolated",
     "declaration_hash",
+    "load_bundle",
 ]

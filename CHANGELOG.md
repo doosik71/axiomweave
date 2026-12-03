@@ -4,6 +4,13 @@
 
 ## 미배포 (Unreleased)
 
+### 인증서 형식 v2 (M15b)
+
+- 인증서 형식 v2 ([kernel-spec §22](docs/kernel-spec.md#22-인증서-형식-v2-구조-공유와-압축-m15b)): 반복되는 부분 트리를 공유 표 `shared`에 한 번만 쓰고 `{"#": i}`로 참조한다. 파일은 gzip으로 감쌀 수 있다. 선언 해시와 번들 해시는 펼친 v1 번들의 해시이므로 형식을 바꿔도 해시가 같다.
+- `thy.export(path)`의 기본 형식이 v2가 되었다. `format_version=1`, `compress=True`(또는 `.gz` 경로)를 고를 수 있다. 커널은 v1, v2, gzip을 모두 검증하고, 펼친 크기·노드 수·깊이의 한도로 지수적으로 커지는 공유를 거부한다.
+- 크기: 라이브러리와 예제 51개 Theory의 합이 212.1 MB(v1)에서 32.6 MB(v2), 3.8 MB(gzip)로 줄었다. `num.analysis`의 커널 검사 시간은 약 9–14초에서 4.3초가 되었다.
+- `kernel.load_bundle`이 v1·v2·gzip 인증서를 펼친 v1 번들로 읽는다. Lean 내보내기와 의존 그래프가 이를 쓴다. 신뢰 기반에 `zlib`(gzip 해제)이 더해졌다.
+
 ### 대수 구조 (M13)
 
 - 새 라이브러리 `axiomweave.lib.algebra` ([language-spec §24](docs/language-spec.md#24-대수-구조-라이브러리-m13)): 연산을 명시적 인자로 받는 구조 술어(`is_monoid`, `is_group`, `is_comm_ring`, `is_field`, `is_ordered_field` 등, 커널 밖의 약어)와 구조 묶음(`Group.over(A)`, `CommRing(Int, add, mul, zero, one, neg)`, `S.forall`, `S.use`, `S.part`). 커널은 바뀌지 않는다.

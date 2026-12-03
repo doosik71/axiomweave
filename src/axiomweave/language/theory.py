@@ -1138,14 +1138,26 @@ class Theory:
         self._export = self._bundle(verified)  # without rejected declarations
         return CheckReport(self.name, tuple(results), tuple(rejected))
 
-    def export(self, path: str | Path) -> Path:
+    def export(
+        self, path: str | Path, format_version: int = 2, compress: bool | None = None
+    ) -> Path:
         """Write the self-contained certificate bundle of the last `check()` (kernel-spec §6)
-        as compact JSON: deep proofs would be many times larger when indented."""
+        as compact JSON: by default in format 2, which writes repeated subtrees once
+        (§22), or in format 1 when `format_version=1`. With `compress` (default: when the
+        path ends in `.gz`) the file is gzip. Hashes are the same in every form."""
+        from axiomweave.language.sharing import compress as gzip_bytes
+        from axiomweave.language.sharing import share
+
         if self._export is None:
             raise AxwError("call check() before export()")
+        if format_version not in (1, 2):
+            raise AxwTypeError(f"format_version must be 1 or 2, got {format_version!r}")
         target = Path(path)
-        text = json.dumps(self._export, separators=(",", ":"))
-        target.write_text(text + "\n", encoding="utf-8")
+        bundle = self._export if format_version == 1 else share(self._export)
+        data = (json.dumps(bundle, separators=(",", ":")) + "\n").encode("utf-8")
+        if compress if compress is not None else target.suffix == ".gz":
+            data = gzip_bytes(data)
+        target.write_bytes(data)
         return target
 
     # --- internals --------------------------------------------------------------

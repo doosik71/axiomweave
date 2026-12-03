@@ -355,7 +355,7 @@ Elaboration은 증명 함수의 실행 기록을 [logic-spec.md §8](logic-spec.
 
 ## 8. 인증서와 명령행
 
-- `thy.export(path)`는 이 Theory의 자기완결 인증서 번들을 `path`에 기록해야 한다. 번들은 가져온 Theory의 선언과 이 Theory의 공리 및 `VERIFIED` 정리를 포함한다. 인증서 형식은 [kernel-spec.md §6](kernel-spec.md#6-인증서-번들)에서 정의한다. 번들은 마지막 `check()`의 결과로 만들며, `check()`를 호출하기 전에 `export()`를 호출하면 `AxwError`가 발생한다. 파일은 압축 JSON(구분자 `,`와 `:`, 공백 없음)으로 쓴다 (M12c부터. 이전에는 들여쓴 JSON이었다. 해시는 정규형으로 계산하므로 형식과 무관하다, [kernel-spec.md §7](kernel-spec.md#7-정규화와-해시)).
+- `thy.export(path)`는 이 Theory의 자기완결 인증서 번들을 `path`에 기록해야 한다. 번들은 가져온 Theory의 선언과 이 Theory의 공리 및 `VERIFIED` 정리를 포함한다. 인증서 형식은 [kernel-spec.md §6](kernel-spec.md#6-인증서-번들)에서 정의한다. 번들은 마지막 `check()`의 결과로 만들며, `check()`를 호출하기 전에 `export()`를 호출하면 `AxwError`가 발생한다. 파일은 압축 JSON(구분자 `,`와 `:`, 공백 없음)으로 쓴다 (M12c부터. 이전에는 들여쓴 JSON이었다. 해시는 정규형으로 계산하므로 형식과 무관하다, [kernel-spec.md §7](kernel-spec.md#7-정규화와-해시)). M15b부터 기본 형식은 반복되는 부분 트리를 한 번만 쓰는 형식 v2이며 ([kernel-spec.md §22](kernel-spec.md#22-인증서-형식-v2-구조-공유와-압축-m15b)), `thy.export(path, format_version=1)`은 v1을 쓴다. `compress=True`이거나 경로가 `.gz`로 끝나면 gzip으로 감싼다. 어느 형식이든 선언 해시와 번들 해시는 같다.
 - `axw check <file.py>`는 파일을 모듈로 가져와 모듈 최상위의 `Theory` 객체를 모두 찾아 `check()`를 수행하고, 모든 정리가 `VERIFIED`일 때만 종료 코드 0을 반환해야 한다. 다른 최상위 Theory가 가져온 Theory(예: `classical`)는 그 Theory의 검증에 포함되므로 따로 검사하지 않는다.
 - `axw check <file.py> --json`은 같은 검사의 결과를 JSON으로 출력한다 ([tooling-spec.md §4.3](tooling-spec.md#43-axw-check---json)).
 - `axw verify <file.axwp>`는 Python 증명 코드를 실행하지 않고 인증서만으로 커널 검증을 수행한다. 상세 동작은 [kernel-spec.md](kernel-spec.md)에서 정의한다.

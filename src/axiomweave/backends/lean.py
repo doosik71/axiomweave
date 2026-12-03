@@ -30,7 +30,7 @@ from axiomweave.kernel.certificate import (
     Type,
     check_bundle_header,
     decode_declaration,
-    parse_json,
+    load_bundle,
     rename_type,
 )
 from axiomweave.kernel.errors import Diagnostic
@@ -116,7 +116,7 @@ def export_lean(data: bytes, allowed_axioms: Mapping[str, str]) -> LeanExport:
         assert report.bundle_error is not None
         raise ExportError(report.bundle_error)
 
-    bundle = check_bundle_header(parse_json(data, DEFAULT_LIMITS), DEFAULT_LIMITS)
+    bundle = check_bundle_header(load_bundle(data, DEFAULT_LIMITS), DEFAULT_LIMITS)
     table = PropTable()
     decls = [
         decode_declaration(value, i, table, bundle["fragment"])

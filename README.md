@@ -395,7 +395,7 @@ axw.bat check examples\logic\implication.py   # Windows (cmd, PowerShell)
 ./axw check examples/logic/implication.py      # Linux / macOS
 ```
 
-인증서(`.axwp`)는 `thy.check()` 후 `thy.export(path)`로 만든다. 형식은 [docs/kernel-spec.md](docs/kernel-spec.md)를 따른다.
+인증서(`.axwp`)는 `thy.check()` 후 `thy.export(path)`로 만든다. 형식은 [docs/kernel-spec.md](docs/kernel-spec.md)를 따른다. 기본 형식 v2는 반복되는 부분 트리를 한 번만 쓰고, 경로가 `.gz`로 끝나면 gzip으로 감싼다 (`num.analysis`: v1 22.8 MB, v2 3.1 MB, gzip 0.35 MB). 해시는 형식과 무관하다.
 
 `.axw`는 향후 독립 DSL의 소스 파일 확장자이다.
 
