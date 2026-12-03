@@ -1100,24 +1100,35 @@ class ProofContext:
 
     # --- semiring identities (interop-spec §5.3) ----------------------------------------
 
-    def ring(self) -> None:
+    def ring(self, using: Fact | None = None) -> None:
         """Close a goal `t = u` that is a polynomial identity over Nat, or a commutative ring
         identity over a number sort that registered a ring prover (Int, Rat, Real;
-        language-spec §23)."""
+        language-spec §23), or, with `using`, in the commutative (semi)ring that the fact
+        `using` states (language-spec §24.6)."""
         goal = self._current()
         t, u = self._sides(goal.target, "ring")
-        self.exact(self._ring(t, u))
+        self.exact(self._ring(t, u, using))
 
-    def ring_eq(self, t: Term, u: Term) -> Fact:
-        """t = u for a polynomial identity over Nat or a ring identity of a number sort."""
+    def ring_eq(self, t: Term, u: Term, using: Fact | None = None) -> Fact:
+        """t = u for a polynomial identity over Nat or a ring identity of a number sort, or
+        of the structure that the fact `using` states."""
         t, u = self._term(t), self._term(u)
         self._check_free(t.free_vars() | u.free_vars(), self._current(), "ring_eq")
-        return self._ring(t, u)
+        return self._ring(t, u, using)
 
-    def _ring(self, t: Term, u: Term) -> Fact:
+    def _ring(self, t: Term, u: Term, using: Fact | None = None) -> Fact:
         from axiomweave.backends.symbolic import check_identity
         from axiomweave.language.ring import NAT, prove_equal
 
+        if using is not None:
+            # the general prover lives with the structures (axiomweave.lib.algebra)
+            from axiomweave.lib.algebra.tactic import structure_ring
+
+            fact = self._fact(using)
+            self._in_scope(fact, self._current())
+            if t.sort != u.sort:
+                raise TacticError(f"ring: the sides have sorts {t.sort} and {u.sort}")
+            return structure_ring(self, fact, t.sort).ring_eq(t, u)
         if t.sort.name != NAT or u.sort.name != NAT:
             return self._number_ring(t, u)
         check = check_identity(t, u)

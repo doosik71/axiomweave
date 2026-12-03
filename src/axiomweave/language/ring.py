@@ -79,7 +79,9 @@ class Algebra:
     `one_mul`, `mul_one`, `mul_comm`, `mul_assoc`, `mul_right_comm`, `mul_add` and
     `add_mul` have the statements of their `arith` namesakes. `max_degree` may raise the
     degree limit, for atoms that stand for factors (the size grows cubically in the
-    number of unit monomials, but only linearly in the degree)."""
+    number of unit monomials, but only linearly in the degree). `lemmas`, if given,
+    supplies those lemmas as facts by name instead (an algebraic structure gives them
+    from its hypothesis, language-spec §24.6)."""
 
     def __init__(
         self,
@@ -90,6 +92,7 @@ class Algebra:
         add: Any,
         mul: Any,
         max_degree: int = MAX_DEGREE,
+        lemmas: "Callable[[str], Fact] | None" = None,
     ) -> None:
         self.prefix = prefix
         self.classify = classify
@@ -98,6 +101,7 @@ class Algebra:
         self.add = add
         self.mul = mul
         self.max_degree = max_degree
+        self.lemmas = lemmas
 
 
 class Normalizer:
@@ -115,6 +119,8 @@ class Normalizer:
 
     def _lemma(self, name: str, *terms: Term) -> "Fact":
         fact = self._lemmas.get(name)
+        if fact is None and self.algebra is not None and self.algebra.lemmas is not None:
+            fact = self._lemmas[name] = self.algebra.lemmas(name)
         if fact is None:
             prefix = "arith" if self.algebra is None else self.algebra.prefix
             ref = self.ctx._resolve(f"{prefix}.{name}")

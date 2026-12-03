@@ -13,8 +13,8 @@
 
 > **개발 상태:** Alpha · v0.8.0 (2026-12-02). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
 >
-> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D, 고차 논리 L4, 타입 정의와 상수 명세 L4T), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`, 소인수의 중복도 `arith.factor`, 산술의 기본 정리 `arith.fta`, 외연성 `hol`, 함수 `hol.function`, 술어 집합 `hol.set`, 고차 귀납 `hol.nat`, 정수 `num.int`, 유리수 `num.rat`, 데데킨트 실수 `num.real`, 기초 해석학 `num.analysis`), 수 표기(`+ - * < <=`)와 수 체계별 `ring`, 선형 산술 `linarith`, CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시와 증명 과정의 수식 표시, 언어 서버), 튜토리얼 노트북([docs/tutorial/](docs/tutorial/)).
-> - **다음 단계(미구현):** 대수 구조(M13), 귀납적 자료형과 다형성(M14), 신뢰 기반 강화(M15), 급수와 오일러 공식(M16) ([docs/roadmap.md](docs/roadmap.md)).
+> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D, 고차 논리 L4, 타입 정의와 상수 명세 L4T), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`, 소인수의 중복도 `arith.factor`, 산술의 기본 정리 `arith.fta`, 외연성 `hol`, 함수 `hol.function`, 술어 집합 `hol.set`, 고차 귀납 `hol.nat`, 정수 `num.int`, 유리수 `num.rat`, 데데킨트 실수 `num.real`, 기초 해석학 `num.analysis`, 대수 구조 `alg.group`·`alg.ring`·`alg.field`와 수 체계의 인스턴스 `alg.instances`), 수 표기(`+ - * < <=`)와 수 체계별 `ring`, 일반 가환환의 `ring(using=…)`, 선형 산술 `linarith`, CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시와 증명 과정의 수식 표시, 언어 서버), 튜토리얼 노트북([docs/tutorial/](docs/tutorial/)).
+> - **다음 단계(미구현):** 귀납적 자료형과 다형성(M14), 신뢰 기반 강화(M15), 급수와 오일러 공식(M16) ([docs/roadmap.md](docs/roadmap.md)).
 
 ## Quick Start
 
@@ -321,7 +321,7 @@ axiomweave/
 │   │   └── axioms.py              # 표준 공리 허용 목록
 │   ├── language/                  # DSL: theory.py, proof.py(전술), ring.py, linarith.py,
 │   │                              # numeric.py(계산), notation.py(수 표기), latex.py, trace.py
-│   ├── lib/                       # AxiomLib: logic/, arithmetic/, hol/, numbers/
+│   ├── lib/                       # AxiomLib: logic/, arithmetic/, hol/, numbers/, algebra/
 │   ├── backends/                  # lean.py, smt.py(Z3), symbolic.py(SymPy)
 │   ├── ai/                        # propositional.py(auto), search.py, prove.py
 │   ├── bench/                     # 벤치마크 문제와 풀이기
@@ -329,7 +329,7 @@ axiomweave/
 │   ├── interfaces/lsp.py          # 언어 서버
 │   └── display.py                 # Jupyter 표시 (HTML 표, LaTeX 수식)
 ├── tests/                         # unit/, integration/, soundness/
-├── examples/                      # logic/, arithmetic/, numbers/, notebooks/tour.ipynb
+├── examples/                      # logic/, arithmetic/, numbers/, algebra/, notebooks/tour.ipynb
 └── docs/                          # specification.md와 하위 명세 (logic, kernel, language,
                                    # interop, ai, tooling), proposal.md, roadmap.md(로드맵),
                                    # evaluation.md(점검 보고), tutorial.md,

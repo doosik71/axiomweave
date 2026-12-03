@@ -509,3 +509,13 @@ def test_notation_example() -> None:
     assert "VERIFIED  examples.notation.square_nonnegative" in result.stdout
     assert "VERIFIED  examples.notation.binomial" in result.stdout
     assert "VERIFIED  examples.notation.two_constraints" in result.stdout
+
+
+def test_algebra_example() -> None:
+    example = ROOT / "examples" / "algebra" / "structures.py"
+    result = axw("check", str(example), "--policy", "extensional")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERIFIED  alg.instances.real_ordered_field" in result.stdout
+    assert "VERIFIED  examples.algebra.involutive_group_is_commutative" in result.stdout
+    assert "VERIFIED  examples.algebra.int_square_of_sum" in result.stdout
+    assert "VERIFIED  examples.algebra.real_ring_identity" in result.stdout

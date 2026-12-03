@@ -1017,7 +1017,7 @@ from axiomweave.lib.arithmetic.peano import arith, Nat, zero, succ, add, mul, nu
 | 전술                              | 현재 목표                                                                         | 결과                                                                                       |
 | --------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `ctx.induction()`                 | $\forall n{:}\mathit{Nat}.\, A$                                                   | 목표를 $A[0/n]$와 $\forall n{:}\mathit{Nat}.\, A \to A[S(n)/n]$ 두 개로 바꿈 (이 순서)     |
-| `ctx.ring()`, `ctx.ring_eq(t, u)` | $t =_{\mathit{Nat}} u$ (다항식 항등식), 또는 `Int`·`Rat`·`Real`의 환 항등식 (§23) | 목표를 닫음 / $t = u$인 `Fact` ([interop-spec.md §5](interop-spec.md#5-sympy-산술-정규화)) |
+| `ctx.ring()`, `ctx.ring_eq(t, u)` | $t =_{\mathit{Nat}} u$ (다항식 항등식), 또는 `Int`·`Rat`·`Real`의 환 항등식 (§23), `using=h`이면 `h`가 말하는 가환 (반)환의 항등식 (§24.6) | 목표를 닫음 / $t = u$인 `Fact` ([interop-spec.md §5](interop-spec.md#5-sympy-산술-정규화)) |
 
 - 목표가 종 `arith.Nat`에 대한 전칭이 아니면 `TacticError`를 일으켜야 한다.
 - 전술은 공리를 정규 이름 `arith.induction`으로 현재 Theory의 환경에서 찾는다. 따라서 라이브러리 모듈이 어떤 경로로 로드되었든 환경에 있는 `arith`를 사용한다. 환경에 없으면 `DeclarationError`를 일으켜야 한다.
@@ -1782,7 +1782,7 @@ ctx.thm(int_add)                       # 법칙 ∀i j. rep(add(i, j)) = sum(rep
 - 음수가 없는 부분항은 분해하지 않는다 ($t^{-}$가 없음). 양쪽 모두 음수가 없으면 $t = u$를 반환 항등식으로 바로 증명한다. 가설을 쓰는 등식 `linear(ctx, lhs, rhs, [(사실, 계수), …])`(lhs − rhs = Σ계수·(sₖ − tₖ))는 음수를 만들지 않도록 lhs + Σcₖtₖ = rhs + Σcₖsₖ를 증명한 뒤 `add_right_cancel`로 소거한다.
 - `num.rat.ring_eq`는 같은 방법을 유리수 원자에 대해 먼저 쓰고, 실패하면 대표로 내려가(`Quotient.reduce_eq`) 분모를 곱한 정수 항등식으로 증명한다. 뒤의 방법은 `1/2 + 1/3 = 5/6` 같은 분수 계산을 처리하며, 원자마다 현재 목표에 대표를 추가한다.
 - `language.ring`의 정규화기는 `Algebra`(상수와 보조 정리 이름의 묶음)를 받아 Nat 밖의 가환 반환에도 쓸 수 있다. 자연수에 대한 동작과 증명은 바뀌지 않는다. 정수에서는 인수분해한 분모가 원자 곱이 되므로 차수 한도를 16으로 둔다 (단위 단항식 한도 40은 같다).
-- 크기 한도를 넘는 항등식은 `TacticError`이다. `ctx.ring`은 M12f에서 정수·유리수·실수로 확장하였고(§23), 일반 대수 구조의 `ring` 전술은 M13의 과제이다.
+- 크기 한도를 넘는 항등식은 `TacticError`이다. `ctx.ring`은 M12f에서 정수·유리수·실수로 확장하였고(§23), 일반 가환환의 `ctx.ring(using=h)`는 M13에서 더하였다(§24.6).
 
 ### 20.4. 정리 목록
 
@@ -1991,3 +1991,148 @@ README §4.2–4.3의 예정 API는 그대로 구현하지 않고 실제 API로 
 - **외부 도구가 없는 환경:** SymPy와 Z3가 모두 없어도 수 체계 라이브러리, 수동 증명, `ring`(사전 판정 생략), `linarith`, `prove`(반례 탐색 생략)가 동작한다 (`tests/unit/test_smt_numbers.py`). `counterexample`만 `BackendUnavailableError`로 설치를 안내한다.
 
 **자동 증명 결과와 성능** (비규범, 2026-12-02, 같은 기계에서 M12f 직전 커밋 `59e5f45`와 번갈아 3회씩): `dev` 모음(90문제 × 풀이기 5개)은 3회씩, `eval` 모음(160문제 × 풀이기 5개)은 1회씩 실행하였다. 모든 문제와 풀이기에서 결과가 이전과 같고 반복 사이에도 같다 (`dev`: `portfolio` 75/75, `prove` 74/75, `auto` 37, `ring` 13, `search` 2; `eval`: `prove` 17/160). `dev`의 풀이기별 합계 시간(평균 ±표준편차, 3회)은 `prove` 83.8 ±3.6초 → 83.5 ±2.1초, `portfolio` 107.7 ±2.7초 → 105.6 ±1.5초, `auto` 23.7 ±1.0초 → 23.9 ±1.2초로 차이가 편차 안에 있다. 수 체계 번역은 typedef가 없는 기존 문제의 경로를 바꾸지 않으므로, 기존 문제에서는 성능 변화가 없다. `eval`의 시간은 다른 작업과 겹쳐 측정하였으므로 결과 비교에만 쓴다.
+
+## 24. 대수 구조 라이브러리 (M13)
+
+> **상태:** 구현됨 (`axiomweave.lib.algebra`, M13, 2026-12-03). 예제: [examples/algebra/structures.py](../examples/algebra/structures.py). 결정(2026-12-03): 구조는 연산을 명시적 인자로 받는 커널 밖의 약어와 그 위의 구조 묶음(Python 객체), 체의 역원은 전체 함수 `inv`(0에서의 값은 제약하지 않음), 유한성이 필요한 정리(라그랑주 정리, 유한체)는 M14로 미룸, 수 체계의 전용 `ring` 증명기는 그대로 두고 인스턴스 정리는 별도 Theory에 둠. 커널은 바꾸지 않는다. 모듈은 `axiomweave.lib.algebra`이다.
+
+### 24.1. 표현
+
+- 구조는 운반 집합을 종 매개변수 `A`로, 연산을 명시적 인자로 받는 술어이다. 예: `is_group(mul, one, inv)`는 결합 법칙·항등원·역원의 연언이다. 정리는 $\forall \mathit{mul}\ \mathit{one}\ \mathit{inv}.\ \mathrm{is\_group}(\mathit{mul}, \mathit{one}, \mathit{inv}) \to \cdots$ 꼴의 종 매개변수 정리이며 단편은 `L4`이다.
+- 구조 술어는 `hol.set`의 연산이나 `num.analysis`의 `tends`처럼 **커널 밖의 약어**이다. 커널 정의(`thy.define`)는 종 매개변수를 받지 않으므로 커널 정의로 둘 수 없다. 약어는 명제를 만들 뿐 인증서에 아무것도 더하지 않는다. 묶는 변수의 이름은 인자의 자유 변수를 피한다.
+- 연산은 함수 타입의 항이다: 이항 연산 $A \to A \to A$, 단항 연산 $A \to A$, 상수 $A$, 순서 $A \to A \to \mathsf{Prop}$. 수 체계의 상수는 람다로 넘긴다: `Lam([x, y], add(x, y))`. 항은 늘 β-정규형이므로 인스턴스의 명제는 수 체계의 연산으로 바로 쓰인다.
+- 구조의 포함 관계는 연언의 왼쪽 성분으로 나타낸다. 예: `is_group(mul, one, inv)`의 가장 안쪽 왼쪽 성분은 `is_monoid(mul, one)`이므로 `ctx.and_left`로 군에서 모노이드를 꺼낸다.
+- 타입 클래스, 레코드, 구조의 자동 추론은 두지 않는다. 레코드는 M14의 귀납적 자료형 뒤에 검토한다.
+
+### 24.2. 구조 술어
+
+| 약어                                                  | 명제                                                                                                                                                                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `is_assoc(op)`                                        | $\forall x\,y\,z.\ op\,(op\,x\,y)\,z = op\,x\,(op\,y\,z)$                                                                                                                                                    |
+| `is_comm(op)`                                         | $\forall x\,y.\ op\,x\,y = op\,y\,x$                                                                                                                                                                         |
+| `is_monoid(mul, one)`                                 | $(\mathrm{is\_assoc}(mul) \land \forall x.\ mul\,one\,x = x) \land \forall x.\ mul\,x\,one = x$                                                                                                              |
+| `is_comm_monoid(mul, one)`                            | $\mathrm{is\_monoid}(mul, one) \land \mathrm{is\_comm}(mul)$                                                                                                                                                 |
+| `is_group(mul, one, inv)`                             | $(\mathrm{is\_monoid}(mul, one) \land \forall x.\ mul\,(inv\,x)\,x = one) \land \forall x.\ mul\,x\,(inv\,x) = one$                                                                                          |
+| `is_comm_group(mul, one, inv)`                        | $\mathrm{is\_group}(mul, one, inv) \land \mathrm{is\_comm}(mul)$                                                                                                                                             |
+| `is_comm_semiring(add, mul, zero, one)`               | $((\mathrm{is\_comm\_monoid}(add, zero) \land \mathrm{is\_comm\_monoid}(mul, one)) \land D) \land \forall x.\ mul\,zero\,x = zero$. $D$는 $\forall x\,y\,z.\ mul\,x\,(add\,y\,z) = add\,(mul\,x\,y)\,(mul\,x\,z)$ |
+| `is_comm_ring(add, mul, zero, one, neg)`              | $(\mathrm{is\_comm\_group}(add, zero, neg) \land \mathrm{is\_comm\_monoid}(mul, one)) \land D$                                                                                                               |
+| `is_field(add, mul, zero, one, neg, inv)`             | $\mathrm{is\_comm\_ring}(\ldots) \land (\neg\, zero = one \land \forall x.\ \neg\, x = zero \to mul\,x\,(inv\,x) = one)$                                                                                     |
+| `is_total_order(le)`                                  | 반사, 반대칭, 추이, 전순서($\forall x\,y.\ le\,x\,y \lor le\,y\,x$)의 왼쪽 결합 연언                                                                                                                         |
+| `is_ordered_ring(add, mul, zero, one, neg, le)`       | $\mathrm{is\_comm\_ring}(\ldots) \land O$. $O$는 $\mathrm{is\_total\_order}(le)$, $le\,x\,y \to le\,(add\,x\,z)\,(add\,y\,z)$, $le\,zero\,x \to le\,zero\,y \to le\,zero\,(mul\,x\,y)$의 왼쪽 결합 연언       |
+| `is_ordered_field(add, mul, zero, one, neg, inv, le)` | $\mathrm{is\_field}(\ldots) \land O$                                                                                                                                                                         |
+
+- 가환이 아닌 환은 두지 않는다 (로드맵의 범위는 가환환이다). 가환 반환의 $0 \cdot x = 0$은 공리이고, 가환환에서는 정리이다.
+- 체의 역원은 전체 함수이며 $inv\,zero$의 값은 제약하지 않는다. `num.rat`, `num.real`의 `inv`($1/0 = 0$)가 그대로 인스턴스가 된다. 나눗셈은 약어 `div(mul, inv, x, y)` $= mul\,x\,(inv\,y)$이다.
+- 순서 구조의 순서는 관계 `le` 하나이다. 엄격한 순서는 약어 `lt(le, x, y)` $= le\,x\,y \land \neg\, x = y$이다.
+
+**부분 구조와 사상.** 집합은 `hol.set`의 `Set(A)` $= A \to \mathsf{Prop}$이다.
+
+| 약어                                                 | 명제                                                                                                                         |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `is_subgroup(mul, one, inv, H)`                      | $one \in H$, $x, y \in H \to mul\,x\,y \in H$, $x \in H \to inv\,x \in H$의 왼쪽 결합 연언                                   |
+| `is_normal(mul, one, inv, H)`                        | $\mathrm{is\_subgroup}(\ldots, H) \land \forall g\,x.\ x \in H \to mul\,(mul\,g\,x)\,(inv\,g) \in H$                         |
+| `is_group_hom(mul1, mul2, f)`                        | $\forall x\,y.\ f\,(mul_1\,x\,y) = mul_2\,(f\,x)\,(f\,y)$                                                                    |
+| `kernel(f, one2)`                                    | 집합 $\lambda x.\ f\,x = one_2$                                                                                              |
+| `is_ideal(add, mul, zero, neg, I)`                   | $zero \in I$, 덧셈·부호에 닫힘, $\forall r\,x.\ x \in I \to mul\,r\,x \in I$의 왼쪽 결합 연언                                |
+| `is_ring_hom(add1, mul1, one1, add2, mul2, one2, f)` | 덧셈과 곱셈의 보존과 $f\,one_1 = one_2$의 왼쪽 결합 연언                                                                     |
+| `is_npow(mul, one, pw)`                              | $pw : \mathit{Nat} \to A \to A$에 대해 $(\forall x.\ pw\,0\,x = one) \land \forall n\,x.\ pw\,(S\,n)\,x = mul\,(pw\,n\,x)\,x$ |
+
+- **거듭제곱:** 임의의 운반 집합으로의 원시 재귀는 M14의 재귀자가 필요하다 (L2D의 재귀 정의는 결과 종이 종 매개변수인 함수를 만들지 않는다). M13은 거듭제곱을 정의 등식을 만족하는 함수 $pw$에 대한 가정 `is_npow`로 다루고, 지수 법칙을 그 가정에서 증명한다. 존재는 M14에서 재귀자로 보인다.
+- 군 준동형은 곱만 보존하면 된다 (항등원과 역원의 보존은 정리이다).
+
+### 24.3. 구조 묶음
+
+구조 묶음은 운반 집합과 연산을 묶은 Python 객체이며, 명제와 증명 단계를 만드는 일만 한다 (커널과 인증서에는 아무것도 더하지 않는다).
+
+```python
+from axiomweave.lib.algebra import CommRing, Group
+
+G = Group.over(A)                       # 변수 mul, one, inv와 운반 집합 A
+G.holds                                 # is_group(G.mul, G.one, G.inv)
+G.forall(body)                          # ∀mul one inv. is_group(…) → body
+G.use(ctx, inv_inv, h, a)               # 정리를 G의 연산으로 인스턴스화하고 h로 전제를 지운 뒤 a에 적용
+
+Z = CommRing(Int, add, mul, zero, one, neg)  # 상수와 Python 함수는 람다로 바꾼다
+```
+
+| 이름                                                                                                             | 의미                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `Monoid`, `CommMonoid`, `Group`, `CommGroup`, `CommSemiring`, `CommRing`, `Field`, `OrderedRing`, `OrderedField` | 각 구조 술어의 묶음. 생성자의 인자는 운반 집합과 술어의 연산이며 순서도 같다. 연산의 타입이 맞지 않으면 `AxwTypeError`이다. |
+| `S.over(A, names=None)`                                                                                          | 연산을 `Var`로 둔 묶음 (기본 이름은 술어의 인자 이름)                                                                         |
+| `S.carrier`, `S.ops`, 연산 이름의 속성(`G.mul` 등)                                                               | 운반 집합, 연산 항의 튜플, 각 연산                                                                                            |
+| `S.holds`                                                                                                        | 구조 술어의 명제                                                                                                              |
+| `S.forall(body)`                                                                                                 | 연산이 변수인 묶음에서 $\forall \mathit{ops}.\ \mathrm{holds} \to body$                                                       |
+| `S.use(ctx, theorem, h, *terms)`                                                                                 | `ctx.thm(theorem, sorts={A: carrier})`를 연산으로 `spec`하고 `h`(구조 술어의 사실)로 전제를 지운 뒤 `terms`로 `spec`          |
+| 상위 구조의 묶음(`G.monoid`, `R.additive`, `R.multiplicative`, `F.ring`, `OF.field`)과 `S.part(ctx, h, name)`      | 상위 구조의 묶음과, `h`에서 그 구조 술어의 사실을 꺼내는 단계(`and_left`, `and_right`)                                        |
+
+### 24.4. 정리 목록
+
+정리는 모두 종 매개변수 `A`(사상은 `A`, `B`)를 갖는다. 구조 가정은 연산 다음의 첫 전제이다.
+
+| Theory      | 분류          | 정리                                                                                                                                                                                                                                                                 |
+| ----------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alg.group` | 모노이드      | 공리의 사영 `mul_assoc`, `one_mul`, `mul_one`, 가환이면 `mul_comm`, `one_unique`(항등원의 유일성), `npow_one`($x^1 = x$), `one_npow`, `npow_add`($x^{m+n} = x^m x^n$), `npow_mul`($x^{mn} = (x^m)^n$), 가환이면 `mul_npow`($(xy)^n = x^n y^n$)                                                                                            |
+| `alg.group` | 군            | `inv_mul_cancel`, `mul_inv_cancel`, `mul_left_cancel`, `mul_right_cancel`, `inv_unique`($xy = 1 \to y = x^{-1}$, 역원의 유일성), `inv_inv`, `inv_one`, `mul_inv_rev`($(xy)^{-1} = y^{-1}x^{-1}$)                                                                                                             |
+| `alg.group` | 부분군        | `subgroup_univ`, `subgroup_trivial`($\{one\}$), `subgroup_inter`, `normal_of_comm`(가환군의 부분군은 정규)                                                                                                                                                           |
+| `alg.group` | 준동형        | `hom_one`, `hom_inv`, `hom_comp`, `kernel_normal`(핵은 정규 부분군), `image_subgroup`(상은 부분군), `injective_iff_kernel`(단사 ⇔ 핵이 자명)                                                                                                                          |
+| `alg.ring`  | 가환 반환     | `ring` 전술이 쓰는 법칙 `add_zero`, `zero_add`, `add_comm`, `add_assoc`, `add_right_comm`, `mul_zero`, `zero_mul`, `one_mul`, `mul_one`, `mul_comm`, `mul_assoc`, `mul_right_comm`, `mul_add`, `add_mul` (이름과 명제의 모양은 `arith`의 같은 이름과 같다)          |
+| `alg.ring`  | 가환환        | `comm_semiring_of_comm_ring`, `add_neg`, `neg_add_cancel`, `add_left_cancel`, `add_right_cancel`, `neg_unique`, `neg_neg`, `neg_zero`, `neg_add`, `neg_mul`, `mul_neg`, `neg_mul_neg`, `sub_eq_zero`, 분해 법칙 `dec_atom`, `dec_add`, `dec_neg`, `dec_mul`, `dec_eq` (§24.6)                      |
+| `alg.ring`  | 이데알·사상   | `ideal_univ`, `ideal_zero`($\{0\}$), `ideal_inter`, `ideal_eq_univ`($1 \in I$이면 $I$는 전체), `ring_hom_zero`, `ring_hom_neg`, `ring_hom_comp`, `kernel_ideal`(환 준동형의 핵은 이데알)                                                                             |
+| `alg.field` | 체            | 공리의 사영 `zero_ne_one`, `mul_inv_cancel`, `inv_mul_cancel`, `inv_eq_of_mul`($ab = 1 \to a^{-1} = b$, 역원의 유일성), `eq_zero_of_mul`($x \ne 0$, $xy = 0$이면 $y = 0$), `mul_ne_zero`(영인자 없음), `mul_eq_zero`($xy = 0 \to x = 0 \lor y = 0$, `classical.em`), `inv_ne_zero`, `inv_inv`, `inv_one`, `mul_inv`, `div_self`, `div_mul_cancel`                          |
+| `alg.field` | 순서환·순서체 | 공리의 사영 `le_refl`, `le_antisymm`, `le_trans`, `le_total`, `add_le_add_right`, `mul_nonneg`, `ordered_ring_of_ordered_field`, `add_le_add_left`, `add_le_add`, `neg_le_neg`, `sub_nonneg`, `sq_nonneg`($0 \le x^2$), `zero_le_one`, `mul_le_mul_of_nonneg_left`, `mul_pos`·`inv_pos`(순서체)                                                                                          |
+
+- 직관주의로 증명할 수 있는 정리는 공리 없이 증명한다. `mul_eq_zero`처럼 결정 가능성이 필요한 정리만 `classical.em`에 의존하며, 이는 공리 의존성에 나타난다. 외연 공리는 쓰지 않는다 (인스턴스 제외).
+- 유한성이 필요한 정리(라그랑주 정리, 유한체, 원소의 위수)는 M14로 미룬다.
+- 표는 구현된 목록이다 (`alg.group` 28개, `alg.ring` 40개, `alg.field` 29개). 명세 초안의 `inv_mul`은 Lean과 같은 이름 `mul_inv_rev`로 하였다.
+
+### 24.5. 인스턴스
+
+인스턴스는 Theory `alg.instances`에 둔다. 수 체계 Theory(`arith`, `num.int`, `num.rat`, `num.real`)는 바꾸지 않으므로 그 인증서와 해시는 그대로이다.
+
+| 정리                                | 명제                                                       | 근거                                                         |
+| ----------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------ |
+| `nat_comm_semiring`                 | `is_comm_semiring` (`Nat`, `arith.add`, `arith.mul`, 0, 1) | `arith`의 법칙                                               |
+| `int_comm_ring`, `int_ordered_ring` | `is_comm_ring`, `is_ordered_ring` (`Int`, `le`)            | `num.int`의 법칙                                             |
+| `rat_field`, `rat_ordered_field`    | `is_field`, `is_ordered_field` (`Rat`, `inv`, `le`)        | `num.rat`의 법칙                                             |
+| `real_field`, `real_ordered_field`  | `is_field`, `is_ordered_field` (`Real`, `inv`, `le`)       | `num.real`의 법칙                                            |
+| `fun_monoid`                        | `is_monoid(comp, id)` (운반 집합 $A \to A$)                | `hol.function`의 `comp_assoc`, `id_comp`, `comp_id` (funext) |
+| `bijective_of_unit`                 | $f$가 `fun_monoid`의 가역원이면 전단사                     | `bijective_of_inverse`                                       |
+
+- 순서는 수 체계의 약어 `le`를 람다로 넘긴다: `Lam([x, y], le(x, y))`.
+- **전단사 함수의 군:** 전단사 함수의 역함수를 함수로 얻으려면 유일 선택이 필요하다 (logic-spec §18.11). 따라서 M13은 함수 합성의 모노이드와 그 가역원이 전단사임만 보이고, 전단사 함수 전체의 군은 역함수를 함께 담는 곱 타입(M14)이나 유일 선택의 도입 뒤로 미룬다.
+- 외연 정책이 필요한 인스턴스(`rat_*`, `real_*`, `fun_monoid`)가 있으므로 `alg.instances`는 `--policy extensional`로 검증한다. `alg.group`, `alg.ring`, `alg.field`는 최소 정책으로 검증한다.
+
+### 24.6. 일반 가환환의 `ring` 전술
+
+```python
+ctx.ring(using=h)            # h : is_comm_ring(add, mul, zero, one, neg) 등의 사실
+ctx.ring_eq(t, u, using=h)
+```
+
+- `using`은 구조 술어의 사실(가정, 또는 `ctx.thm`으로 얻은 인스턴스 정리)이다. 목표 $t = u$의 정렬 $S$에서 사실의 명제를 `is_comm_ring`, `is_comm_semiring`에 맞추어 연산을 정한다 (§18.6의 패턴 맞추기). `is_field`, `is_ordered_ring`, `is_ordered_field`이면 왼쪽 성분의 가환환으로 맞춘다. 맞는 구조가 없으면 `TacticError`이다.
+- 항은 정한 연산으로 읽는다: `add`, `mul`, `zero`, `one`, (환이면) `neg`. 나머지 부분 항은 원자이다. 연산이 변수이면 변수의 적용을, 람다이면 β-축약된 모양을 맞춘다.
+- 증명은 `num.int`의 `ring_eq`와 같은 방법이다: 각 변을 $t^+ + (-t^-)$로 분해하고(`dec_*`), 반환 항등식 $t^+ + u^- = u^+ + t^-$를 정규화기(interop-spec §5.5)로 증명한 뒤 `dec_eq`로 마친다. 법칙은 `alg.ring`의 정리를 $S$와 연산으로 인스턴스화하고 `h`로 전제를 지워 얻는다 (각 법칙은 한 증명에서 한 번만 인스턴스화한다). 가환 반환이면 분해 없이 정규화기만 쓴다.
+- SymPy 사전 판정은 하지 않는다. 정규형이 다르면 `TacticError: ring: not an identity of the commutative ring …`이다. 크기 한도는 정규화기와 같다.
+- `using`이 없으면 종전과 같다 (§23.2). 수 체계의 `ring`은 전용 증명기를 그대로 쓰며, `using=ctx.thm(int_comm_ring)`으로 일반 전술을 쓸 수도 있다.
+- 체의 나눗셈과 역원의 정규화(`field_simp`), 군 등식의 단어 줄이기는 M13에서 하지 않는다 (로드맵의 선택 과제).
+- 구현: `axiomweave.lib.algebra.tactic`. 정규화기(`axiomweave.language.ring`)의 `Algebra`는 법칙을 이름 대신 사실로 공급하는 `lemmas`를 받는다. 연산은 가환성 법칙 $\forall x\,y.\ op\,x\,y = op\,y\,x$ 등에서 읽고, 읽은 연산으로 다시 만든 구조 술어가 사실의 명제와 α-동치일 때만 쓴다.
+
+### 24.7. 단계
+
+| 단계 | 내용                                                                   |
+| ---- | ---------------------------------------------------------------------- |
+| 1    | 구조 술어와 묶음, `alg.group` (모노이드, 군, 거듭제곱, 부분군, 준동형) |
+| 2    | `alg.ring`, `alg.field`, `ctx.ring(using=…)`                           |
+| 3    | `alg.instances`, 예제, Lean 교차 검증, 결과 기록                       |
+
+세 단계를 모두 마쳤다 (2026-12-03).
+
+### 24.8. 결과
+
+이 절은 비규범적이다 (2026-12-03).
+
+- **선언:** `alg.group` 28, `alg.ring` 40, `alg.field` 29, `alg.instances` 9. 세 구조 Theory는 외연 공리 없이 최소 정책에서 검증된다 (거듭제곱의 귀납은 `arith.induction`을 쓴다). `classical.em`은 `mul_eq_zero`에만 나타난다. 외연 공리는 인스턴스(`int_*`, `rat_*`, `real_*`는 수 체계의 구성에서, `fun_monoid`는 `hol.funext`)에만 나타난다.
+- **검사 시간과 크기:** `alg.field`(가져온 `alg.ring`, `alg.group`, `arith` 포함) 검사 약 1초, 인증서 약 0.8 MB. `alg.instances`는 수 체계를 포함해 약 13초이고, 예제의 인증서는 약 20 MB이다 (대부분 `num.real`, `num.rat`).
+- **Lean 교차 검증:** 예제의 인증서 전체(선언 581개)가 Lean 4.36으로 검사되고 `#print axioms`가 커널의 공리 의존과 일치한다.
+- **인스턴스의 증명:** 구조 술어의 성분은 대부분 수 체계 라이브러리의 정리와 그대로 α-동치이다. 왼쪽 역원 $-x + x = 0$(수 체계의 `ring`)과 덧셈의 단조성 $x \le y \to x + z \le y + z$(라이브러리는 $z + x \le z + y$)만 짧은 증명을 더하였다.
+- **이름 충돌:** 한 명제 안에서 같은 이름이 두 정렬로 쓰일 수 없으므로(§12.3), 사상의 약어(`is_group_hom`, `kernel`)는 묶는 변수를 사상의 이름을 따라 짓고(`x_f`), `S.forall`은 본문과 정렬이 다른 구조 술어의 묶인 변수의 이름을 바꾼다.

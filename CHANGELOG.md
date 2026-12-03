@@ -4,6 +4,14 @@
 
 ## 미배포 (Unreleased)
 
+### 대수 구조 (M13)
+
+- 새 라이브러리 `axiomweave.lib.algebra` ([language-spec §24](docs/language-spec.md#24-대수-구조-라이브러리-m13)): 연산을 명시적 인자로 받는 구조 술어(`is_monoid`, `is_group`, `is_comm_ring`, `is_field`, `is_ordered_field` 등, 커널 밖의 약어)와 구조 묶음(`Group.over(A)`, `CommRing(Int, add, mul, zero, one, neg)`, `S.forall`, `S.use`, `S.part`). 커널은 바뀌지 않는다.
+- Theory `alg.group`(모노이드·군·거듭제곱·부분군·준동형·핵과 상, 28개), `alg.ring`(가환 반환·가환환·이데알·환 준동형, 40개), `alg.field`(체·순서환·순서체, 29개), `alg.instances`(`Nat` 가환 반환, `Int` 순서환, `Rat`·`Real` 순서체, 함수 합성의 모노이드, 9개). 수 체계 Theory와 그 인증서는 바뀌지 않는다.
+- `ctx.ring(using=h)`, `ctx.ring_eq(t, u, using=h)`: 구조 가정이나 인스턴스 정리에서 연산을 읽어 일반 가환 (반)환의 항등식을 증명한다. 정규화기의 `Algebra`가 법칙을 사실로 받는 `lemmas`를 갖는다.
+- 예제 [examples/algebra/structures.py](examples/algebra/structures.py): 가환환의 제곱 공식, 모든 원소가 자기 역원인 군의 가환성, 일반 정리의 `Int`·`Real` 인스턴스. 인증서 전체의 Lean 교차 검증이 통과한다.
+- 미룬 것: 유한성이 필요한 정리(라그랑주 정리 등, M14), 거듭제곱 함수의 존재(M14의 재귀자), 전단사 함수의 군(역함수에 유일 선택 필요).
+
 ### CI와 문서 정합성 (점검 보고 7단계)
 
 - CI에 선택 의존성(SymPy, Z3, Jupyter) 없는 환경의 테스트(`minimal`)와, 빌드한 wheel을 프로젝트 밖에서 설치해 `axw check`를 돌리는 검증(`wheel`)을 더하였다.
