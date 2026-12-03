@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from axiomweave.core.expressions import PredicateSymbol, Prop, Term, VarKey
+from axiomweave.core.expressions import Fun, PredicateSymbol, Prop, Term, VarKey
 from axiomweave.errors import AxwError
 
 if TYPE_CHECKING:
@@ -84,6 +84,9 @@ class _Matcher:
         if p.name in self.sort_params:
             if self.sorts.setdefault(p.name, t) != t:
                 raise _NoMatch
+        elif isinstance(p, Fun) and isinstance(t, Fun):  # parameters inside A → B
+            self._sort(p.domain, t.domain)
+            self._sort(p.codomain, t.codomain)
         elif p != t:
             raise _NoMatch
 
@@ -106,7 +109,20 @@ class _Matcher:
                 raise _NoMatch
             return
         tn = t._node
-        if tn[0] != "app" or tn[1].name != pn[1].name or len(tn[2]) != len(pn[2]):
+        if pn[0] != tn[0]:
+            raise _NoMatch
+        if pn[0] == "prop":  # a proposition used as a term (L4)
+            self.prop(pn[1], tn[1], bound)
+            return
+        if pn[0] == "lam":
+            self._sort(pn[1].sort, tn[1].sort)
+            self.term(pn[2], tn[2], (*bound, (pn[1].key, tn[1].key)))
+            return
+        if pn[0] == "call":  # a function variable applied to terms: match the head too
+            self.term(pn[1], tn[1], bound)
+        elif tn[1].name != pn[1].name:
+            raise _NoMatch
+        if len(tn[2]) != len(pn[2]):
             raise _NoMatch
         for a, b in zip(pn[2], tn[2], strict=True):
             self.term(a, b, bound)
@@ -127,6 +143,9 @@ class _Matcher:
         if tag != t.tag:
             raise _NoMatch
         if tag == "false":
+            return
+        if tag == "term":  # a Prop-typed variable or application (L4)
+            self.term(p.term, t.term, bound)
             return
         if tag == "pred":
             if p._node[1].name != t._node[1].name:

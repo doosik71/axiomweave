@@ -430,6 +430,8 @@ def _shape(term: Term) -> object:
     node = term._node
     if node[0] == "var":
         return "_"
+    if node[0] != "app":  # call, λ or a proposition (L4): an opaque leaf
+        return ("~", term._alpha_key())
     return (node[1].name, tuple(_shape(a) for a in node[2]))
 
 

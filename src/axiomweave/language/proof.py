@@ -853,6 +853,10 @@ class ProofContext:
         if not (isinstance(context, tuple) and len(context) == 2):
             raise TacticError("congr expects an (x, s) pair of a variable and a term")
         x, s = context
+        if isinstance(x, Prop) and x.tag == "term":  # a Prop-typed variable (L4)
+            x = to_term(x)
+        if isinstance(s, Prop):  # a proposition used as a term of type Prop
+            s = to_term(s)
         if not (isinstance(x, Term) and x.is_var) or not isinstance(s, Term):
             raise TacticError("congr expects an (x, s) pair of a variable and a term")
         if x.sort != t.sort:
@@ -883,6 +887,8 @@ class ProofContext:
             if not (isinstance(motive, tuple) and len(motive) == 2):
                 raise TacticError("subst motive must be an (x, A) pair")
             var, body = motive
+            if isinstance(var, Prop) and var.tag == "term":  # a Prop-typed variable (L4)
+                var = to_term(var)
             if not (isinstance(var, Term) and var.is_var) or not isinstance(body, Prop):
                 raise TacticError("subst motive must be an (x, A) pair")
             if var.sort != t.sort:
@@ -1273,11 +1279,19 @@ class ProofContext:
         signature = ref.statement.signature()
         mapping: dict[str, Sort] = {}
         params = set(ref.sort_params)
+
+        def bind(expected: Sort, given: Sort) -> None:  # also inside function types
+            if expected.name in params:
+                if mapping.setdefault(expected.name, given) != given:
+                    raise TacticError(f"thm: conflicting sorts for parameter {expected.name}")
+            elif isinstance(expected, Fun) and isinstance(given, Fun):
+                bind(expected.domain, given.domain)
+                bind(expected.codomain, given.codomain)
+
         for key in subst or {}:
             name, arg_sorts = self._subst_key(key)
             for expected, given in zip(signature.get(name, ()), arg_sorts, strict=False):
-                if expected.name in params and mapping.setdefault(expected.name, given) != given:
-                    raise TacticError(f"thm: conflicting sorts for parameter {expected.name}")
+                bind(expected, given)
         return mapping
 
     def _sort_args(self, ref: DeclRef, sorts: Mapping[Any, Any] | None) -> dict[str, Sort]:
@@ -1293,8 +1307,9 @@ class ProofContext:
             raise TacticError(f"{ref.name} takes sort parameters: {expected}; got {sorted(given)}")
         own = set(self._root.target.sort_params())
         for value in given.values():
-            if isinstance(value, SortParam) and value not in own:
-                raise TacticError(f"sort parameter {value} is not a parameter of this theorem")
+            for base in base_sorts(value):  # also inside function types such as A → Nat
+                if isinstance(base, SortParam) and base not in own:
+                    raise TacticError(f"sort parameter {base} is not a parameter of this theorem")
         return given
 
     def _instance(

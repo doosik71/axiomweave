@@ -62,6 +62,8 @@ def atom_key(term: Term) -> str:
     node = term._node
     if node[0] == "var":
         return f"{node[1]}:{term.sort.name}"
+    if node[0] != "app":  # call, λ or a proposition (L4): one key per α-class
+        return f"~{term._alpha_key()!r}"
     args = ",".join(atom_key(a) for a in node[2])
     return f"{node[1].name}({args})"
 

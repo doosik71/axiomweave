@@ -31,7 +31,7 @@ class GraphError(Exception):
 @dataclass(frozen=True)
 class Node:
     name: str
-    kind: str  # "sort", "const", "axiom" or "theorem"
+    kind: str  # "sort", "const", "axiom", "theorem", and "definition", "typedef", "spec"
     status: str  # "ACCEPTED" or "VERIFIED"
     axioms: tuple[str, ...] = ()  # computed dependencies of a theorem
     standard: bool = False  # an axiom of the standard allow list
@@ -115,7 +115,15 @@ class Graph:
         }
 
     def to_dot(self) -> str:
-        shapes = {"sort": "box", "const": "ellipse", "axiom": "diamond", "theorem": "box"}
+        shapes = {
+            "sort": "box",
+            "const": "ellipse",
+            "axiom": "diamond",
+            "theorem": "box",
+            "definition": "octagon",
+            "typedef": "box3d",
+            "spec": "hexagon",
+        }
         lines = [f"digraph {json.dumps(self.theory)} {{", "  rankdir=BT;"]
         for n in self.nodes:
             attrs = [f"shape={shapes[n.kind]}", f"label={json.dumps(n.name)}"]
@@ -189,10 +197,15 @@ def _symbols(value: Any) -> Iterator[str]:
             yield from _symbols(arg)
 
 
+# derivation rules that refer to a declaration by name (kernel-spec §5, §18, §20)
+_REFERRING = ("thm", "ax", "def", "spec", "typedef_pred", "typedef_inj", "typedef_lift")
+
+
 def _references(value: Any) -> Iterator[str]:
-    """Names of the theorems and axioms a derivation refers to."""
+    """Names of the declarations (theorems, axioms, definitions, type definitions and
+    specifications) a derivation refers to."""
     if isinstance(value, dict):
-        if value.get("rule") in ("thm", "ax"):
+        if value.get("rule") in _REFERRING:
             yield value["name"]
         for item in value.values():
             yield from _references(item)
@@ -210,7 +223,16 @@ def build_graph(data: bytes, allowed_axioms: Mapping[str, str]) -> Graph:
     bundle = json.loads(data)
     nodes: list[Node] = []
     edges: list[Edge] = []
+    seen: set[Edge] = set()
     accepted: set[str] = set()
+    typedefs: set[str] = set()
+
+    def declaration_of(symbol: str) -> str:
+        """T.rep is not a declaration of its own: it belongs to the typedef T."""
+        if symbol.endswith(".rep") and symbol[: -len(".rep")] in typedefs:
+            return symbol[: -len(".rep")]
+        return symbol
+
     for decl, result in zip(bundle["declarations"], report.results, strict=True):
         if result.status == REJECTED:
             continue
@@ -218,15 +240,23 @@ def build_graph(data: bytes, allowed_axioms: Mapping[str, str]) -> Graph:
         accepted.add(name)
         standard = kind == "axiom" and STANDARD_AXIOMS.get(name) == decl["hash"]
         nodes.append(Node(name, kind, result.status, tuple(result.axioms or ()), standard))
+        if kind == "typedef":
+            typedefs.add(name)
         mentioned: list[str] = []
-        if kind == "const":
-            mentioned = [*decl["args"], *([] if decl["result"] == "prop" else [decl["result"]])]
-        elif kind in ("axiom", "theorem"):
-            mentioned = list(_symbols(decl["statement"]))
+        if kind in ("const", "definition", "spec"):
+            for sort in [*decl["args"], decl["result"]]:
+                mentioned.extend(_type_names(sort))
+        if kind in ("axiom", "theorem", "definition"):
+            mentioned.extend(_symbols(decl["statement"]))
+        if kind == "typedef":
+            mentioned.extend([*_type_names(decl["over"]), *_symbols(decl["pred"])])
         used = list(_references(decl["proof"])) if kind == "theorem" else []
+        if kind == "spec":
+            used.append(decl["exists"])  # the theorem ∃y. Q(y) that justifies it
         for target, edge_kind in [*((u, USES) for u in used), *((m, MENTIONS) for m in mentioned)]:
-            edge = Edge(name, target, edge_kind)
-            if target in accepted and edge not in edges:
+            edge = Edge(name, declaration_of(target), edge_kind)
+            if edge.target in accepted and edge.target != name and edge not in seen:
+                seen.add(edge)
                 edges.append(edge)
     rejected = tuple(r.name for r in report.results if r.status == REJECTED)
     return Graph(bundle["theory"], bundle["bundle_hash"], tuple(nodes), tuple(edges), rejected)

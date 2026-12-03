@@ -272,6 +272,8 @@
 
 #### 4단계 — L4/L4T 이론에서의 자동화와 그래프 (P1-1, P1-2, P1-3, P1-5, P2 전술) · 중
 
+> **완료 (2026-12-03):** `call`·`lam`·`prop` 항은 α-동치 키의 원자로 다루고, 그래프는 정의·타입 정의·명세 노드와 `uses`·`mentions`를 만든다 (`T.rep`은 `T`로). `ctx.lift`의 D11 선언 순서 사전 검사는 하지 않았다: `ProofContext`는 선언 사이의 순서를 모르며 (해석 결과 `DeclRef`에 순서가 없다), 위반은 커널이 거부하므로 진단 품질만의 문제이다. 해석 인터페이스를 넓힐 때 함께 다룬다. 회귀 테스트는 `tests/unit/test_l4_automation.py`이다.
+
 - `ring.atom_key`, `prove._shape`·`_permutative`, `search._Matcher`가 `call`·`lam`·`prop`(명제의 `term`)을 다루게 한다. `lam`·`prop`은 α-불변 키를 쓴다. `search._sort`는 `Fun` 안의 종 매개변수까지 맞춘다.
 - `knowledge/graph.py`: `definition`·`typedef`·`spec` 노드 모양과, `def`·`spec`·`typedef_*` 규칙의 `uses`, 그 선언들과 `T.rep`의 `mentions`를 더한다. 간선 중복 제거를 집합으로 바꾼다. tooling-spec §2.3의 노드 종류를 고친다.
 - `congr`·`subst`가 Prop 종 변수를 받게 한다. `lift`의 D11 선언 순서를 미리 검사한다. `_sorts_from_subst`·`_sort_args`가 `Fun` 안의 종 매개변수를 본다.
