@@ -20,6 +20,7 @@ from importlib import metadata
 from axiomweave.kernel import EXTENSIONAL_AXIOMS, REJECTED, KernelReport, check_bundle
 from axiomweave.kernel.certificate import (
     DEFAULT_LIMITS,
+    L5,
     PROP_RESULT,
     PROP_TYPE,
     Declaration,
@@ -33,7 +34,18 @@ from axiomweave.kernel.certificate import (
     rename_type,
 )
 from axiomweave.kernel.errors import Diagnostic
-from axiomweave.kernel.rules import Accepted, curried, split_over, typedef_law
+from axiomweave.kernel.rules import (
+    GAMMA,
+    NAT_REC,
+    Accepted,
+    curried,
+    inductive_law,
+    nat_rec_law,
+    recursor_args,
+    self_type,
+    split_over,
+    typedef_law,
+)
 
 Delta = tuple[Type, ...]  # types of the bound variables in scope, outermost first
 Signature = dict[str, tuple[Type, ...]]  # schematic variable -> argument types
@@ -62,6 +74,10 @@ _STANDARD_PROOFS: dict[str, str] = {
     "arith.induction": "(fun h0 hs x0 => @_root_.Nat.rec «P» h0 hs x0)",
     "hol.funext": "(fun _ _ h => _root_.funext h)",
     "hol.propext": "(fun _ _ hab hba => _root_.propext (_root_.Iff.intro hab hba))",
+    "hol.choice.unique_choice": (
+        "(fun _ h => ⟨fun x => _root_.Classical.choose (h x), "
+        "fun x => (_root_.Classical.choose_spec (h x)).left⟩)"
+    ),
 }
 # Lean axioms that each standard axiom's Lean proof may depend on (language-spec §18.8).
 # The other declarations written as Lean `axiom`s (sorts, constants, user axioms) stand
@@ -70,6 +86,7 @@ LEAN_AXIOMS: dict[str, frozenset[str]] = {
     "classical.em": frozenset({"Classical.choice", "propext", "Quot.sound"}),
     "hol.funext": frozenset({"Quot.sound"}),
     "hol.propext": frozenset({"propext"}),
+    "hol.choice.unique_choice": frozenset({"Classical.choice", "propext", "Quot.sound"}),
     **{name: frozenset() for name in _STANDARD_PROOFS if name.startswith("arith.")},
     # Lean 4.36 core proves Nat.succ_ne_zero with propext (checked with #print axioms).
     "arith.succ_ne_zero": frozenset({"propext"}),
@@ -117,7 +134,11 @@ def export_lean(data: bytes, allowed_axioms: Mapping[str, str]) -> LeanExport:
         # caller's policy maps the name to
         and EXTENSIONAL_AXIOMS.get(d.name) == d.computed_hash
     }
-    writer = _Writer(table, uses_arith=any(name.startswith("arith.") for name in standard))
+    writer = _Writer(
+        table,
+        uses_arith=any(name.startswith("arith.") for name in standard),
+        fragment=bundle["fragment"],
+    )
     blocks = [writer.declaration(d, d.name in standard) for d in accepted]
 
     header = [
@@ -225,25 +246,31 @@ def _type(ty: Type) -> str:
 
 
 class _Writer:
-    def __init__(self, table: PropTable, uses_arith: bool) -> None:
+    def __init__(self, table: PropTable, uses_arith: bool, fragment: str = "") -> None:
         self.table = table
         self.uses_arith = uses_arith
-        self.consts: dict[str, tuple[tuple[str, ...], str]] = {}
+        self.fragment = fragment
+        self.consts: dict[str, tuple[tuple[Type, ...], Type]] = {}
+        self.poly_consts: dict[str, tuple[tuple[str, ...], tuple[Type, ...], Type]] = {}
         self.statements: dict[str, tuple[Prop, Signature, tuple[str, ...]]] = {}
         self.params: Signature = {}  # schematic parameters of the current declaration
         # Fragment L4T: typedefs, spec constants with their laws, the parameters (c, hc)
         # of the specs so far, and how many of them each declaration takes.
         self.typedefs: dict[str, Accepted] = {}
+        self.datatypes: dict[str, Accepted] = {}
+        self.recursors: dict[str, str] = {}
         self.specs: dict[str, Prop] = {}
         self.spec_binders: list[str] = []
         self.spec_args: list[str] = []
         self.prefix: dict[str, int] = {}
 
     def _type(self, ty: Type) -> str:
-        """`_type`, with each typedef applied to its spec parameters."""
+        """`_type`, with each typedef and datatype applied to its spec parameters."""
+        if isinstance(ty, tuple) and ty[0] == "ty":
+            return _apply(_name(ty[1]), [*self.args_of(ty[1]), *(self._type(a) for a in ty[2])])
         if isinstance(ty, tuple):
             return f"({self._type(ty[1])} → {self._type(ty[2])})"
-        if ty in self.typedefs:
+        if ty in self.typedefs or ty in self.datatypes:
             return _apply(_name(ty), self.args_of(ty))
         return _type(ty)
 
@@ -264,6 +291,11 @@ class _Writer:
             return _apply(_spec(name), args)
         return _apply(_name(name), [*self.args_of(name), *args])
 
+    def _poly_constant(self, name: str, types: list[str], args: list[str]) -> str:
+        """A polymorphic constant applied to its spec parameters, type args and term args."""
+        lean_name = self.recursors.get(name, _name(name))
+        return _apply(lean_name, [*self.args_of(name), *types, *args])
+
     # --- declarations (interop-spec §3.5) -----------------------------------------
 
     def declaration(self, d: Declaration, standard: bool) -> str:
@@ -271,9 +303,21 @@ class _Writer:
             return self._typedef(d)
         if d.kind == "spec":
             return self._spec(d)
+        if d.kind == "inductive":
+            return self._inductive(d)
         if d.kind == "sort":
             if self.uses_arith and d.name == _NAT:
-                return f"abbrev {_name(d.name)} : Type := _root_.Nat"
+                nat_def = f"abbrev {_name(d.name)} : Type := _root_.Nat"
+                if self.fragment == L5:
+                    nat_rec = (
+                        f"noncomputable abbrev {_name(NAT_REC)} ({_name(GAMMA)} : Type) "
+                        f"(z : {_name(GAMMA)}) "
+                        f"(s : _root_.Nat → {_name(GAMMA)} → {_name(GAMMA)}) "
+                        f"(n : _root_.Nat) : {_name(GAMMA)} :=\n"
+                        f"  @_root_.Nat.rec (fun _ => {_name(GAMMA)}) z s n"
+                    )
+                    return f"{nat_def}\n\n{nat_rec}"
+                return nat_def
             return f"axiom {_name(d.name)} : Type"
         if d.kind == "const":
             self.consts[d.name] = (d.args, d.result)
@@ -305,24 +349,31 @@ class _Writer:
         return f"theorem {_name(d.name)}{binders} :\n    {statement} :=\n  {proof}"
 
     def _definition(self, d: Declaration) -> str:
-        """A definition (kernel-spec §18) as a Lean `def`, primitive recursion through
+        """A definition (kernel-spec §18, §21.3) as a Lean `def`, primitive recursion through
         `Nat.rec`, and the theorem `f._def` for its statement, proved by `rfl`."""
         table = self.table
         assert d.statement is not None
         self.consts[d.name] = (d.args, d.result)
+        if d.type_params:
+            self.poly_consts[d.name] = (d.type_params, d.args, d.result)
         self.params = {}
-        self.statements[d.name] = (d.statement, {}, ())
+        self.statements[d.name] = (d.statement, {}, d.type_params)
         k = len(d.args)
         result = self._type(d.result)
         specs = self.binders(d.name)
-        binders = specs + "".join(f" ({_var(i)} : {self._type(s)})" for i, s in enumerate(d.args))
+        type_binders = "".join(f" ({_name(p)} : Type)" for p in d.type_params)
+        binders = (
+            specs
+            + type_binders
+            + "".join(f" ({_var(i)} : {self._type(s)})" for i, s in enumerate(d.args))
+        )
 
         def right_side(prop: Prop, binders_count: int) -> Prop:
             for _ in range(binders_count):
                 prop = table.nodes[prop][2]
             return table.nodes[prop][2]
 
-        def rfl(sorts: tuple[str, ...]) -> str:
+        def rfl(sorts: tuple[Type, ...]) -> str:
             return self._lambda(sorts, (), "_root_.rfl") if sorts else "_root_.rfl"
 
         head = f"noncomputable def {_name(d.name)}{binders} : {result} :="
@@ -348,8 +399,60 @@ class _Writer:
             )
         statement = self.prop(d.statement, ())
         self.prefix[d.name + "._def"] = self.prefix[d.name]
-        theorem = f"theorem {_name(d.name + '._def')}{specs} :\n    {statement} :=\n  {proof}"
+        theorem = (
+            f"theorem {_name(d.name + '._def')}{specs}{type_binders} :\n"
+            f"    {statement} :=\n  {proof}"
+        )
         return f"{definition}\n\n{theorem}"
+
+    def _inductive(self, d: Declaration) -> str:
+        """An inductive datatype (kernel-spec §21.8): Lean `inductive` plus `abbrev`
+        wrappers for the exported constructor names and recursor."""
+        params = d.type_params
+        own = self_type(d.name, params)
+        accepted = Accepted(
+            "inductive",
+            d.computed_hash,
+            type_params=params,
+            constructors=d.constructors,
+            datatype=d.name,
+        )
+        self.datatypes[d.name] = accepted
+        self.params = {}
+        specs = self.binders(d.name)
+        type_binders = "".join(f" ({_name(p)} : Type)" for p in params)
+        ctor_lines = []
+        for i, (_, args) in enumerate(d.constructors):
+            c_ty = self._type(curried(args, own))
+            ctor_lines.append(f"  | «ctor:{i}» : {c_ty}")
+        header = f"inductive {_name(d.name)}{specs}{type_binders} : Type where"
+        ind_block = "\n".join([header, *ctor_lines])
+
+        blocks = [ind_block]
+        spec_and_params = [*self.args_of(d.name), *(_name(p) for p in params)]
+        for i, (ctor, args) in enumerate(d.constructors):
+            self.prefix[ctor] = self.prefix[d.name]
+            self.consts[ctor] = (args, own)
+            if params:
+                self.poly_consts[ctor] = (params, args, own)
+            c_ty = self._type(curried(args, own))
+            rhs = _apply(f"@{_name(d.name)}.«ctor:{i}»", spec_and_params)
+            blocks.append(f"abbrev {_name(ctor)}{specs}{type_binders} : {c_ty} :=\n  {rhs}")
+
+        rec_name = d.name + ".rec"
+        lean_rec = f"{_name(d.name)}.«rec:axw»"
+        self.recursors[rec_name] = lean_rec
+        self.prefix[rec_name] = self.prefix[d.name]
+        rec_args = (*recursor_args(accepted, GAMMA), own)
+        self.poly_consts[rec_name] = ((*params, GAMMA), rec_args, GAMMA)
+        rec_ty = self._type(curried(rec_args, GAMMA))
+        rec_binders = f"{specs}{type_binders} ({_name(GAMMA)} : Type)"
+        rec_rhs = _apply(
+            f"@{_name(d.name)}.rec",
+            [*spec_and_params, f"(fun _ => {_name(GAMMA)})"],
+        )
+        blocks.append(f"noncomputable abbrev {lean_rec}{rec_binders} : {rec_ty} :=\n  {rec_rhs}")
+        return "\n\n".join(blocks)
 
     def _typedef(self, d: Declaration) -> str:
         """`abbrev T : Type := @Subtype τ P` (logic-spec §19.10)."""
@@ -407,7 +510,7 @@ class _Writer:
                 go(node[2], delta)
             elif tag in ("forall", "exists", "lam"):
                 go(node[2], (*delta, node[1]))
-            elif tag in ("app", "pred", "call"):
+            elif tag in ("app", "pred", "call", "papp"):
                 for a in node[2]:
                     go(a, delta)
 
@@ -429,8 +532,26 @@ class _Writer:
             return result
         if tag == "lam":
             return ("fun", node[1], self.sort_of(node[2], (*delta, node[1])))
+        if tag == "papp":
+            name, args, types = node[1], node[2], node[3]
+            if name == NAT_REC:
+                step = ("fun", _NAT, ("fun", GAMMA, GAMMA))
+                type_params: tuple[str, ...] = (GAMMA,)
+                arg_types: tuple[Type, ...] = (GAMMA, step, _NAT)
+                res: Type = GAMMA
+            else:
+                type_params, arg_types, res = self.poly_consts[name]
+            mapping = dict(zip(type_params, types, strict=True))
+            ty = rename_type(res, mapping)
+            for _ in range(len(args) - len(arg_types)):
+                ty = ty[2]
+            return ty
         if tag == "app":
-            return self.consts[node[1]][1]
+            arg_types, res = self.consts[node[1]]
+            ty = res
+            for _ in range(len(node[2]) - len(arg_types)):
+                ty = ty[2]
+            return ty
         return PROP_TYPE
 
     def term(self, term: Prop, delta: Delta, replace: dict[Prop, str] | None = None) -> str:
@@ -446,6 +567,10 @@ class _Writer:
         if tag == "lam":
             body = self.term(node[2], (*delta, node[1]), replace)
             return f"(fun ({_var(len(delta))} : {self._type(node[1])}) => {body})"
+        if tag == "papp":
+            types = [self._type(ty) for ty in node[3]]
+            args = [self.term(a, delta, replace) for a in node[2]]
+            return self._poly_constant(node[1], types, args)
         if tag == "app":
             return self._constant(node[1], [self.term(a, delta, replace) for a in node[2]])
         return self.prop(term, delta)  # a proposition used as a term (fragment L4)
@@ -453,7 +578,7 @@ class _Writer:
     def prop(self, prop: Prop, delta: Delta) -> str:
         node = self.table.nodes[prop]
         tag = node[0]
-        if tag in ("var", "call", "lam", "app"):  # a Prop-typed variable or application
+        if tag in ("var", "call", "lam", "app", "papp"):  # a Prop-typed term or application
             return self.term(prop, delta)
         if tag == "false":
             return "_root_.False"
@@ -624,8 +749,13 @@ class _Writer:
             return table.substitute(statement, subst), _apply(_name(name), args)
 
         if rule == "def":  # the theorem written after the definition
-            name = node[2]
-            return self.statements[name][0], _apply(_name(name + "._def"), self.args_of(name))
+            name, types = node[2], node[4]
+            statement, _, type_params = self.statements[name]
+            args = [*self.args_of(name), *(self._type(ty) for ty in types)]
+            if types:
+                mapping = dict(zip(type_params, types, strict=True))
+                statement = table.rename_sorts(statement, mapping)
+            return statement, _apply(_name(name + "._def"), args)
 
         if rule == "spec":
             return self.specs[node[2]], _spec_law(node[2])
@@ -645,5 +775,53 @@ class _Writer:
                 bound = f"fun {' '.join(s_names)} => " if s_names else ""
                 lean = f"fun {f} {_LIFT} => ⟨{bound}⟨{value}, {proof}⟩, {bound}_root_.rfl⟩"
             return conclusion, f"(show {show(conclusion)} from {lean})"
+
+        if rule in ("ind_inj", "ind_distinct", "ind_induct", "ind_rec"):
+            name = node[2]
+            decl = self.datatypes[name]
+            types = node[-1]
+            ctors: tuple[int, ...] = ()
+            if rule in ("ind_inj", "ind_rec"):
+                ctors = (node[4],)
+            elif rule == "ind_distinct":
+                ctors = node[4]
+            conclusion = inductive_law(table, decl, rule, ctors, types)
+            if rule == "ind_inj":
+                n = len(decl.constructors[ctors[0]][1])
+                vars_ = " ".join("_" for _ in range(2 * n))
+                rfls = "_root_.rfl"
+                for _ in range(1, n):
+                    rfls = f"(_root_.And.intro {rfls} _root_.rfl)"
+                lean = f"fun {vars_} {_LIFT} => by cases {_LIFT}; exact {rfls}"
+            elif rule == "ind_distinct":
+                i, j = ctors
+                n = len(decl.constructors[i][1]) + len(decl.constructors[j][1])
+                vars_ = " ".join("_" for _ in range(n))
+                binders = f"{vars_} {_LIFT}" if n else _LIFT
+                lean = f"fun {binders} => nomatch {_LIFT}"
+            elif rule == "ind_induct":
+                m = len(decl.constructors)
+                names = [_var(len(delta) + i) for i in range(m + 2)]
+                p_name, hs, x_name = names[0], names[1 : m + 1], names[m + 1]
+                rec_args = [
+                    *self.args_of(name),
+                    *(self._type(ty) for ty in types),
+                    p_name,
+                    *hs,
+                    x_name,
+                ]
+                lean = f"fun {' '.join(names)} => {_apply(f'@{_name(name)}.rec', rec_args)}"
+            else:  # ind_rec: ι-reduction holds by rfl
+                m = len(decl.constructors)
+                n = len(decl.constructors[ctors[0]][1])
+                vars_ = " ".join("_" for _ in range(m + n))
+                lean = f"fun {vars_} => _root_.rfl"
+            return conclusion, f"(show {show(conclusion)} from {lean})"
+
+        if rule == "nat_rec":
+            ctor, types = node[2], node[3]
+            conclusion = nat_rec_law(table, ctor, types[0])
+            vars_ = "_ _" if ctor == 0 else "_ _ _"
+            return conclusion, f"(show {show(conclusion)} from fun {vars_} => _root_.rfl)"
 
         raise AssertionError(f"unhandled rule {rule!r}")

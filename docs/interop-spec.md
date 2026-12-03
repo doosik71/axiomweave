@@ -272,6 +272,17 @@ L4 인증서의 변환과 공리 의존성 확인은 [language-spec.md §18.8](l
 - `Classical.choose`, `Classical.choice`를 쓰지 않는다. `#print axioms` 대조는 L4와 같고, 명세 매개변수는 Lean의 공리가 아니므로 의존 공리에 나타나지 않는다.
 - **결과 (2026-12-01):** [examples/logic/type_definitions.py](../examples/logic/type_definitions.py)의 인증서(선언 93개, 정리 84개)를 Lean 4.36.0이 오류 없이 검사하였고, `#print axioms`가 커널의 의존 공리와 맞으며 `Classical.choice`가 나타나지 않는다 (`tests/unit/test_typedef.py`).
 
+### 3.12. 귀납적 자료형과 다형성 (L5)
+
+> **상태:** 확정 · 구현됨 (M14b, 2026-12-03). [kernel-spec.md §21.8](kernel-spec.md#218-lean-변환)의 변환을 구현한다.
+
+- `inductive D [params]`는 내부 생성자 `«ctor:i»`를 가진 Lean `inductive` 선언과 각 생성자 이름의 `abbrev` 래퍼, 그리고 Lean 내장 `.rec`와의 이름 충돌과 코드 생성기 제약을 피한 `noncomputable abbrev «D».«rec:axw»`로 옮긴다.
+- L5 번들에서 `arith.Nat`을 내보낼 때 `noncomputable abbrev «arith».«Nat».«rec»`를 함께 둔다.
+- I1은 `cases h; exact ...`, I2는 `nomatch h`, I3은 `@«D».rec ... P h₁ … hₘ x`, I4와 N은 `_root_.rfl`로 옮긴다.
+- `hol.choice.unique_choice`는 `_root_.Classical.choose`·`_root_.Classical.choose_spec`으로 증명한 정리로 옮기며, `LEAN_AXIOMS`에서 `{"Classical.choice", "propext", "Quot.sound"}`에 대응한다.
+- 다형 `definition`과 `def`의 `types`는 `noncomputable def`·`._def`의 `(«α» : Type)` 매개변수와 그 타입 인자 적용으로 옮긴다.
+- **결과 (2026-12-03):** `Option`, `Prod`, `List`, `Color`, `Empty`, 다형 정의, `typedef` + `spec` 위의 `partial_sum`, 함수 반환 `arith.Nat.rec`, `hol.choice.unique_choice` 번들(선언 45개)과 실제 `num.real.Real` 위의 실수 부분합 번들(선언 464개)을 Lean 4.36.0이 오류 없이 검사하였고 `#print axioms` 대조가 일치한다 (`tests/soundness/test_kernel_l5.py`).
+
 Z3 반례 탐색(§4)은 목표나 전제에 `typedef` 종이나 명세 상수가 있으면 `unknown`을 낸다 (수 체계 `Int`·`Rat`·`Real`은 예외로 산술로 번역한다, §4.7). 정의(L2D)의 상수도 정의 등식을 인코딩하지 않으므로 같은 이유로 `unknown`이다 (예: 참인 `double(n) = n + n`에 가짜 반례 `double(1) = 3`을 내지 않는다). 인코딩이 그 기호를 해석되지 않은 종과 함수로 다루어 T1, T2, T4와 명세 법칙을 무시하므로, 그런 모델은 §4.1의 `found` 근거를 갖지 않는다.
 
 ## 4. SMT 반례 탐색

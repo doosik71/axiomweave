@@ -340,7 +340,8 @@ def test_extensionality_is_not_in_the_standard_policy() -> None:
 
 def test_extensional_policy_extends_the_standard_policy() -> None:
     assert {k: EXTENSIONAL_AXIOMS[k] for k in STANDARD_AXIOMS} == dict(STANDARD_AXIOMS)
-    assert set(EXTENSIONAL_AXIOMS) - set(STANDARD_AXIOMS) == {"hol.funext", "hol.propext"}
+    extra = {"hol.funext", "hol.propext", "hol.choice.unique_choice"}  # logic-spec §20.6
+    assert set(EXTENSIONAL_AXIOMS) - set(STANDARD_AXIOMS) == extra
 
 
 def test_a_different_funext_is_not_allowed() -> None:

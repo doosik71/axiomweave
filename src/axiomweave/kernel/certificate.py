@@ -4,7 +4,8 @@ Implements kernel-spec §3 (names), §4 (propositions), §5 (derivation trees),
 §6 (bundle structure), §7 (canonical JSON and SHA-256 hashes) and, for
 fragment L1, §13.2–13.6 (terms, quantifiers, declarations, de Bruijn operations)
 and, for fragment L2, §14 (equality); fragment L2S adds sort parameters (§16), L4
-higher-order terms (§19) and L4T type definitions and constant specifications (§20).
+higher-order terms (§19), L4T type definitions and constant specifications (§20) and L5
+inductive datatypes and polymorphic constants (§21).
 """
 
 import hashlib
@@ -27,20 +28,21 @@ from axiomweave.kernel.errors import (
 
 FORMAT = "axwp"
 FORMAT_VERSION = 1
-L0, L1, L2, L2S, L2D, L4, L4T = "L0", "L1", "L2", "L2S", "L2D", "L4", "L4T"
-FRAGMENTS = frozenset({L0, L1, L2, L2S, L2D, L4, L4T})
-FIRST_ORDER = frozenset({L1, L2, L2S, L2D, L4, L4T})  # terms, sorts and quantifiers
-EQUALITY = frozenset({L2, L2S, L2D, L4, L4T})  # fragments with equality
-SORT_PARAMS = frozenset({L2S, L2D, L4, L4T})  # fragments with sort parameters (kernel-spec §16)
-DEFINITIONS = frozenset({L2D, L4, L4T})  # fragments with definitions (kernel-spec §18)
-HIGHER_ORDER = frozenset({L4, L4T})  # fragments with higher-order terms (kernel-spec §19)
+L0, L1, L2, L2S, L2D, L4, L4T, L5 = "L0", "L1", "L2", "L2S", "L2D", "L4", "L4T", "L5"
+FRAGMENTS = frozenset({L0, L1, L2, L2S, L2D, L4, L4T, L5})
+FIRST_ORDER = frozenset({L1, L2, L2S, L2D, L4, L4T, L5})  # terms, sorts and quantifiers
+EQUALITY = frozenset({L2, L2S, L2D, L4, L4T, L5})  # fragments with equality
+SORT_PARAMS = frozenset({L2S, L2D, L4, L4T, L5})  # fragments with sort parameters (§16)
+DEFINITIONS = frozenset({L2D, L4, L4T, L5})  # fragments with definitions (kernel-spec §18)
+HIGHER_ORDER = frozenset({L4, L4T, L5})  # fragments with higher-order terms (kernel-spec §19)
+TYPE_DEFINITIONS = frozenset({L4T, L5})  # typedef and spec (kernel-spec §20)
 
 RESERVED_WORDS = frozenset({"and", "or", "imp", "false"})
 PROP_RESULT = "prop"  # `result` of a const declaration whose type ends in Prop
 PROP_TYPE = "prop"  # the type Prop in fragment L4 (kernel-spec §19.2)
 
 # Tags outside each fragment that are reported as E_FRAGMENT (kernel-spec §4, §13.3, §14.2).
-_OUTSIDE_L2_TAGS = frozenset({"lam", "call"})
+_OUTSIDE_L2_TAGS = frozenset({"lam", "call", "papp"})
 _OUTSIDE_L1_TAGS = _OUTSIDE_L2_TAGS | {"eq"}
 _OUTSIDE_L0_TAGS = _OUTSIDE_L1_TAGS | {"pvar", "pred", "forall", "exists", "var", "app"}
 _OUTSIDE_TAGS = {
@@ -51,6 +53,7 @@ _OUTSIDE_TAGS = {
     L2D: _OUTSIDE_L2_TAGS,
     L4: frozenset(),
     L4T: frozenset(),
+    L5: frozenset(),
 }
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -260,10 +263,21 @@ SubstValue = tuple[tuple[Type, ...], Prop]
 
 _BINDERS = ("forall", "exists", "lam")
 _PAIRS = ("and", "or", "imp", "eq")
-_APPLICATIONS = ("app", "pred", "pvar", "call")
+# ("papp", c, args, types): a polymorphic constant applied to types and terms (§21.2)
+_APPLICATIONS = ("app", "pred", "pvar", "call", "papp")
+
+
+def is_fun(ty: Type) -> bool:
+    """True for a function type ("fun", τ, σ); a datatype application is ("ty", D, args)."""
+    return isinstance(ty, tuple) and ty[0] == "fun"
 
 
 def show_type(ty: Type) -> str:
+    if isinstance(ty, tuple) and ty[0] == "ty":
+        args = " ".join(
+            f"({show_type(a)})" if isinstance(a, tuple) else show_type(a) for a in ty[2]
+        )
+        return f"{ty[1]} {args}"
     if isinstance(ty, tuple):
         domain = show_type(ty[1])
         if isinstance(ty[1], tuple):
@@ -273,8 +287,10 @@ def show_type(ty: Type) -> str:
 
 
 def rename_type(ty: Type, mapping: Mapping[str, Type]) -> Type:
-    """Replace sort-parameter names in a type (kernel-spec §16.4, §19.5)."""
+    """Replace sort-parameter names in a type (kernel-spec §16.4, §19.5, §21.2)."""
     if isinstance(ty, tuple):
+        if ty[0] == "ty":
+            return ("ty", ty[1], tuple(rename_type(a, mapping) for a in ty[2]))
         return ("fun", rename_type(ty[1], mapping), rename_type(ty[2], mapping))
     return mapping.get(ty, ty)
 
@@ -403,6 +419,9 @@ class PropTable:
                     result = self.apply(leaf(node[1], depth), args)
             elif tag in ("app", "pred", "pvar"):
                 result = self.make((tag, node[1], tuple(go(a, depth) for a in node[2])))
+            elif tag == "papp":
+                args = tuple(go(a, depth) for a in node[2])
+                result = self.make(("papp", node[1], args, node[3]))
             elif tag in _BINDERS:
                 result = self.make((tag, node[1], go(node[2], depth + 1)))
             else:  # and, or, imp, eq
@@ -422,6 +441,10 @@ class PropTable:
                 return self.make(("call", node[1], args))
             if tag == "call":
                 return self.make(("call", node[1], (*node[2], *args)))
+            if tag == "app":
+                return self.make(("app", node[1], (*node[2], *args)))
+            if tag == "papp":
+                return self.make(("papp", node[1], (*node[2], *args), node[3]))
             if tag != "lam":
                 _fail(E_TYPE, "$", f"{self.show(head)} is applied but is not a function")
             if self._beta is not None:
@@ -493,6 +516,9 @@ class PropTable:
                     result = self.make(("pvar", node[1], args))
             elif tag in ("app", "pred", "call"):
                 result = self.make((tag, node[1], tuple(go(a, depth) for a in node[2])))
+            elif tag == "papp":
+                args = tuple(go(a, depth) for a in node[2])
+                result = self.make(("papp", node[1], args, node[3]))
             elif tag in _BINDERS:
                 result = self.make((tag, node[1], go(node[2], depth + 1)))
             else:  # and, or, imp, eq; other nodes contain no schematic variables
@@ -517,6 +543,9 @@ class PropTable:
                 result = self.make((tag, rename_type(node[1], mapping), go(node[2])))
             elif tag in _PAIRS:
                 result = self.make((tag, go(node[1]), go(node[2])))
+            elif tag == "papp":  # its type arguments are renamed too (§21.2)
+                types = tuple(rename_type(ty, mapping) for ty in node[3])
+                result = self.make(("papp", node[1], tuple(go(a) for a in node[2]), types))
             elif tag in _APPLICATIONS:
                 result = self.make((tag, node[1], tuple(go(a) for a in node[2])))
             else:  # atoms, false and variables have no types
@@ -537,6 +566,9 @@ class PropTable:
             return f"#{node[1]}"
         if tag in ("app", "pred", "pvar"):
             return f"{node[1]}({', '.join(self.show(a) for a in node[2])})"
+        if tag == "papp":
+            types = ", ".join(show_type(ty) for ty in node[3])
+            return f"{node[1]}[{types}]({', '.join(self.show(a) for a in node[2])})"
         if tag == "call":
             return f"#{node[1]}({', '.join(self.show(a) for a in node[2])})"
         if tag == "eq":
@@ -569,32 +601,47 @@ def _decode_args(value: object, table: PropTable, path: str) -> tuple[Prop, ...]
     return tuple(decode_term(v, table, f"{path}[{i}]") for i, v in enumerate(value))
 
 
-def decode_type(value: object, path: str) -> Type:
-    """A type of fragment L4 (kernel-spec §19.2)."""
+def decode_type(value: object, path: str, fragment: str = L4) -> Type:
+    """A type of fragment L4 (kernel-spec §19.2); in L5 also a datatype application
+    ["ty", D, [τ1, …]] (§21.2)."""
     if value == PROP_TYPE:
         return PROP_TYPE
     if isinstance(value, str):
         return check_sort_name(value, path, L4)
     if isinstance(value, list) and len(value) == 3 and value[0] == "fun":
-        return ("fun", decode_type(value[1], f"{path}[1]"), decode_type(value[2], f"{path}[2]"))
+        return (
+            "fun",
+            decode_type(value[1], f"{path}[1]", fragment),
+            decode_type(value[2], f"{path}[2]", fragment),
+        )
+    if isinstance(value, list) and value[:1] == ["ty"]:
+        if fragment != L5:
+            _fail(E_FRAGMENT, path, f"datatype applications are outside fragment {fragment}")
+        if len(value) != 3 or not isinstance(value[2], list) or not value[2]:
+            _fail(E_FORMAT, path, "a datatype application is ['ty', D, [τ1, …]] with τ1, … given")
+        name = check_decl_name(value[1], f"{path}[1]")
+        args = tuple(decode_type(a, f"{path}[2][{i}]", fragment) for i, a in enumerate(value[2]))
+        return ("ty", name, args)
     _fail(E_FORMAT, path, f"malformed type {value!r}")
 
 
-def decode_hol(value: object, table: PropTable, path: str) -> Prop:
+def decode_hol(value: object, table: PropTable, path: str, fragment: str = L4) -> Prop:
     """A term of fragment L4 (kernel-spec §19.3). Propositions are terms of type Prop,
-    so no position restricts the tags; the type checker decides."""
+    so no position restricts the tags; the type checker decides. L5 adds 'papp'."""
     if not isinstance(value, list) or not value or not isinstance(value[0], str):
         _fail(E_FORMAT, path, "a term must be an array starting with a tag")
     tag, n = value[0], len(value)
 
     def sub(i: int) -> Prop:
-        return decode_hol(value[i], table, f"{path}[{i}]")
+        return decode_hol(value[i], table, f"{path}[{i}]", fragment)
 
     def args(i: int) -> tuple[Prop, ...]:
         items = value[i]
         if not isinstance(items, list):
             _fail(E_FORMAT, f"{path}[{i}]", "arguments must be an array")
-        return tuple(decode_hol(v, table, f"{path}[{i}][{k}]") for k, v in enumerate(items))
+        return tuple(
+            decode_hol(v, table, f"{path}[{i}][{k}]", fragment) for k, v in enumerate(items)
+        )
 
     if tag == "var" and n == 2 and type(value[1]) is int:
         return table.make(("var", value[1]))
@@ -604,7 +651,15 @@ def decode_hol(value: object, table: PropTable, path: str) -> Prop:
             _fail(E_FORMAT, path, "a 'call' without arguments must be written as 'var'")
         return table.make(("call", value[1], arguments))
     if tag in ("lam", "forall", "exists") and n == 3:
-        return table.make((tag, decode_type(value[1], f"{path}[1]"), sub(2)))
+        return table.make((tag, decode_type(value[1], f"{path}[1]", fragment), sub(2)))
+    if tag == "papp":
+        if fragment != L5:
+            _fail(E_FRAGMENT, path, f"'papp' is outside fragment {fragment}")
+        if n != 4 or not isinstance(value[2], list) or not value[2]:
+            _fail(E_FORMAT, path, "'papp' is ['papp', c, [τ1, …], [t1, …]] with τ1, … given")
+        name = check_decl_name(value[1], f"{path}[1]")
+        types = tuple(decode_type(ty, f"{path}[2][{i}]", fragment) for i, ty in enumerate(value[2]))
+        return table.make(("papp", name, args(3), types))
     if tag in ("app", "pred") and n == 3:
         return table.make((tag, check_decl_name(value[1], f"{path}[1]"), args(2)))
     if tag == "atom" and n == 2:
@@ -624,7 +679,7 @@ def decode_hol(value: object, table: PropTable, path: str) -> Prop:
 
 def decode_prop(value: object, table: PropTable, path: str, fragment: str = L0) -> Prop:
     if fragment in HIGHER_ORDER:
-        return decode_hol(value, table, path)
+        return decode_hol(value, table, path, fragment)
     if not isinstance(value, list) or not value or not isinstance(value[0], str):
         _fail(E_FORMAT, path, "a proposition must be an array starting with a tag")
     tag = value[0]
@@ -699,6 +754,14 @@ _L4T_RULE_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
     "typedef_lift": (("name", "N"), ("hash", "X"), ("args", "L")),
     "spec": (("name", "N"), ("hash", "X")),
 }
+# Reference nodes of fragment L5 (kernel-spec §21.4); I = an integer, J = two integers.
+_L5_RULE_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
+    "ind_inj": (("name", "N"), ("hash", "X"), ("ctor", "I"), ("types", "L")),
+    "ind_distinct": (("name", "N"), ("hash", "X"), ("ctors", "J"), ("types", "L")),
+    "ind_induct": (("name", "N"), ("hash", "X"), ("types", "L")),
+    "ind_rec": (("name", "N"), ("hash", "X"), ("ctor", "I"), ("types", "L")),
+    "nat_rec": (("ctor", "I"), ("types", "L")),
+}
 
 
 def decode_derivation(value: object, table: PropTable, path: str, fragment: str = L0) -> Node:
@@ -719,16 +782,26 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
             _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
         fields_spec = _L2D_RULE_FIELDS[rule]
     if fields_spec is None and rule in _L4T_RULE_FIELDS:
-        if fragment != L4T:
+        if fragment not in TYPE_DEFINITIONS:
             _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
         fields_spec = _L4T_RULE_FIELDS[rule]
+    if fields_spec is None and rule in _L5_RULE_FIELDS:
+        if fragment != L5:
+            _fail(E_FRAGMENT, path, f"rule {rule!r} is outside fragment {fragment}")
+        fields_spec = _L5_RULE_FIELDS[rule]
     if fields_spec is None:
         _fail(E_FORMAT, path, f"unknown rule {rule!r}")
     keys = {"rule", *(key for key, _ in fields_spec)}
     has_sorts = rule in ("thm", "ax") and isinstance(value, dict) and "sorts" in value
     if has_sorts and fragment not in SORT_PARAMS:
         _fail(E_FRAGMENT, f"{path}.sorts", f"sort arguments are outside fragment {fragment}")
-    check_keys(value, keys | ({"sorts"} if has_sorts else set()), path)
+    has_def_types = rule == "def" and isinstance(value, dict) and "types" in value
+    if has_def_types and fragment != L5:
+        _fail(
+            E_FRAGMENT, f"{path}.types", f"type arguments on 'def' are outside fragment {fragment}"
+        )
+    optional = ({"sorts"} if has_sorts else set()) | ({"types"} if has_def_types else set())
+    check_keys(value, keys | optional, path)
 
     fields: list[Any] = []
     for key, kind in fields_spec:
@@ -744,7 +817,7 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
             fields.append(check_decl_name(item, sub))
         elif kind == "Y":
             fields.append(
-                decode_type(item, sub)
+                decode_type(item, sub, fragment)
                 if fragment in HIGHER_ORDER
                 else check_sort_name(item, sub, fragment)
             )
@@ -752,19 +825,45 @@ def decode_derivation(value: object, table: PropTable, path: str, fragment: str 
             fields.append(check_hash(item, sub))
         elif kind == "T":
             fields.append(
-                decode_hol(item, table, sub)
+                decode_hol(item, table, sub, fragment)
                 if fragment in HIGHER_ORDER
                 else decode_term(item, table, sub)
             )
         elif kind == "L":
             if not isinstance(item, list):
                 _fail(E_FORMAT, sub, "expected an array of types")
-            fields.append(tuple(decode_type(t, f"{sub}[{i}]") for i, t in enumerate(item)))
+            fields.append(
+                tuple(decode_type(t, f"{sub}[{i}]", fragment) for i, t in enumerate(item))
+            )
+        elif kind == "I":
+            if type(item) is not int or item < 0:
+                _fail(E_FORMAT, sub, "expected a non-negative integer")
+            fields.append(item)
+        elif kind == "J":
+            if (
+                not isinstance(item, list)
+                or len(item) != 2
+                or any(type(i) is not int or i < 0 for i in item)
+                or item[0] >= item[1]
+            ):
+                _fail(E_FORMAT, sub, "expected two increasing non-negative integers")
+            fields.append((item[0], item[1]))
         else:  # "S"
             fields.append(decode_subst(item, table, sub, fragment))
     if rule in ("thm", "ax"):
         sorts = _decode_sort_args(value["sorts"], f"{path}.sorts", fragment) if has_sorts else {}
         fields.append(sorts)
+    if rule == "def":
+        if has_def_types:
+            raw_types = value["types"]
+            if not isinstance(raw_types, list) or not raw_types:
+                _fail(E_FORMAT, f"{path}.types", "types must be a non-empty array of types")
+            def_types = tuple(
+                decode_type(t, f"{path}.types[{i}]", fragment) for i, t in enumerate(raw_types)
+            )
+        else:
+            def_types = ()
+        fields.append(def_types)
     return (rule, path, *fields)
 
 
@@ -773,6 +872,8 @@ def check_sort_name(name: object, path: str, fragment: str) -> str:
     (kernel-spec §16)."""
     if isinstance(name, list) and name[:1] == ["fun"]:
         _fail(E_FRAGMENT, path, f"function types are outside fragment {fragment}")
+    if isinstance(name, list) and name[:1] == ["ty"]:
+        _fail(E_FRAGMENT, path, f"datatype applications are outside fragment {fragment}")
     if fragment in SORT_PARAMS and _is_identifier(name):
         return check_local_name(name, path)
     return check_decl_name(name, path)
@@ -785,7 +886,7 @@ def _decode_sort_args(value: object, path: str, fragment: str) -> dict[str, Type
         _fail(E_FORMAT, path, "sorts must be a non-empty object")
     return {
         check_local_name(key, f"{path}.{key}"): (
-            decode_type(value[key], f"{path}.{key}")
+            decode_type(value[key], f"{path}.{key}", fragment)
             if fragment in HIGHER_ORDER
             else check_sort_name(value[key], f"{path}.{key}", L2S)
         )
@@ -825,7 +926,7 @@ def decode_subst(
             if not isinstance(params, list) or not params:
                 _fail(E_FORMAT, f"{sub}.params", "params must be a non-empty array of sorts")
             sorts = tuple(
-                decode_type(s, f"{sub}.params[{i}]")
+                decode_type(s, f"{sub}.params[{i}]", fragment)
                 if fragment in HIGHER_ORDER
                 else check_sort_name(s, f"{sub}.params[{i}]", fragment)
                 for i, s in enumerate(params)
@@ -856,6 +957,7 @@ _DECL_KEYS: dict[str, set[str]] = {
     "definition": {"kind", "name", "args", "result", "statement", "hash"},
     "typedef": {"kind", "name", "over", "pred", "hash"},
     "spec": {"kind", "name", "args", "result", "exists", "exists_hash", "hash"},
+    "inductive": {"kind", "name", "params", "constructors", "hash"},
 }
 _L1_KINDS = frozenset({"sort", "const"})
 _L4T_KINDS = frozenset({"typedef", "spec"})
@@ -881,6 +983,10 @@ class Declaration:
     pred: Prop | None = None  # typedef: the predicate
     exists: str = ""  # spec: the existence theorem and its hash
     exists_hash: str = ""
+    # L5 (kernel-spec §21.3): type parameters of an inductive datatype or a definition,
+    # and the constructors (name, argument types) of a datatype
+    type_params: tuple[str, ...] = ()
+    constructors: tuple[tuple[str, tuple[Type, ...]], ...] = ()
 
 
 def check_bundle_header(bundle: object, limits: Limits) -> dict[str, Any]:
@@ -919,12 +1025,20 @@ def decode_declaration(
         _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
     if kind == "definition" and fragment not in DEFINITIONS:
         _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
-    if kind in _L4T_KINDS and fragment != L4T:
+    if kind in _L4T_KINDS and fragment not in TYPE_DEFINITIONS:
+        _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
+    if kind == "inductive" and fragment != L5:
         _fail(E_FRAGMENT, f"{path}.kind", f"'{kind}' declarations are outside fragment {fragment}")
     has_params = kind in ("axiom", "theorem") and "sort_params" in value
     if has_params and fragment not in SORT_PARAMS:
         _fail(E_FRAGMENT, f"{path}.sort_params", f"sort parameters are outside fragment {fragment}")
-    check_keys(value, _DECL_KEYS[kind] | ({"sort_params"} if has_params else set()), path)
+    has_type_params = kind == "definition" and "type_params" in value
+    if has_type_params and fragment != L5:
+        _fail(E_FRAGMENT, f"{path}.type_params", f"type parameters are outside fragment {fragment}")
+    optional = ({"sort_params"} if has_params else set()) | (
+        {"type_params"} if has_type_params else set()
+    )
+    check_keys(value, _DECL_KEYS[kind] | optional, path)
 
     name = check_decl_name(value["name"], f"{path}.name")
     sort_params = (
@@ -946,18 +1060,32 @@ def decode_declaration(
     pred = None
     exists = exists_hash = ""
     if kind == "typedef":
-        over = decode_type(value["over"], f"{path}.over")
-        pred = decode_hol(value["pred"], table, f"{path}.pred")
+        over = decode_type(value["over"], f"{path}.over", fragment)
+        pred = decode_hol(value["pred"], table, f"{path}.pred", fragment)
     if kind == "spec":
         exists = check_decl_name(value["exists"], f"{path}.exists")
         exists_hash = check_hash(value["exists_hash"], f"{path}.exists_hash")
-    if kind in ("const", "definition", "spec"):
+    type_params: tuple[str, ...] = ()
+    constructors: tuple[tuple[str, tuple[Type, ...]], ...] = ()
+    if kind == "definition" and fragment == L5:  # any types (kernel-spec §21.3)
+        if not isinstance(value["args"], list):
+            _fail(E_FORMAT, f"{path}.args", "args must be an array of types")
+        args = tuple(
+            decode_type(s, f"{path}.args[{i}]", fragment) for i, s in enumerate(value["args"])
+        )
+        result = decode_type(value["result"], f"{path}.result", fragment)
+        if has_type_params:
+            type_params = _decode_type_params(value["type_params"], f"{path}.type_params", True)
+    elif kind in ("const", "definition", "spec"):
         if not isinstance(value["args"], list):
             _fail(E_FORMAT, f"{path}.args", "args must be an array of sort names")
         args = tuple(check_decl_name(s, f"{path}.args[{i}]") for i, s in enumerate(value["args"]))
         result = value["result"]
         if result != PROP_RESULT:
             result = check_decl_name(result, f"{path}.result")
+    if kind == "inductive":
+        type_params = _decode_type_params(value["params"], f"{path}.params", False)
+        constructors = _decode_constructors(value["constructors"], f"{path}.constructors")
     recorded = check_hash(value["hash"], f"{path}.hash")
     return Declaration(
         index=index,
@@ -976,7 +1104,40 @@ def decode_declaration(
         pred=pred,
         exists=exists,
         exists_hash=exists_hash,
+        type_params=type_params,
+        constructors=constructors,
     )
+
+
+def _decode_type_params(value: object, path: str, nonempty: bool) -> tuple[str, ...]:
+    """The `params` of an inductive datatype or the `type_params` of a definition (§21.3)."""
+    if not isinstance(value, list) or (nonempty and not value):
+        _fail(
+            E_FORMAT,
+            path,
+            "type parameters must be a" + (" non-empty" if nonempty else "n") + " array",
+        )
+    names = tuple(check_local_name(v, f"{path}[{i}]") for i, v in enumerate(value))
+    if PROP_TYPE in names:
+        _fail(E_NAME, path, f"{PROP_TYPE!r} is the type Prop, not a parameter")
+    if len(set(names)) != len(names):
+        _fail(E_FORMAT, path, "type parameters must not repeat a name")
+    return names
+
+
+def _decode_constructors(value: object, path: str) -> tuple[tuple[str, tuple[Type, ...]], ...]:
+    if not isinstance(value, list):
+        _fail(E_FORMAT, path, "constructors must be an array")
+    result = []
+    for i, item in enumerate(value):
+        sub = f"{path}[{i}]"
+        obj = check_keys(item, {"name", "args"}, sub)
+        name = check_decl_name(obj["name"], f"{sub}.name")
+        if not isinstance(obj["args"], list):
+            _fail(E_FORMAT, f"{sub}.args", "args must be an array of types")
+        args = tuple(decode_type(a, f"{sub}.args[{k}]", L5) for k, a in enumerate(obj["args"]))
+        result.append((name, args))
+    return tuple(result)
 
 
 def _decode_axiom_list(value: object, path: str) -> tuple[str, ...]:

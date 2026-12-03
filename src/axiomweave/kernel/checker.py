@@ -1,5 +1,5 @@
 """Kernel entry point: bundle checking stages and the report (kernel-spec §8, §10, §18,
-§19, §20)."""
+§19, §20, §21)."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -9,6 +9,7 @@ from axiomweave.kernel.certificate import (
     DEFAULT_LIMITS,
     FIRST_ORDER,
     HIGHER_ORDER,
+    L5,
     PROP_RESULT,
     PROP_TYPE,
     Declaration,
@@ -34,16 +35,27 @@ from axiomweave.kernel.errors import (
     KernelError,
 )
 from axiomweave.kernel.rules import (
+    ARITH_AXIOMS,
+    GAMMA,
+    NAT_REC,
     SORT_KINDS,
+    UNIQUE_CHOICE,
     Accepted,
     Checker,
     Environment,
     check_definition,
     check_statement,
+    check_type,
     curried,
+    expect_prop,
     first_order_definition,
     mentions_extension,
+    mentions_type,
+    recursor_args,
+    require_standard,
+    self_type,
     split_over,
+    type_names,
     type_of,
 )
 
@@ -106,9 +118,17 @@ def _check_bundle_level(
         decode_declaration(v, i, table, fragment) for i, v in enumerate(bundle["declarations"])
     ]
 
-    seen: set[str] = set()  # stage 4; a typedef also declares its rep (kernel-spec §20.2)
+    # Stage 4. A typedef also declares its rep (kernel-spec §20.2), a datatype its
+    # constructors and recursor (§21.3); in L5 the name arith.Nat.rec is the built-in
+    # recursor of arith.Nat.
+    seen: set[str] = {NAT_REC} if fragment == L5 else set()
     for d in decls:
-        for name in (d.name, d.name + ".rep") if d.kind == "typedef" else (d.name,):
+        names: tuple[str, ...] = (d.name,)
+        if d.kind == "typedef":
+            names = (d.name, d.name + ".rep")
+        elif d.kind == "inductive":
+            names = (d.name, *(c for c, _ in d.constructors), d.name + ".rec")
+        for name in names:
             if name in seen:
                 raise KernelError(E_DUPLICATE_DECL, f"{d.path}.name", f"duplicate name {name!r}")
             seen.add(name)
@@ -119,17 +139,20 @@ def _check_bundle_level(
                 E_AXIOM_NOT_ALLOWED, d.path, f"axiom {d.name!r} is not in the allow list"
             )
 
-    # (D8) With a typedef, the only axiom with sort parameters is the standard hol.funext,
-    # whatever the allow list says (kernel-spec §20.2, logic-spec §19.6).
-    if any(d.kind == "typedef" for d in decls):
+    # (D8, E8) With a typedef or a datatype, the only axioms with sort parameters are the
+    # standard hol.funext (and in L5 also hol.choice.unique_choice), whatever the allow list
+    # says (kernel-spec §20.2, §21.6; logic-spec §19.6, §20.7).
+    if any(d.kind in ("typedef", "inductive") for d in decls):
+        standard = {EXTENSIONAL_AXIOMS["hol.funext"]}
+        if fragment == L5:
+            standard.add(EXTENSIONAL_AXIOMS[UNIQUE_CHOICE])
         for d in decls:
-            standard = d.computed_hash == EXTENSIONAL_AXIOMS["hol.funext"]
-            if d.kind == "axiom" and d.sort_params and not standard:
+            if d.kind == "axiom" and d.sort_params and d.computed_hash not in standard:
                 raise KernelError(
                     E_DEFINITION,
                     d.path,
-                    f"axiom {d.name!r} has sort parameters; with a typedef only the "
-                    "standard hol.funext may",
+                    f"axiom {d.name!r} has sort parameters; with a typedef or a datatype only "
+                    "the standard hol.funext and hol.choice.unique_choice may",
                 )
     return table, decls, fragment
 
@@ -149,20 +172,35 @@ def _check_declaration(
                 _require_sort(env, sort, f"{d.path}.args[{i}]")
             if d.result != PROP_RESULT:
                 _require_sort(env, d.result, f"{d.path}.result")
-            for sort in (*d.args, d.result):  # (D9) kernel-spec §20.2
-                if env.get(sort, _NONE).kind == "typedef":
+            for sort in (*d.args, d.result):  # (D9) kernel-spec §20.2, (E9) §21.6
+                kind = env.get(sort, _NONE).kind
+                if kind == "typedef":
                     raise KernelError(
                         E_DEFINITION,
                         d.path,
                         f"a constant over the typedef {sort!r} must be introduced by a spec",
                     )
+                if kind == "inductive":
+                    raise KernelError(
+                        E_DEFINITION,
+                        d.path,
+                        f"a constant over the datatype {sort!r} must be a definition",
+                    )
             env[d.name] = Accepted("const", d.computed_hash, args=d.args, result=d.result)
             return DeclarationResult(d.name, d.kind, ACCEPTED, None, None)
         if d.kind == "definition":
+            assert d.statement is not None
+            if fragment == L5 and table.nodes[d.statement][0] != "and":
+                _check_explicit_definition(env, table, d)  # kernel-spec §21.3
+                return DeclarationResult(d.name, d.kind, ACCEPTED, None, None)
+            if fragment == L5:  # primitive recursion stays first order and monomorphic
+                _first_order_signature(d)
             if fragment in HIGHER_ORDER:
-                assert d.statement is not None
                 first_order_definition(table, d.statement, f"{d.path}.statement")
             _check_definition(env, table, d)
+            return DeclarationResult(d.name, d.kind, ACCEPTED, None, None)
+        if d.kind == "inductive":
+            _check_inductive(env, d)
             return DeclarationResult(d.name, d.kind, ACCEPTED, None, None)
         if d.kind == "typedef":
             _check_typedef(env, table, d)
@@ -343,6 +381,153 @@ def _check_spec(env: Environment, table: PropTable, d: Declaration, limits: Limi
     )
 
 
+def _first_order_signature(d: Declaration) -> None:
+    """A primitive recursive definition of an L5 bundle: no type parameters, sorts only."""
+    if d.type_params:
+        raise KernelError(
+            E_DEFINITION, f"{d.path}.type_params", "a recursive definition has no type parameters"
+        )
+    for i, ty in enumerate((*d.args, d.result)):
+        if isinstance(ty, tuple) or ty == PROP_TYPE:
+            raise KernelError(
+                E_DEFINITION, d.path, f"a recursive definition has sorts only, not {ty!r} ({i})"
+            )
+
+
+def _check_explicit_definition(env: Environment, table: PropTable, d: Declaration) -> None:
+    """An explicit definition of an L5 bundle (kernel-spec §21.3): type parameters, any
+    argument and result types and an L5 body; on success f joins the environment."""
+    params = frozenset(d.type_params)
+    for i, ty in enumerate(d.args):
+        check_type(env, ty, f"{d.path}.args[{i}]", params)
+    check_type(env, d.result, f"{d.path}.result", params)
+    assert d.statement is not None
+    accepted = Accepted(
+        "definition",
+        d.computed_hash,
+        d.statement,
+        args=d.args,
+        result=d.result,
+        type_params=d.type_params,
+    )
+    env[d.name] = accepted  # the statement mentions f; removed again if a check fails
+    try:
+        signature: dict[str, tuple[object, ...]] = {}
+        path = f"{d.path}.statement"
+        expect_prop(env, table, d.statement, (), path, params, signature)
+        if signature:
+            raise KernelError(
+                E_DEFINITION,
+                path,
+                f"a definition may not use schematic variables {sorted(signature)}",
+            )
+        body = d.statement
+        for ty in d.args:  # ∀x̄ with the argument types in order
+            node = table.nodes[body]
+            if node[0] != "forall" or node[1] != ty:
+                raise KernelError(
+                    E_DEFINITION, path, "expected a binder for each argument in order"
+                )
+            body = node[2]
+        node = table.nodes[body]
+        if node[0] != "eq":
+            raise KernelError(E_DEFINITION, path, "a defining equation must be an equality")
+        k = len(d.args)
+        variables = tuple(table.make(("var", i)) for i in reversed(range(k)))
+        if d.type_params:
+            left = table.make(("papp", d.name, variables, d.type_params))
+        else:
+            tag = "pred" if d.result == PROP_TYPE else "app"
+            left = table.make((tag, d.name, variables))
+        if node[1] != left:
+            raise KernelError(
+                E_DEFINITION, path, f"the left side must be {d.name} applied to the parameters"
+            )
+        if _mentions_constant(table, node[2], d.name):
+            raise KernelError(E_DEFINITION, path, f"the defining term mentions {d.name!r}")
+        extension = mentions_extension(env, table, (*d.args, d.result), d.statement)
+    except BaseException:
+        del env[d.name]
+        raise
+    env[d.name] = replace(accepted, extension=extension)
+
+
+def _mentions_constant(table: PropTable, term: int, name: str) -> bool:
+    seen: set[int] = set()
+    stack = [term]
+    while stack:
+        p = stack.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        node = table.nodes[p]
+        tag = node[0]
+        if tag in ("app", "pred", "papp") and node[1] == name:
+            return True
+        if tag in ("and", "or", "imp", "eq"):
+            stack += [node[1], node[2]]
+        elif tag in ("forall", "exists", "lam"):
+            stack.append(node[2])
+        elif tag in ("app", "pred", "pvar", "call", "papp"):
+            stack += list(node[2])
+    return False
+
+
+def _check_inductive(env: Environment, d: Declaration) -> None:
+    """A datatype declaration (kernel-spec §21.3, logic-spec §20.3); on success the
+    datatype, its constructors and its recursor join the environment."""
+    require_standard(env, (*ARITH_AXIOMS, "hol.funext", "hol.propext"), d.path, "a datatype (E4)")
+    params = d.type_params
+    own = self_type(d.name, params)
+    extension = False
+    for i, (ctor, args) in enumerate(d.constructors):
+        for k, ty in enumerate(args):
+            path = f"{d.path}.constructors[{i}].args[{k}]"
+            if ty == own:
+                continue  # a recursive argument
+            if mentions_type(ty, d.name):
+                raise KernelError(
+                    E_DEFINITION,
+                    path,
+                    f"{d.name!r} may occur in a constructor argument only as {own!r} itself "
+                    "(no nested, non-uniform or infinitely branching recursion)",
+                )
+            check_type(env, ty, path, frozenset(params))
+            if any(env.get(n, _NONE).extension for n in type_names(ty)):
+                extension = True
+        del ctor
+    accepted = Accepted(
+        "inductive",
+        d.computed_hash,
+        extension=extension,
+        rank=d.index,
+        type_params=params,
+        constructors=d.constructors,
+        datatype=d.name,
+    )
+    env[d.name] = accepted
+    for i, (ctor, args) in enumerate(d.constructors):
+        env[ctor] = Accepted(
+            "ctor",
+            d.computed_hash,
+            args=args,
+            result=own,
+            extension=extension,
+            type_params=params,
+            datatype=d.name,
+            index=i,
+        )
+    env[d.name + ".rec"] = Accepted(
+        "rec",
+        d.computed_hash,
+        args=(*recursor_args(accepted, GAMMA), own),
+        result=GAMMA,
+        extension=extension,
+        type_params=(*params, GAMMA),
+        datatype=d.name,
+    )
+
+
 _NONE = Accepted("", "")  # stands for a missing declaration
 
 
@@ -351,4 +536,8 @@ def _require_sort(env: Environment, name: str, path: str) -> None:
     if decl is None or decl.kind not in SORT_KINDS:
         raise KernelError(
             E_UNKNOWN_DECL, path, f"no accepted sort named {name!r} before this point"
+        )
+    if decl.type_params:  # a datatype with parameters is written ["ty", D, [...]] (§21.2)
+        raise KernelError(
+            E_TYPE, path, f"datatype {name!r} takes {len(decl.type_params)} type arguments"
         )

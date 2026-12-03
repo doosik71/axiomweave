@@ -106,12 +106,46 @@ HOL_STATEMENTS: dict[str, dict[str, Any]] = {
     },
 }
 
+# Unique choice (logic-spec §20.6, kernel-spec §21.3): what the recursors of fragment L5
+# depend on. Declared by the theory `hol.choice`; part of the extensional policy.
+_V2: list[Any] = ["var", 2]
+CHOICE_STATEMENTS: dict[str, dict[str, Any]] = {
+    "hol.choice.unique_choice": {
+        "sort_params": ["A", "B"],
+        "statement": [
+            "forall",
+            ["fun", "A", ["fun", "B", "prop"]],
+            [
+                "imp",
+                [
+                    "forall",
+                    "A",
+                    [
+                        "exists",
+                        "B",
+                        [
+                            "and",
+                            ["call", 2, [_V1, _V0]],
+                            ["forall", "B", ["imp", ["call", 3, [_V2, _V0]], ["eq", _V0, _V1]]],
+                        ],
+                    ],
+                ],
+                [
+                    "exists",
+                    ["fun", "A", "B"],
+                    ["forall", "A", ["call", 2, [_V0, ["call", 1, [_V0]]]]],
+                ],
+            ],
+        ],
+    },
+}
+
 EXTENSIONAL_AXIOMS: Mapping[str, str] = MappingProxyType(
     {
         **STANDARD_AXIOMS,
         **{
             name: declaration_hash({"kind": "axiom", "name": name, **fields})
-            for name, fields in HOL_STATEMENTS.items()
+            for name, fields in (*HOL_STATEMENTS.items(), *CHOICE_STATEMENTS.items())
         },
     }
 )
