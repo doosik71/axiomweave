@@ -60,6 +60,7 @@ def test_abbreviation() -> None:
 
 
 def test_divisibility_used_in_a_user_theory() -> None:
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     thy = Theory("demo.divisibility", imports=[divisibility])
     two, four, eight = numeral(2), numeral(4), numeral(8)
 

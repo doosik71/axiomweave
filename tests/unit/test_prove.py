@@ -165,6 +165,7 @@ def test_deep_auto_plan_for_long_chains() -> None:
 
 
 def test_witness_then_ring_plan() -> None:
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     plans: list[Plan] = []
     from axiomweave.bench.core import problem_theory
 
@@ -195,6 +196,7 @@ def test_permutative_lemmas_are_not_selected() -> None:
 
 
 def test_small_constant_witnesses() -> None:
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     record = run(BY_NAME["arith.dvd_refl"], "prove")  # the witness 1 is not in the goal
     assert record.solved, record.error
 
@@ -337,6 +339,7 @@ def test_prove_solves_prime_two() -> None:
 
 
 def test_false_goal_fails_fast_with_a_counterexample() -> None:
+    pytest.importorskip("z3")  # the counterexample search needs Z3
     states: list[str] = []
 
     def body(ctx: ProofContext) -> None:

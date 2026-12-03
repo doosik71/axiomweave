@@ -67,6 +67,7 @@ def test_abbreviations() -> None:
 
 def test_strong_induction_in_a_user_theory() -> None:
     # Strong induction instantiated with P(n) := ∀m. m < n → m < n (a trivial motive).
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     thy = Theory("demo.prime", imports=[prime_theory])
 
     @thy.theorem

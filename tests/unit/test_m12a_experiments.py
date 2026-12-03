@@ -12,6 +12,7 @@ EXPERIMENTS = ROOT / "experiments" / "m12a"
 
 
 def test_class_predicates_need_no_choice_or_extensionality() -> None:
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     spec = importlib.util.spec_from_file_location("m12a_classes", EXPERIMENTS / "classes.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

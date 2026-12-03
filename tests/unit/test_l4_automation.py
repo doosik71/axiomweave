@@ -36,6 +36,7 @@ def own(thy: Theory) -> list[Status]:
 
 
 def test_ring_takes_lambdas_and_propositions_as_atoms() -> None:
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     F = Var("F", Fun(Fun(Nat, Nat), Nat))
     G = Var("G", Fun(Prop, Nat))
     thy = Theory("demo.l4.ring", imports=[arith, hol])
@@ -132,6 +133,7 @@ def test_search_with_higher_order_lemmas() -> None:
 
 
 def test_graph_of_definitions_type_definitions_and_specifications(tmp_path: Path) -> None:
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     thy = Theory("demo.l4.graph", imports=[arith])
     double = thy.define("double", [Nat], Nat, lambda k: add(k, k))
 

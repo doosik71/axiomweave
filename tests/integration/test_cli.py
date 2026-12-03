@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "examples" / "logic" / "implication.py"
 FIRST_ORDER = ROOT / "examples" / "logic" / "first_order.py"
@@ -172,6 +174,7 @@ def test_search_lists_matching_declarations() -> None:
 
 
 def test_bench_command(tmp_path: Path) -> None:
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     out = tmp_path / "bench.json"
     result = axw("bench", "--category", "arithmetic", "--solver", "ring", "--json", str(out))
     assert result.returncode == 0, result.stdout + result.stderr
@@ -466,6 +469,7 @@ def test_higher_order_example() -> None:
 
 
 def test_type_definitions_example() -> None:
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     example = ROOT / "examples" / "logic" / "type_definitions.py"
     result = axw("check", str(example), "--policy", "extensional")
     assert result.returncode == 0, result.stdout + result.stderr

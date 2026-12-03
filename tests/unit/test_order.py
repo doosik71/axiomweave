@@ -61,6 +61,7 @@ def test_abbreviations() -> None:
 
 
 def test_order_used_in_a_user_theory() -> None:
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     thy = Theory("demo.order", imports=[order])
 
     @thy.theorem

@@ -50,6 +50,7 @@ def example() -> ModuleType:
 
 def test_the_chained_example_is_verified(example: ModuleType) -> None:
     """Int → add → EvenInt → double (logic-spec §19.6)."""
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     report = example.report
     assert report.ok, str(report)
     assert example.thy._fragment == "L4T"
@@ -242,6 +243,7 @@ def test_lift_errors(example: ModuleType) -> None:
 
 def test_lean_export_of_type_definitions(example: ModuleType, tmp_path: Path) -> None:
     """Subtype for typedefs, parameters for specs, and no Classical.choice."""
+    pytest.importorskip("sympy")  # ring on Nat needs SymPy
     path = example.thy.export(tmp_path / "td.axwp")
     export = export_lean(path.read_bytes(), EXTENSIONAL_AXIOMS)
     text = export.text
