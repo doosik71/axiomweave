@@ -214,7 +214,7 @@ M12 이후의 네 이정표는 아래 순서로 진행한다. 각 이정표는 M
   - **결정(2026-12-03):** 독립 재검증기는 Rust로 구현, 커널 메타 이론 Lean 4 형식화는 L0–L2 건전성 + de Bruijn·유전 대입 성질까지, `EXTERNAL_VERIFIED` 정리는 다른 Theory 참조를 허용하되 의존 정리로 상태를 전파(`VERIFIED`와 비혼합), 하위 단계 M15a–M15d로 나누어 진행.
   - **하위 단계:**
     - **M15a — 분리 검증 · `EXTERNAL_VERIFIED` · 신뢰 기반 문서** (완료 2026-12-03): 별도 커널 프로세스 검증(`check_bundle_isolated`, `Theory.check(isolated=True)`, `axw check --isolated`, 메모리 내 커널 변조 방어 테스트), 외부 검증 증명서(`.axwa`)와 `Status.EXTERNAL_VERIFIED` 전파 및 `.axwp` 비혼합(`Attestation`, `attest_lean`, `Theory.attest`), 신뢰 기반 문서 [trust-base.md](trust-base.md) 및 커널 규모 상한·표준 라이브러리 전용 임포트 검사(`tests/soundness/test_trust_base.py`).
-    - **M15b — 인증서 형식 v2:** 압축 정규 JSON과 구조 공유(DAG) 인코딩 `format_version = 2`, v1 하위 호환, `num.analysis` 크기 측정.
+    - **M15b — 인증서 형식 v2** (명세 승인 2026-12-03, 구현 예정): 구조 공유(DAG) 인코딩 `format_version = 2`와 선택적 gzip, v1 하위 호환, `num.analysis` 크기 측정. 결정(2026-12-03): 선언·번들 해시는 펼친 v1 정규 JSON의 해시로 유지, DAG + 선택적 gzip(압축 해제는 TCB에 포함), 내보내기 기본은 v2. 측정: `num.analysis` v1 22.8 MB, 노드 173만 개 중 서로 다른 것 9.4만 개, zlib만으로 0.73 MB. [kernel-spec §22](kernel-spec.md#22-인증서-형식-v2-구조-공유와-압축-m15b)
     - **M15c — Rust 독립 재검증기와 퍼징:** 커널 명세 기반 Rust 독립 검사기, 저장소 전체 인증서·변이 인증서·퍼징 판정 대조.
     - **M15d — 커널 메타 이론 Lean 4 형식화:** L0–L2 표준 모형 건전성과 de Bruijn·유전 대입 성질의 Lean 4.36.0 증명.
   - **검증 환경의 분리:** `Theory.check(isolated=True)`와 `axw check --isolated`는 인증서 바이트를 별도 프로세스의 커널에 넘긴다 (README §7의 목표). 증명 생성 코드가 커널 객체를 바꿀 수 없음을 테스트로 보인다.
