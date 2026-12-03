@@ -6,6 +6,9 @@ dist/
 wheels/
 *.egg-info
 
+# VSCode settings
+/.vscode/
+
 # Virtual environments
 .venv
 PROMPTS.md

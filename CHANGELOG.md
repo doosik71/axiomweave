@@ -2,7 +2,15 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
-## 미배포 (Unreleased)
+## 1.0.0 - 2026-12-03
+
+M15 신뢰 기반 강화. 검증을 분리하고, 독립 구현과 메타 이론 증명으로 커널 판정을 교차 확인한다.
+
+### 분리 검증, 외부 검증 상태, 신뢰 기반 문서 (M15a)
+
+- `check_bundle_isolated`: 인증서 바이트를 `axiomweave.kernel`만 가져오는 별도 프로세스에서 검사한다. `Theory.check(isolated=True)`와 `axw check --isolated`가 이를 쓴다. 증명 코드의 메모리 내 커널 변조가 판정에 영향을 주지 못함을 테스트로 확인한다.
+- 외부 검증 증명서(`.axwa`; `Attestation`, `attest_lean`, `save_attestation`, `load_attestation`)와 상태 `EXTERNAL_VERIFIED`. 이 상태는 의존 정리로 전파되고 `VERIFIED`와 섞이지 않으며, `.axwp` 인증서와 선언 해시를 바꾸지 않는다.
+- [docs/trust-base.md](docs/trust-base.md): 신뢰해야 하는 구성 요소, 커널 모듈의 규모와 상한(핵심 3,500줄, 전체 4,000줄), 커널 변경 시 검토 절차.
 
 ### 인증서 형식 v2 (M15b)
 
@@ -10,6 +18,43 @@
 - `thy.export(path)`의 기본 형식이 v2가 되었다. `format_version=1`, `compress=True`(또는 `.gz` 경로)를 고를 수 있다. 커널은 v1, v2, gzip을 모두 검증하고, 펼친 크기·노드 수·깊이의 한도로 지수적으로 커지는 공유를 거부한다.
 - 크기: 라이브러리와 예제 51개 Theory의 합이 212.1 MB(v1)에서 32.6 MB(v2), 3.8 MB(gzip)로 줄었다. `num.analysis`의 커널 검사 시간은 약 9–14초에서 4.3초가 되었다.
 - `kernel.load_bundle`이 v1·v2·gzip 인증서를 펼친 v1 번들로 읽는다. Lean 내보내기와 의존 그래프가 이를 쓴다. 신뢰 기반에 `zlib`(gzip 해제)이 더해졌다.
+
+### Rust 독립 재검증기 (M15c)
+
+- `rust/axw-check`: 명세만 보고 작성한 L0–L5 인증서 검사기 (Python을 호출하지 않음). v1·v2·gzip을 읽고, 공리 정책을 명령행으로 받아 JSON으로 판정을 보고한다. Python 패키지의 의존성은 바뀌지 않는다 ([docs/rust-verifier.md](docs/rust-verifier.md)).
+- `tools/rust_differential.py`와 pytest 옵션 `--rust-verifier`: Python과 Rust의 판정·의존 공리를 전체 인증서, 건전성 테스트 입력, seed로 재현하는 변이 입력에서 대조한다. 51개 Theory의 입력 153개와 퍼징 1,000건(seed 1503)에서 불일치 0건이다.
+- CI에 Rust 검사(Ubuntu, Windows: fmt, clippy, test, 대조, 퍼징)를 더하였다.
+
+### 커널 메타 이론의 Lean 4 형식화 (M15d)
+
+- `formal/axiomcore` (Lean 4.36.0, 외부 패키지 없음): L0–L2 규칙 18개의 표준 모형 건전성(스키마 인스턴스화, 빈 종 포함), de Bruijn 이동·대입의 타입·의미 보존, 유전 대입의 종료와 타입·β-정규형·의미 보존 ([docs/kernel-metatheory.md](docs/kernel-metatheory.md)).
+- `tools/check_metatheory.py`: 빌드, 주요 정리의 공리 감사(`propext`, `Quot.sound`만), 미완성 증명·틀린 증명·추가 공리의 거부 시험. CI 작업을 더하였다.
+- 이 증명은 명세의 모형에 대한 것이며 Python·Rust 실행 코드의 정확성 증명이 아니다. L4–L5 전체의 건전성과 보존성은 후속 과제이다.
+
+## 0.10.0 - 2026-12-03
+
+M14 귀납적 자료형과 다형성 (단편 L5).
+
+### 논리와 커널 (M14a, M14b)
+
+- 단편 `L5` ([logic-spec §20](docs/logic-spec.md#20-단편-l5-귀납적-자료형과-다형성-m14a), [kernel-spec §21](docs/kernel-spec.md#21-단편-l5-귀납적-자료형과-다형성)): 유한 분기 귀납적 자료형과 rank-1 다형성. 커널이 자료형 선언을 검사하고 생성자의 단사·다름(I1, I2), 귀납(I3), 재귀자의 정의 등식(I4)과 `arith.Nat`의 재귀자(N)를 계산한다. 타입 매개변수를 가진 명시 정의도 받는다.
+- 새 표준 공리 `hol.choice.unique_choice`(유일 선택)를 외연 정책에 더하였다. 재귀자 법칙은 이 공리에 의존하고, 생성자 법칙과 귀납은 의존하지 않는다. 재귀자의 결과 타입은 `Real` 같은 타입 정의일 수 있다.
+- 조건 E1–E9 (유한 분기·균일 매개변수, 산술과 외연 공리의 요구, 다형 사용자 공리 금지, 자료형 위의 `const` 금지 등). 기존 42개 Theory의 해시와 단편은 바뀌지 않는다. L5 인증서의 Lean 4 내보내기와 교차 검증.
+
+### DSL과 기본 자료형 (M14c)
+
+- `thy.inductive`(`DataType`, `TypeApp`, `PolyConst`, 타입 인자 추론), 다형 `thy.define`, 구조적 재귀 `thy.define_ind`, 자료형에 대한 `ctx.induction`과 `ctx.cases` ([language-spec §25](docs/language-spec.md#25-단편-l5-dsl과-기본-자료형-m14c)).
+- 표준 Theory `hol.choice`와 `axiomweave.lib.data`: `data.option`(8), `data.sum`(8), `data.prod`(7), `data.list`(27).
+- 의존 그래프, LaTeX 출력, Z3 반례 탐색(자료형 목표는 `unknown`)이 L5를 다룬다.
+
+### 유한합, 유한 집합, 라그랑주 정리 (M14d)
+
+- `data.bigop`(리스트 위의 일반 유한합·곱, 10), `data.finset`(유한 집합과 기수, 비둘기집 원리, 16), `alg.finite`(좌잉여류와 라그랑주 정리, 10) ([language-spec §26](docs/language-spec.md#26-유한합-유한-집합-라그랑주-정리-m14d)).
+- 예제 [examples/data/partial_sum.py](examples/data/partial_sum.py): `arith.Nat`의 재귀로 정의한 실수값 부분합과 그 선형성 (M16 급수의 전제).
+
+## 0.9.0 - 2026-12-03
+
+M13 대수 구조와 점검 보고([docs/evaluation.md](docs/evaluation.md))의 수정 1–7단계.
 
 ### 대수 구조 (M13)
 

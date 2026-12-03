@@ -1,6 +1,6 @@
 [project]
 name = "axiomweave"
-version = "0.8.0"
+version = "1.0.0"
 description = "A Python-based formal mathematical proof language with a small trusted kernel"
 readme = "README.md"
 license = "Apache-2.0"
@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 dependencies = []
 keywords = ["theorem proving", "formal verification", "proof assistant", "logic", "mathematics"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -20,16 +20,16 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Mathematics",
 ]
 
-[build-system]
-requires = ["uv_build>=0.13.5,<0.14.0"]
-build-backend = "uv_build"
-
 [project.scripts]
 axw = "axiomweave.cli:main"
 
 [project.optional-dependencies]
 symbolic = ["sympy"]
 smt = ["z3-solver"]
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
 
 [dependency-groups]
 dev = [

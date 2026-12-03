@@ -8,12 +8,12 @@
 ![Status](https://img.shields.io/badge/status-alpha-yellow)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![Package manager](https://img.shields.io/badge/package%20manager-uv-purple)
-![Version](https://img.shields.io/badge/version-v0.8.0-blue)
+![Version](https://img.shields.io/badge/version-v1.0.0-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0-green)
 
-> **개발 상태:** Alpha · v0.8.0 (2026-12-02). 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
+> **개발 상태:** Beta · v1.0.0 (2026-12-03). 커널과 인증서 형식(v1·v2)은 안정 계약이며, Python DSL·전술·라이브러리 API는 바뀔 수 있다. 변경 내용은 [CHANGELOG.md](CHANGELOG.md)를 참조한다.
 >
-> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D, 고차 논리 L4, 타입 정의와 상수 명세 L4T), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`, 소인수의 중복도 `arith.factor`, 산술의 기본 정리 `arith.fta`, 외연성 `hol`, 함수 `hol.function`, 술어 집합 `hol.set`, 고차 귀납 `hol.nat`, 정수 `num.int`, 유리수 `num.rat`, 데데킨트 실수 `num.real`, 기초 해석학 `num.analysis`, 대수 구조 `alg.group`·`alg.ring`·`alg.field`와 수 체계의 인스턴스 `alg.instances`), 수 표기(`+ - * < <=`)와 수 체계별 `ring`, 일반 가환환의 `ring(using=…)`, 선형 산술 `linarith`, CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시와 증명 과정의 수식 표시, 언어 서버), 튜토리얼 노트북([docs/tutorial/](docs/tutorial/)).
+> - **구현됨:** 검증 커널(AxiomCore: 명제 L0, 일차 L1, 등식 L2, 페아노 산술 L3, 종 매개변수 L2S, 정의 L2D, 고차 논리 L4, 타입 정의와 상수 명세 L4T, 귀납적 자료형과 다형성 L5; 구조 공유·gzip 인증서 형식 v2), Python DSL과 전술, 표준 Theory(`classical`, `propositional`, 다형 등식·양화사 법칙 `predicate`, `arith`, 순서 `arith.order`, 나누어떨어짐 `arith.divisibility`, 최대공약수·소수 `arith.prime`, 재귀로 정의한 `fact`·`pow`의 `arith.function`, 뺄셈·`mod`/`div`의 `arith.mod`, `gcd` 함수의 `arith.gcd`, 합동식 `arith.congruence`, 베주·`lcm`의 `arith.number`, 유한합 `arith.sum`, 소인수의 중복도 `arith.factor`, 산술의 기본 정리 `arith.fta`, 외연성 `hol`, 함수 `hol.function`, 술어 집합 `hol.set`, 고차 귀납 `hol.nat`, 정수 `num.int`, 유리수 `num.rat`, 데데킨트 실수 `num.real`, 기초 해석학 `num.analysis`, 대수 구조 `alg.group`·`alg.ring`·`alg.field`와 수 체계의 인스턴스 `alg.instances`, 유한군과 라그랑주 정리 `alg.finite`, 유일 선택 `hol.choice`, 자료형 `data.option`·`data.sum`·`data.prod`·`data.list`, 일반 유한합 `data.bigop`, 유한 집합과 기수 `data.finset`), 수 표기(`+ - * < <=`)와 수 체계별 `ring`, 일반 가환환의 `ring(using=…)`, 선형 산술 `linarith`, CLI(`check`, `verify`, `axioms`, `prove`, `search`, `bench`, `graph`, `export-lean`, `lsp`), 연계(Lean 4 내보내기와 교차 검증, Z3 반례, SymPy `ring`), 계산 전술(`norm_num`, `decide`, `interval_cases`), 자동화(`auto`, `search`, `prove`), 도구(의존 그래프, Jupyter 표시와 증명 과정의 수식 표시, 언어 서버), 신뢰 기반(분리 검증 `--isolated`, 외부 검증 상태 `EXTERNAL_VERIFIED`, Rust 독립 재검증기 `rust/axw-check`, 커널 메타 이론의 Lean 4 형식화 `formal/axiomcore`), 튜토리얼 노트북([docs/tutorial/](docs/tutorial/)).
 > - **다음 단계(미구현):** 급수와 오일러 공식(M16). M13–M15의 개발 이정표는 완료하였다 ([docs/roadmap.md](docs/roadmap.md)).
 
 ## Quick Start
@@ -292,7 +292,7 @@ uv lock --upgrade
 
 | 항목                   | 값                                                                     |
 | ---------------------- | ---------------------------------------------------------------------- |
-| 이름, 버전             | `axiomweave` 0.8.0                                                     |
+| 이름, 버전             | `axiomweave` 1.0.0                                                     |
 | Python                 | 3.12 이상                                                              |
 | 라이선스               | Apache-2.0 (`LICENSE`)                                                 |
 | 필수 의존성            | 없음 (커널과 DSL은 표준 라이브러리만 쓴다)                             |
@@ -456,10 +456,10 @@ M15d의 [Lean 메타 이론 형식화](docs/kernel-metatheory.md)는 L0–L2 규
 uv build
 ```
 
-빌드 결과는 `dist/`에 생성된다 (sdist와 wheel). v0.8.0의 wheel은 프로젝트와 분리된 환경에 설치하여 `axw check`, `axw verify`, `axw bench`가 동작함을 확인하였다:
+빌드 결과는 `dist/`에 생성된다 (sdist와 wheel). v1.0.0의 wheel은 프로젝트와 분리된 환경에 설치하여 `axw check`, `axw verify`(gzip 인증서 포함), `axw bench`가 동작함을 확인하였다:
 
 ```bash
-uv run --isolated --no-project --with dist/axiomweave-0.8.0-py3-none-any.whl axw --help
+uv run --isolated --no-project --with dist/axiomweave-1.0.0-py3-none-any.whl axw --help
 ```
 
 PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
@@ -470,7 +470,7 @@ PyPI 배포는 패키지명 사용 가능 여부를 확인한 뒤 진행한다.
 
 - **완료:** M0–M11 (v0.7.0). 검증 커널 L0–L2D와 고차 논리 L4, Python DSL과 계산 전술, 정리 300개의 산술 라이브러리(산술의 기본 정리 포함), 고차 라이브러리 `hol`(외연성, 함수, 술어 집합, 고차 귀납), Lean·Z3·SymPy 연계, 자동 증명과 평가 모음.
 - **완료:** M12 수 체계와 해석학 (v0.8.0). M12a(타입 정의와 상수 명세의 설계), M12b(단편 L4T의 구현), M12c(정수와 유리수), M12d(데데킨트 실수: 순서체 법칙, 완비성, 제곱근), M12e(기초 해석학: 극한, 코시 완비성, 연속성, 중간값 정리), M12f(수 표기, 수 체계별 `ring`, `linarith`, 수 체계의 반례 탐색).
-- **완료:** M13 대수 구조, M14 귀납적 자료형과 다형성(L5), M15 신뢰 기반 강화(검증 분리, Rust 독립 재검증, `EXTERNAL_VERIFIED`, Lean 메타 이론 형식화).
+- **완료:** M13 대수 구조 (v0.9.0), M14 귀납적 자료형과 다형성 L5 (v0.10.0), M15 신뢰 기반 강화 (v1.0.0: 검증 분리, 인증서 형식 v2, Rust 독립 재검증, `EXTERNAL_VERIFIED`, Lean 메타 이론 형식화).
 - **다음 단계:** M16 급수와 초등 함수(복소수, exp·cos·sin, 오일러 공식).
 - **장기 과제:** AI 증명 탐색 모델, `.axw` 독립 문법, 의존 타입 연구, 배포.
 
