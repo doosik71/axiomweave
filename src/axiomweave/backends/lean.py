@@ -13,9 +13,12 @@ become explicit parameters `(c : σ) (hc : Q c)` of every later declaration, whi
 ∃-elimination argument of logic-spec §19.6.
 """
 
+import re
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import metadata
+from typing import Any
 
 from axiomweave.kernel import EXTENSIONAL_AXIOMS, REJECTED, KernelReport, check_bundle
 from axiomweave.kernel.certificate import (
@@ -109,7 +112,9 @@ class LeanExport:
     skipped: tuple[str, ...]  # declarations the kernel rejected
 
 
-def export_lean(data: bytes, allowed_axioms: Mapping[str, str]) -> LeanExport:
+def export_lean(
+    data: bytes, allowed_axioms: Mapping[str, str], *, share_proofs: bool = False
+) -> LeanExport:
     """Check a certificate with the kernel and translate its accepted declarations."""
     report = check_bundle(data, allowed_axioms)
     if not report.bundle_ok:
@@ -138,6 +143,7 @@ def export_lean(data: bytes, allowed_axioms: Mapping[str, str]) -> LeanExport:
         table,
         uses_arith=any(name.startswith("arith.") for name in standard),
         fragment=bundle["fragment"],
+        share_proofs=share_proofs,
     )
     blocks = [writer.declaration(d, d.name in standard) for d in accepted]
 
@@ -246,7 +252,9 @@ def _type(ty: Type) -> str:
 
 
 class _Writer:
-    def __init__(self, table: PropTable, uses_arith: bool, fragment: str = "") -> None:
+    def __init__(
+        self, table: PropTable, uses_arith: bool, fragment: str = "", share_proofs: bool = False
+    ) -> None:
         self.table = table
         self.uses_arith = uses_arith
         self.fragment = fragment
@@ -263,6 +271,14 @@ class _Writer:
         self.spec_binders: list[str] = []
         self.spec_args: list[str] = []
         self.prefix: dict[str, int] = {}
+        self.share_proofs = share_proofs
+        self.proof_scopes: dict[
+            tuple[Delta, tuple[tuple[str, tuple[Prop, int]], ...]],
+            tuple[dict[int, tuple[Prop, str]], list[tuple[str, str, str]]],
+        ] = {}
+        self.proof_keys: dict[tuple[Any, ...], int] = {}
+        self.proof_ids: dict[int, int] = {}
+        self.next_proof = 0
 
     def _type(self, ty: Type) -> str:
         """`_type`, with each typedef and datatype applied to its spec parameters."""
@@ -346,7 +362,30 @@ class _Writer:
         else:
             assert d.proof is not None
             proof = self.proof((), {}, d.proof)[1]
+            if self.share_proofs:
+                proof = self._spec_aliases(proof)
         return f"theorem {_name(d.name)}{binders} :\n    {statement} :=\n  {proof}"
+
+    def _spec_aliases(self, proof: str) -> str:
+        """Share repeatedly instantiated constants, types and theorem references.
+
+        These partial applications contain only the declaration's explicit spec
+        parameters. Binding them outside the derivation cannot capture local
+        hypotheses or de Bruijn variables. Lean still checks every application.
+        """
+        bindings = []
+        for name in self.prefix:
+            args = self.args_of(name)
+            if not args:
+                continue
+            head = self.recursors.get(name, _name(name))
+            prefix = f"({head} {' '.join(args)}"
+            if len(prefix) < 100 or proof.count(prefix) < 2:
+                continue
+            alias = f"«constant:{len(bindings)}»"
+            proof = proof.replace(prefix, f"({alias}")
+            bindings.append(f"let {alias} := {prefix});\n")
+        return "(" + "".join(bindings) + proof + ")" if bindings else proof
 
     def _definition(self, d: Declaration) -> str:
         """A definition (kernel-spec §18, §21.3) as a Lean `def`, primitive recursion through
@@ -612,6 +651,77 @@ class _Writer:
     # --- proofs (interop-spec §3.5) ---------------------------------------------------
 
     def proof(self, delta: Delta, gamma: Context, node: Node) -> tuple[Prop, str]:
+        """Optionally share proof nodes within their exact lexical context.
+
+        A changed term/hypothesis context starts its own let scope. Thus a proof
+        mentioning a bound variable never escapes the binder that introduced it.
+        The unshared export remains available for byte-stable small examples.
+        """
+        if not self.share_proofs:
+            return self._proof(delta, gamma, node)
+        key = (delta, tuple(sorted(gamma.items())))
+        owner = key not in self.proof_scopes
+        if owner:
+            self.proof_scopes[key] = ({}, [])
+        memo, bindings = self.proof_scopes[key]
+        node_key = self._proof_key(node)
+        if node_key in memo:
+            return memo[node_key]
+        prop, term = self._proof(delta, gamma, node)
+        # Small leaves are cheaper to repeat than to bind with a large explicit type.
+        if len(term) > 200:
+            name = f"«proof:{self.next_proof}»"
+            self.next_proof += 1
+            bindings.append((name, self.prop(prop, delta), term))
+            memo[node_key] = (prop, name)
+        else:
+            memo[node_key] = (prop, term)
+        result = memo[node_key][1]
+        if owner:
+            del self.proof_scopes[key]
+            result = self._proof_lets(bindings, result)
+        return prop, result
+
+    @staticmethod
+    def _proof_lets(bindings: list[tuple[str, str, str]], result: str) -> str:
+        """Keep only multiply used nodes; inline single uses without type overhead."""
+        pattern = re.compile(r"«proof:\d+»")
+        counts = Counter(pattern.findall(result))
+        for _, _, term in bindings:
+            counts.update(pattern.findall(term))
+        replacements: dict[str, str] = {}
+        kept = []
+        for name, type_, term in bindings:
+            term = pattern.sub(lambda match: replacements.get(match[0], match[0]), term)
+            if counts[name] > 1:
+                kept.append(f"let {name} : {type_} := {term};\n")
+                replacements[name] = name
+            else:
+                replacements[name] = term
+        result = pattern.sub(lambda match: replacements.get(match[0], match[0]), result)
+        return "(" + "".join(kept) + result + ")" if kept else result
+
+    def _proof_key(self, node: Node) -> int:
+        """Intern structural proof keys, excluding source paths, in linear space."""
+        found = self.proof_ids.get(id(node))
+        if found is not None:
+            return found
+
+        def freeze(value: Any) -> Any:
+            if isinstance(value, dict):
+                return tuple((k, freeze(v)) for k, v in sorted(value.items()))
+            if isinstance(value, tuple):
+                if len(value) > 1 and isinstance(value[1], str) and value[1].startswith("$"):
+                    return ("proof", self._proof_key(value))
+                return tuple(freeze(v) for v in value)
+            return value
+
+        key = (node[0], *(freeze(v) for v in node[2:]))
+        result = self.proof_keys.setdefault(key, len(self.proof_keys))
+        self.proof_ids[id(node)] = result
+        return result
+
+    def _proof(self, delta: Delta, gamma: Context, node: Node) -> tuple[Prop, str]:
         """The conclusion of an accepted derivation node and its Lean term."""
         table = self.table
         rule = node[0]

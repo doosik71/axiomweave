@@ -281,11 +281,14 @@ def test_graph_smt_and_latex_support_l5() -> None:
 
 
 @pytest.mark.parametrize("thy", [option, sum_thy, prod, list_thy])
-def test_data_libraries_lean_cross_check(thy: Theory, tmp_path: Path) -> None:
+@pytest.mark.parametrize("share_proofs", [False, True])
+def test_data_libraries_lean_cross_check(thy: Theory, share_proofs: bool, tmp_path: Path) -> None:
     report = thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)
     assert report.ok, str(report)
     assert thy._export is not None
-    exported = export_lean(canonical_json(thy._export), EXTENSIONAL_AXIOMS)
+    exported = export_lean(
+        canonical_json(thy._export), EXTENSIONAL_AXIOMS, share_proofs=share_proofs
+    )
     assert exported.report.ok
     assert not exported.skipped
     lean = shutil.which("lean")

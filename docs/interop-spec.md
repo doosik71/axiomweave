@@ -147,6 +147,23 @@ set_option autoImplicit false
 
 ### 3.7. 교차 검증 절차
 
+**M16의 선택적 공유 출력:** Python API의
+`export_lean(data, policy, share_proofs=True)`는 같은 바인더·가정 문맥에서
+반복되는 부분 증명을 `let «proof:n» : P := p`로 공유한다. 타입·명세 인자를
+적용한 상수와 정리의 반복은 선언 내부의 `let «constant:n» := c …`로
+공유한다. 이름의 `:`는 사용자 이름과 충돌하지 않는다. 한 번만 쓰는 증명은
+인라인으로 유지하며, 다른 문맥으로 지역 변수나 가정을 이동하지 않는다.
+기본값 `False`는 기존 출력을 유지한다. 이 옵션은 원래의 명제와 증명 규칙,
+명세 인자, 공리 의존성을 바꾸지 않는다.
+
+큰 M16 인증서는 `tools/check_elementary.py --lean`으로 검사한다. 생성된
+선언 사이에서만 파일을 나누고 앞 파일의 컴파일 결과를 뒤 파일에서
+가져와 전체 선언을 검사한다. 각 파일은 `autoImplicit false`를 유지하고
+`-j1`, `maxHeartbeats=2000000`, `maxRecDepth=10000`으로 컴파일한다.
+마지막 파일의 전체 `#print axioms` 출력을 기존 `check_axioms`로 대조한다.
+계산 한도 조정은 증명 검사를 생략하지 않는다. 커널, 표준 공리 대응,
+외부 검증 상태의 의미는 바뀌지 않는다.
+
 1. `axw export-lean <file.axwp> -o <file.lean>`: 커널 검증 후 Lean 파일을 쓴다 (§3.1).
 2. `axw export-lean <file.axwp> -o <file.lean> --check`: 추가로 `lean <file.lean>`을 실행한다. `lean` 실행 파일이 없으면 검사를 건너뛰었다고 보고하고 종료 코드 0이 아닌 별도 코드(3)를 반환한다.
 3. 보고서는 커널 결과, 내보낸 선언 수, Lean 검사 결과(성공·실패·건너뜀)와 Lean 버전(`lean --version`)을 포함한다.

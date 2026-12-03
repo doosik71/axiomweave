@@ -272,9 +272,13 @@ TARGETS = {
 
 @needs_lean
 @pytest.mark.parametrize("name", list(TARGETS))
-def test_lean_accepts_exported_certificate(name: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize("share_proofs", [False, True])
+def test_lean_accepts_exported_certificate(name: str, share_proofs: bool, tmp_path: Path) -> None:
     path = tmp_path / f"{name}.lean"
-    path.write_text(export_lean(TARGETS[name](), STANDARD_AXIOMS).text, encoding="utf-8")
+    path.write_text(
+        export_lean(TARGETS[name](), STANDARD_AXIOMS, share_proofs=share_proofs).text,
+        encoding="utf-8",
+    )
     result = run_lean(path)
     assert result.returncode == 0, result.stdout + result.stderr
 
