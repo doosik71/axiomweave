@@ -96,3 +96,64 @@
 - 단위·거부 테스트: [tests/unit/test_m19_quotient.py](../../tests/unit/test_m19_quotient.py)
   (비정규 부분군/비아이디얼/비가환환/변이 인증서 거부 사례 포함).
 
+## 4. `alg.poly` (`src/axiomweave/lib/algebra/poly.py`, M20)
+
+가환환 `CommRing` 위의 일변수 다항식을 유한 지지 계수 함수로 형식화한다.
+`ring` 전술의 수식 정규화와 다항식 자체의 수학적 이론을 분리하며, 기존 `alg.ring`,
+`alg.field`, `alg.binomial`을 수정하지 않는다.
+
+### 4.1. 표현과 차수 규약
+
+- `Poly(A) := Fun(Nat, A)` (계수열 `Nat → A`; 동등성은 `hol.funext`로 계수별 일치와 동치).
+- `has_support(zero, p, n) := ∀k : Nat. n ≤ k → p(k) = zero`
+- `is_poly(zero, p) := ∃n : Nat. has_support(zero, p, n)`
+- `has_deg(zero, p, d) := p(d) ≠ zero ∧ ∀k : Nat. d < k → p(k) = zero`
+- **영다항식 차수 규약:** `is_nat_deg(zero, p, d) := (p = poly_zero(zero) ∧ d = 0) ∨ has_deg(zero, p, d)`.
+  모든 유한 지지 다항식 `p`는 유일한 자연수 차수 `d`를 가지며(`nat_deg(0) = 0`), 영이 아닌 상수
+  다항식(`has_deg(p, 0)`)과 영다항식은 `has_deg`로 구분된다.
+
+### 4.2. 연산
+
+- `poly_zero`, `poly_C`, `poly_one`, `poly_X`, `poly_add`, `poly_neg`, `poly_smul`,
+  `poly_shift`($X \cdot p$), `poly_mul`(코시 합성곱, `data.fin_bigop.bigop` + `range_list`).
+- `poly_eval_upto(add, mul, zero, one, p, x, n)`: 지지 상한 `n`까지의 다항식 평가 $\sum_{i=0}^{n-1} p(i)\,x^i$.
+- `poly_comp_upto(add, mul, zero, one, p, q, n)`: 지지 상한 `n`까지의 다항식 합성 $\sum_{i=0}^{n-1} p(i)\,q^i$.
+- `poly_deriv(add, zero, p)`: 형식 미분 $(p')(k) = (k+1)\cdot p(k+1)$ (`alg.binomial.nsmul` 사용).
+
+### 4.3. 주요 정리
+
+- **환 구조와 유한 지지 닫힘:** `poly_is_comm_ring`, `poly_mul_X_eq_shift`,
+  `is_poly_zero`, `is_poly_C`, `is_poly_X`, `is_poly_add`, `is_poly_neg`, `is_poly_mul`,
+  `is_poly_deriv`, `is_poly_subring`.
+- **차수 법칙:** `has_deg_unique`, `is_poly_nat_deg_exists_unique`, `has_deg_C`, `has_deg_X`.
+- **평가와 평가 준동형:** `eval_upto_stable`(지지 상한 독립성), `eval_upto_zero`,
+  `eval_upto_C`, `eval_upto_X`, `eval_upto_add`, `eval_upto_neg`, `eval_upto_shift`,
+  `eval_upto_mul`, `poly_eval_exists`(유일한 평가 준동형 존재).
+- **합성과 형식 미분:** `poly_comp_eval`($(p \circ q)(x) = p(q(x))$),
+  `poly_deriv_zero`, `poly_deriv_C`, `poly_deriv_X`, `poly_deriv_add`, `poly_deriv_smul`,
+  `poly_deriv_mul`(라이프니츠 곱의 미분법 $(p \cdot q)' = p' \cdot q + p \cdot q'$).
+
+## 5. `alg.poly_field` (`src/axiomweave/lib/algebra/poly_field.py`, M20)
+
+체 `Field` 위 일변수 다항식의 나눗셈, 나머지·인수 정리, 유클리드 최대공약수, 근 개수 상한을 형식화한다.
+
+### 5.1. 주요 정리
+
+- **정역성과 차수 법칙:** `poly_mul_eq_zero`, `has_deg_mul`, `has_deg_X_sub_C`.
+- **다항식 나눗셈:** `poly_div_mod_exists`(임의의 $p$와 $g \neq 0$에 대해 $p = g \cdot q + r$, $r = 0 \lor \deg r < \deg g$),
+  `poly_div_mod_unique`(몫과 나머지의 유일성).
+- **나머지 정리와 인수 정리:** `remainder_theorem`($p = (X - C(a)) \cdot q + C(p(a))$),
+  `factor_theorem`($p(a) = 0 \iff (X - C(a)) \mid p$).
+- **유클리드 알고리즘과 베주 최대공약수:** `poly_dvd`, `is_poly_gcd`,
+  `poly_gcd_bezout`(임의의 유한 지지 $p, q$에 대해 $d = \gcd(p, q)$와 $d = u \cdot p + v \cdot q$인 $u, v$ 존재).
+- **비영 다항식의 근 개수 상한:** `roots_card_le_deg`(차수가 $d$인 비영 다항식 $p$의 중복 없는 근 리스트
+  `L` (`data.finset.nodup`)은 `length(L) ≤ d`를 만족).
+
+### 5.2. 실행 예제 및 검증
+
+- 유리수 체 $\mathbb{Q}$ 위 다항식 예제: [examples/algebra/poly_rat.py](../../examples/algebra/poly_rat.py)
+  (다항식 환·평가·나머지/인수 정리·근 개수 상한·형식 미분 검증).
+- 단위·거부 테스트: [tests/unit/test_m20_poly.py](../../tests/unit/test_m20_poly.py)
+  (`STANDARD_AXIOMS` 정책 거부, 변이 인증서 거부, 차수 초과 근 개수 거부 포함).
+
+

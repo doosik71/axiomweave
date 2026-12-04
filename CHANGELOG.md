@@ -7,6 +7,7 @@
 ### Added
 
 - M19 몫과 대수 구조 확장 (`alg.quotient`, `alg.action`): 추상 몫과 보편 성질, 몫군·몫환과 제1동형정리, 비가환 환·부분환, 순환군과 군 작용, 구체 예제(`examples/algebra/quotient_int.py`, `examples/algebra/cyclic_group.py`).
+- M20 다항식 (`alg.poly`, `alg.poly_field`): 유한 지지 일변수 다항식 환·차수 규약(`deg(0) = 0`)·평가 준동형·합성·형식 미분(라이프니츠 곱의 미분법), 체 위 다항식 나눗셈·나머지/인수 정리·유클리드 베주 최대공약수·비영 다항식의 근 개수 상한, 유리수 체 예제(`examples/algebra/poly_rat.py`).
 
 ### Changed
 
