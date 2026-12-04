@@ -65,7 +65,7 @@ uv run jupyter notebook --ServerApp.root_dir=docs/tutorial
 | [algebra/](algebra/)                   | 9   | 일차부등식과 연립방정식, 다항식 항등식, 이차방정식과 판별식, 행렬식, 군·체·격자의 법칙                                                 | 10, 11, 13          |
 | [analysis/](analysis/)                 | 8   | 절댓값 부등식, 수열의 극한과 극한 법칙, 코시 완비성, 단조수렴, 연속성, 중간값 정리, 측도의 공리                                        | 12                  |
 | [category-theory/](category-theory/)   | 1   | 범주의 공리, 항등 사상과 역 사상의 유일성                                                                                              | 08                  |
-| [complex-analysis/](complex-analysis/) | 6   | 복소수 자료형, 절댓값과 곱셈, 켤레의 연속성, 복소 미분, 급수로 정의한 `exp`·`cos`·`sin`과 오일러 공식                                  | 12                  |
+| [complex-analysis/](complex-analysis/) | 7   | 복소수 자료형, 절댓값과 곱셈, 켤레의 연속성, 복소 미분, 급수로 정의한 `exp`·`cos`·`sin`, 오일러 공식과 오일러 항등식                    | 12                  |
 | [geometry/](geometry/)                 | 9   | 좌표로 증명하는 피타고라스·탈레스·아폴로니오스 정리, 넓이, 수심, 쌍곡 기하의 평행 공준                                                 | 11, 13              |
 | [number-theory/](number-theory/)       | 11  | 나누어떨어짐, 나눗셈 정리, 유클리드 알고리즘, 최대공약수·최소공배수, 합동식, 베주 항등식, 소수의 무한성, 산술의 기본 정리, 로빈슨 산술 | 05, 06              |
 | [probability/](probability/)           | 2   | 고전 확률, 콜모고로프 공리계                                                                                                           | 11                  |

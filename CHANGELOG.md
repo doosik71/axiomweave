@@ -2,6 +2,17 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## 1.2.0 - 2026-12-04
+
+M17 초등함수 법칙·π·오일러 항등식. 지수 덧셈법칙, 삼각함수 항등식, 실수 상수 π의 구성과 무조건적인 오일러 항등식을 추가한다.
+
+### 초등함수 법칙·π·오일러 항등식 (M17)
+
+- `axiomweave.lib.numbers.exp_laws` (`num.exp_laws`, 정리 40개): 기존 `num.elementary`의 독립 급수 정의를 유지한 채, 코시 곱(Cauchy product)과 지배급수 꼬리 추정으로 `exp_add` (`exp(z + w) = exp(z) * exp(w)`)를 증명하고 `exp_zero`, `cos_zero`, `sin_zero`, `cos_neg`, `sin_neg`, `cos_add`, `sin_add`, `cos_sq_add_sin_sq` (`cos² x + sin² x = 1`), 배각 공식(`cos_two_mul`, `sin_two_mul`)을 유도한다.
+- `axiomweave.lib.numbers.pi` (`num.pi`, 정리 23개·상수 명세 2개): `cos`의 4-립시츠 연속성(`cos_continuous`), 교대급수 추정(`cos_two_lt_zero`: `cos(2) < 0`, `sin_pos_on_two`: `(0, 2]` 위에서 `sin(x) > 0`), 기존 사잇값 정리(`num.analysis.intermediate_value`)를 결합해 `half_pi`와 `pi`를 `L4T` 상수 명세로 도입한다. 배각 공식으로 `cos_pi` (`cos(π) = -1`)와 `sin_pi` (`sin(π) = 0`)를 증명하고, `num.elementary.euler`와 결합해 전제 조건 없는 오일러 항등식 `num.pi.euler_identity` (`exp(i·π) + 1 = 0`)를 증명한다.
+- 새 공리나 커널 변경은 없으며 `num.pi.euler_identity`는 기존 `EXTENSIONAL_AXIOMS`(산술 공리 7개 + `classical.em`, `hol.funext`, `hol.propext`, `hol.choice.unique_choice`)에만 의존한다.
+- [튜토리얼 노트북](docs/tutorial/complex-analysis/07-euler-identity.ipynb)과 [단위 테스트](tests/unit/test_euler_identity.py)(v2/gzip 인증서 왕복 및 `STANDARD_AXIOMS` 정책 거부 포함)를 추가한다.
+
 ## 1.1.0 - 2026-12-04
 
 M16 급수와 초등 함수. 실수·복소 급수, 복소수 자료형과 급수 기반 일반 오일러 공식을 추가한다.

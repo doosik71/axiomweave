@@ -1,6 +1,6 @@
 # AxiomWeave 개발 이력
 
-> **현재 배포 버전:** v1.1.0 (2026-12-04). 완료한 작업과 검증 결과를 배포 버전별로 기록한다. 앞으로의 계획은 [로드맵](roadmap.md), 변경 내용은 [CHANGELOG.md](../CHANGELOG.md)를 참조한다.
+> **현재 배포 버전:** v1.2.0 (2026-12-04). 완료한 작업과 검증 결과를 배포 버전별로 기록한다. 앞으로의 계획은 [로드맵](roadmap.md), 변경 내용은 [CHANGELOG.md](../CHANGELOG.md)를 참조한다.
 
 ## 1. 완료
 
@@ -281,3 +281,10 @@ M12 이후의 네 이정표는 아래 순서로 진행하였다 (M13–M15 완�
   - **구현·교차 검증:** 새 정리 158개, 정의 10개, 상수 명세 3개, 자료형 1개. 전체 인증서의 선언 863개·정리 810개를 Python·Rust·Lean 4.36.0으로 검증하고 공리 의존성을 대조하였다. 기존 선언 690개의 해시가 유지된다. 인증서는 v1 41,909,631 bytes, v2 4,580,300 bytes, gzip 511,663 bytes이며 세 형식의 번들 해시와 판정이 같다. [elementary-spec.md](elementary-spec.md)의 재현 명령과 `build/m16/report.json`에 기록한다.
   - **완료 기준:** 급수와 초등 함수의 정의·수렴, 오일러 공식의 커널 검증, 이전 인증서와 해시 유지, Lean 교차 검증, 인증서 크기 측정.
   - **최종 회귀 검사(2026-12-04):** 전체 테스트 938개, 린트·서식·타입 검사 통과. 기존 커널·공리 정책은 유지하며, π의 구성과 `exp(iπ) + 1 = 0`은 후속 단계로 남긴다.
+
+### v1.2.0 — 초등함수 법칙·π·오일러 항등식 (M17) · 2026-12-04
+
+- [x] **M17 — 초등함수 법칙·π·오일러 항등식** (완료 2026-12-04; v1.2.0)
+  - **범위 (`num.exp_laws`, 정리 40개):** 기존 `num.elementary`의 독립 급수 정의를 유지한 채, 코시 곱과 지배급수 꼬리 추정으로 `exp_add` ($\exp(z+w)=\exp(z)\exp(w)$)를 증명하고 `exp_zero`, `cos_zero`, `sin_zero`, `cos_neg`, `sin_neg`, `cos_add`, `sin_add`, `cos_sq_add_sin_sq` ($\cos^2 x + \sin^2 x = 1$), 배각 공식(`cos_two_mul`, `sin_two_mul`)을 도출하였다.
+  - **π 구성과 오일러 항등식 (`num.pi`, 정리 23개·상수 명세 2개):** $|h|\le 1$에서 $\|\exp(ih)-1\|\le 2|h|$로 $\cos$의 4-립시츠 연속성(`cos_continuous`)을 증명하고, 교대급수 추정으로 `cos_two_lt_zero` ($\cos(2) \le -\frac{1}{3} < 0$) 및 `sin_pos_on_two` ($x \in (0, 2]$에서 $\sin(x) > 0$)를 얻었다. `num.analysis.intermediate_value`로 `half_pi`와 `pi`를 `L4T` 상수 명세로 도입하고, `cos_pi` ($\cos(\pi)=-1$), `sin_pi` ($\sin(\pi)=0$)를 거쳐 전제 조건 없는 오일러 항등식 `num.pi.euler_identity` ($\exp(i\cdot\pi)+1=0$)를 증명하였다.
+  - **커널·공리·검증:** 커널과 기존 `num.elementary`는 변경하지 않는다. `pi_thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)` 통과(v1 번들 66,216,539 bytes, 기본 64 MiB 한도 내), `num.pi.euler_identity`의 의존 공리는 `EXTENSIONAL_AXIOMS`(산술 공리 7개 + `classical.em`, `hol.funext`, `hol.propext`, `hol.choice.unique_choice`)뿐이다. [07-euler-identity.ipynb](tutorial/complex-analysis/07-euler-identity.ipynb)의 실제 Jupyter 커널 실행, `tests/unit/test_euler_identity.py` 및 `tests/unit/test_elementary.py`(10/10), `ruff`, `mypy` 통과.
