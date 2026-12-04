@@ -1042,7 +1042,13 @@ class Theory:
         if _uses_l5(bundle_declarations):
             self._fragment = "L5"
         elif any(isinstance(d, TypeDef | Specification) for d in declarations):
-            self._fragment = "L4T"
+            if any(
+                d.get("kind") == "axiom" and d.get("name") == "hol.choice.unique_choice"
+                for d in bundle_declarations
+            ):
+                self._fragment = "L5"
+            else:
+                self._fragment = "L4T"
         elif _uses_higher_order(bundle_declarations):
             self._fragment = "L4"
         elif any(isinstance(d, Definition) for d in declarations):

@@ -2,6 +2,16 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## Unreleased
+
+### Added
+
+- M19 몫과 대수 구조 확장 (`alg.quotient`, `alg.action`): 추상 몫과 보편 성질, 몫군·몫환과 제1동형정리, 비가환 환·부분환, 순환군과 군 작용, 구체 예제(`examples/algebra/quotient_int.py`, `examples/algebra/cyclic_group.py`).
+
+### Changed
+
+- 라이브러리 확장 계획의 M19–M43을 8개 주요 배포 단계로 묶고, 개별 이정표 완료와 마이너 버전 배포를 분리한다. 오류·증명·문서 등의 호환 수정은 패치로, 새 공개 기능은 주요 단계별 마이너 릴리스로 배포한다. 기존 배포 이력과 현재 v1.3.0은 유지한다.
+
 ## 1.3.0 - 2026-12-04
 
 M18 집합·유한 지표·유한합 기반. 집합족·동치 관계, 대표 리스트에 무관한 유한합·재색인·이중합 교환, 곱 집합 기수, 파스칼 이항계수와 일반 이항정리를 추가한다.
