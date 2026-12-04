@@ -1,6 +1,6 @@
 # AxiomWeave 개발 이력
 
-> **현재 배포 버전:** v1.3.0 (2026-12-04). 완료한 작업과 검증 결과를 배포 버전별로 기록한다. 앞으로의 계획은 [로드맵](roadmap.md), 변경 내용은 [CHANGELOG.md](../CHANGELOG.md)를 참조한다.
+> **현재 배포 버전:** v1.4.0 (2026-12-04). 완료한 작업과 검증 결과를 배포 버전별로 기록한다. 앞으로의 계획은 [로드맵](roadmap.md), 변경 내용은 [CHANGELOG.md](../CHANGELOG.md)를 참조한다.
 
 ## 1. 완료
 
@@ -296,3 +296,18 @@ M12 이후의 네 이정표는 아래 순서로 진행하였다 (M13–M15 완�
   - **유한 지표·유한합 (`data.fin_bigop`, 정리 22개):** 기존 술어 집합과 `nodup` 리스트 표현을 재사용하며, 대표 리스트 무관성(`bigop_nodup_equiv`), 유한 집합 위 합 관계 유일성(`finset_bigop_unique`), 분할·필터(`bigop_disjoint_union`, `bigop_split_filter`), 전단사 재색인(`bigop_reindex_bij`), 곱 리스트와 곱 집합 기수(`card_prod`), 이중합 교환(`bigop_product`, `bigop_swap`), 유한 구간 `range_list(n)`을 증명하였다. [lib/data-spec.md](lib/data-spec.md).
   - **이항계수와 이항정리 (`alg.binomial`, 정리 17개):** 파스칼 재귀식 `choose(n, k)`와 일반 가환 반환(`CommSemiring`) 위 이항정리 `binomial_theorem`을 증명하고, [examples/algebra/binomial.py](../examples/algebra/binomial.py)에서 `Nat`·`Int`·`Real` 세 구체 수 체계에 같은 API로 인스턴스화하였다. [lib/algebra-spec.md](lib/algebra-spec.md).
   - **검증:** 기존 커널·공리 정책과 이전 이론 해시 유지. `tests/unit/test_m18_finitary.py`(정상 검증 + 정책·변이·`nodup`·이항계수 거부 사례, 9/9), `axw check examples/algebra/binomial.py --policy extensional`, `ruff`, `mypy` 모두 통과.
+
+### v1.4.0 — 대수·선형대수 기반 (M19–M21) · 2026-12-04
+
+- [x] **M19 — 몫과 대수 구조 확장** (완료 2026-12-04; v1.4.0)
+  - **몫·준동형 (`alg.quotient`, 정리 24개):** 추상 몫과 보편 성질, 비가환 환·부분환, 부분군·정규부분군·아이디얼, 몫군·몫환과 제1동형정리. [lib/algebra-spec.md](lib/algebra-spec.md).
+  - **순환군·군 작용 (`alg.action`, 정리 9개):** 순환군과 군 작용 기초.
+  - **검증:** [examples/algebra/quotient_int.py](../examples/algebra/quotient_int.py)(5개 정리), [examples/algebra/cyclic_group.py](../examples/algebra/cyclic_group.py)(8개 정리), `tests/unit/test_m19_quotient.py`(7/7) 통과.
+- [x] **M20 — 다항식** (완료 2026-12-04; v1.4.0)
+  - **다항식 환 (`alg.poly`, 정리 45개):** 유한 지지 일변수 다항식 환, 차수 규약(`deg(0) = 0`), 평가 준동형, 합성, 형식 미분과 라이프니츠 곱의 미분법. [lib/algebra-spec.md](lib/algebra-spec.md).
+  - **체 위 다항식 (`alg.poly_field`, 정리 14개):** 나눗셈 알고리즘, 나머지 정리, 인수 정리, 유클리드 베주 최대공약수, 비영 다항식의 근 개수 상한(`roots_card_le_deg`).
+  - **검증:** [examples/algebra/poly_rat.py](../examples/algebra/poly_rat.py)(5개 정리), `tests/unit/test_m20_poly.py`(7/7) 통과.
+- [x] **M21 — 선형대수와 행렬** (완료 2026-12-04; v1.4.0)
+  - **선형대수 (`alg.linalg`, 정리 24개):** 가군·벡터공간·선형사상·부분공간·핵/상, 유한 선형결합·선형독립·유한 기저, 슈타이니츠 교환 보조정리(`steinitz_exchange`), 차원 유일성(`basis_card_unique`), 유한 기저 확장(`indep_extend_to_basis`), 계수–퇴화차수 정리(`rank_nullity`). [lib/algebra-spec.md](lib/algebra-spec.md).
+  - **행렬과 행렬식 (`alg.matrix`, 정리 27개):** `Nat` 지표 벡터/행렬 연산·결합법칙(`mat_mul_assoc`)·선형사상 대응(`mat_vec_mul_is_linear`, `mat_vec_mul_comp`), 라플라스 여인수 전개 행렬식 `det`, 교대 다중선형성 유일성(`alt_multilin_unique`), 행렬식 곱셈성(`det_mul`), 수반행렬 크라메르 항등식(`mat_mul_adjugate`), 체 위 행렬식 비영과 가역성 동치(`det_ne_zero_iff_invertible`).
+  - **검증:** [examples/algebra/linear_system.py](../examples/algebra/linear_system.py)(5개 정리), `tests/unit/test_m21_linalg.py`(7/7) 통과. 기존 커널·공리 정책(`EXTENSIONAL_AXIOMS`)과 이전 이론 해시를 유지하며 `ruff`, `mypy` 모두 통과.

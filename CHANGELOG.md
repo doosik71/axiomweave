@@ -2,16 +2,31 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
-## Unreleased
+## 1.4.0 - 2026-12-04
 
-### Added
+대수·선형대수 기반 (M19–M21). 몫 대수·순환군·군 작용, 환·체 위 일변수 다항식, 가군·벡터공간·행렬·행렬식·가역성 이론을 추가한다.
 
-- M19 몫과 대수 구조 확장 (`alg.quotient`, `alg.action`): 추상 몫과 보편 성질, 몫군·몫환과 제1동형정리, 비가환 환·부분환, 순환군과 군 작용, 구체 예제(`examples/algebra/quotient_int.py`, `examples/algebra/cyclic_group.py`).
-- M20 다항식 (`alg.poly`, `alg.poly_field`): 유한 지지 일변수 다항식 환·차수 규약(`deg(0) = 0`)·평가 준동형·합성·형식 미분(라이프니츠 곱의 미분법), 체 위 다항식 나눗셈·나머지/인수 정리·유클리드 베주 최대공약수·비영 다항식의 근 개수 상한, 유리수 체 예제(`examples/algebra/poly_rat.py`).
+### 몫과 대수 구조 확장 (M19)
+
+- `axiomweave.lib.algebra.quotient` (`alg.quotient`, 정리 24개, [명세](docs/lib/algebra-spec.md)): 추상 몫과 보편 성질, 비가환 환·부분환, 부분군·정규부분군·아이디얼, 몫군·몫환과 제1동형정리를 증명한다.
+- `axiomweave.lib.algebra.action` (`alg.action`, 정리 9개, [명세](docs/lib/algebra-spec.md)): 순환군과 군 작용(궤도·안정자군 기초)을 추가한다.
+- 구체 예제([examples/algebra/quotient_int.py](examples/algebra/quotient_int.py), [examples/algebra/cyclic_group.py](examples/algebra/cyclic_group.py))와 [단위·거부 테스트](tests/unit/test_m19_quotient.py)를 추가한다.
+
+### 다항식 (M20)
+
+- `axiomweave.lib.algebra.poly` (`alg.poly`, 정리 45개, [명세](docs/lib/algebra-spec.md)): 유한 지지 일변수 다항식 환·차수 규약(`deg(0) = 0`)·평가 준동형·합성·형식 미분(라이프니츠 곱의 미분법)을 증명한다.
+- `axiomweave.lib.algebra.poly_field` (`alg.poly_field`, 정리 14개, [명세](docs/lib/algebra-spec.md)): 체 위 다항식 나눗셈·나머지 정리·인수 정리·유클리드 베주 최대공약수·비영 다항식의 근 개수 상한(`roots_card_le_deg`)을 증명한다.
+- 유리수 체 예제([examples/algebra/poly_rat.py](examples/algebra/poly_rat.py))와 [단위·거부 테스트](tests/unit/test_m20_poly.py)를 추가한다.
+
+### 선형대수와 행렬 (M21)
+
+- `axiomweave.lib.algebra.linalg` (`alg.linalg`, 정리 24개, [명세](docs/lib/algebra-spec.md)): 가군·벡터공간·선형사상·부분공간·핵/상, 유한 선형결합·선형독립·유한 기저, 슈타이니츠 교환 보조정리(`steinitz_exchange`), 차원 유일성(`basis_card_unique`), 유한 기저 확장(`indep_extend_to_basis`), 계수–퇴화차수 정리(`rank_nullity`)를 증명한다.
+- `axiomweave.lib.algebra.matrix` (`alg.matrix`, 정리 27개, [명세](docs/lib/algebra-spec.md)): `Nat` 지표 벡터/행렬 연산·결합법칙(`mat_mul_assoc`)·선형사상 대응(`mat_vec_mul_is_linear`, `mat_vec_mul_comp`), 라플라스 여인수 전개 행렬식 `det`, 교대 다중선형성 유일성(`alt_multilin_unique`), 행렬식 곱셈성(`det_mul`), 수반행렬 크라메르 항등식(`mat_mul_adjugate`), 체 위 행렬식 비영과 가역성 동치(`det_ne_zero_iff_invertible`)를 증명한다.
+- 유리수 체 $2 \times 2$ 선형연립방정식 예제([examples/algebra/linear_system.py](examples/algebra/linear_system.py))와 [단위·거부 테스트](tests/unit/test_m21_linalg.py)를 추가한다.
 
 ### Changed
 
-- 라이브러리 확장 계획의 M19–M43을 8개 주요 배포 단계로 묶고, 개별 이정표 완료와 마이너 버전 배포를 분리한다. 오류·증명·문서 등의 호환 수정은 패치로, 새 공개 기능은 주요 단계별 마이너 릴리스로 배포한다. 기존 배포 이력과 현재 v1.3.0은 유지한다.
+- 라이브러리 확장 계획의 M19–M43을 8개 주요 배포 단계로 묶고, 개별 이정표 완료와 마이너 버전 배포를 분리한다. 오류·증명·문서 등의 호환 수정은 패치로, 새 공개 기능은 주요 단계별 마이너 릴리스로 배포한다. 기존 커널·공리 정책(`EXTENSIONAL_AXIOMS`)과 이전 이론 해시는 변경하지 않는다.
 
 ## 1.3.0 - 2026-12-04
 

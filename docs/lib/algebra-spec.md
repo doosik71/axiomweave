@@ -156,4 +156,71 @@
 - 단위·거부 테스트: [tests/unit/test_m20_poly.py](../../tests/unit/test_m20_poly.py)
   (`STANDARD_AXIOMS` 정책 거부, 변이 인증서 거부, 차수 초과 근 개수 거부 포함).
 
+## 6. `alg.linalg` (`src/axiomweave/lib/algebra/linalg.py`, M21)
+
+명시적인 스칼라곱을 가진 가군·벡터공간, 선형사상·부분공간·핵·상, 유한 선형결합·독립성·기저,
+차원 유일성과 계수-퇴화차수 정리를 형식화한다. 임의 벡터공간의 기저 존재(선택 공리)는 전제하지
+않고, 유한 기저가 주어진 경우의 정리를 증명한다.
+
+### 6.1. 구조와 기본 술어
+
+- `is_module(R_ops, V_add, V_zero, V_neg, smul)`: `R` 위의 좌가군 (`V`는 아벨군, 스칼라곱의
+  분배법칙·결합법칙·단위원 법칙).
+- `is_vector_space(F_ops, V_add, V_zero, V_neg, smul)`: 체 `F` 위의 가군.
+- `is_subspace(V_add, V_zero, smul, S)`: 영원 포함, 덧셈·스칼라곱 닫힘.
+- `is_linear_map(V_add, V_smul, W_add, W_smul, T)`: 덧셈과 스칼라곱을 보존하는 사상.
+- `lin_ker(W_zero, T) := λv. T(v) = 0_W`, `lin_im(T) := λw. ∃v. T(v) = w`.
+- 유한 선형결합 `lin_comb(V_add, V_zero, smul, n, c, b) := Σ_{i ∈ range(n)} c(i) · b(i)`.
+- `is_lin_indep(n, b)`, `spans_set(S, n, b)`, `is_spanning(n, b)`, `is_basis_of(S, n, b)`,
+  `is_basis(n, b)`.
+
+### 6.2. 주요 정리
+
+- **가군·선형사상·부분공간 기본 법칙:** `smul_zero_scalar`, `smul_zero_vec`, `smul_neg_scalar`,
+  `linear_map_zero`, `linear_map_neg`, `linear_map_comp`, `linear_map_lin_comb`,
+  `ker_is_subspace`, `im_is_subspace`, `linear_map_inj_iff_ker_trivial`.
+- **유한 기저와 차원:** `steinitz_exchange`(슈타이니츠 교환 보조정리: 독립 벡터열의 길이는
+  생성 벡터열의 길이 이하, `lin_indep_le_spanning`), `basis_card_unique`(유한 기저의 크기 유일성),
+  `indep_extend_to_basis`(유한 생성 공간에서 유한 독립 벡터열을 기저로 확장).
+- **계수-퇴화차수 정리 (`rank_nullity`):** 체 `F` 위 벡터공간 `V, W`와 선형사상 `T : V → W`에 대해,
+  `V`의 크기 `n`인 기저와 `ker(T)`의 크기 `k`인 기저가 주어지면 `im(T)`의 크기 `r`인 기저가 존재하고
+  `k + r = n`을 만족한다.
+
+## 7. `alg.matrix` (`src/axiomweave/lib/algebra/matrix.py`, M21)
+
+유한 지표 함수 벡터 `Vec(A) := Fun(Nat, A)`와 행렬 `Mat(A) := Fun(Nat, Fun(Nat, A))`을
+`data.fin_bigop.bigop` + `range_list`와 연결하여 행렬 대수, 선형사상 대응, 라플라스 여인수
+전개 기반 행렬식, 곱셈성, 수반행렬(adjugate), 가역성 동치를 형식화한다.
+
+### 7.1. 정의
+
+- `mat_zero`, `mat_id`, `mat_add`, `mat_neg`, `mat_smul`, `mat_transpose`,
+  `mat_mul(n, A, B)` (`(A·B)(i)(k) = Σ_{j ∈ range(n)} A(i)(j)·B(j)(k)`),
+  `mat_vec_mul(n, A, v)` (`(A·v)(i) = Σ_{j ∈ range(n)} A(i)(j)·v(j)`).
+- `mat_eq_on(m, n, A, B) := ∀i < m. ∀j < n. A(i)(j) = B(i)(j)` (유한 부분행렬 동등성).
+- 소행렬 `mat_minor(A, r, c) := λi j. A(skip(r, i))(skip(c, j))`.
+- 라플라스 전개 행렬식 `det(n, A)` (`det(0, A) = 1`, `det(S(n), A) = Σ_{j ∈ range(S(n))} (-1)^j · A(0)(j) · det(n, minor(A, 0, j))`).
+- 여인수·수반행렬 `cofactor(n, A, r, c)`, `adjugate(n, A)` (`adj(A)(i)(j) = cofactor(n, A, j, i)`).
+- `is_invertible(n, A) := ∃B. mat_eq_on(n, n, mat_mul(n, A, B), I) ∧ mat_eq_on(n, n, mat_mul(n, B, A), I)`.
+
+### 7.2. 주요 정리
+
+- **행렬 대수와 선형사상 대응:** `mat_mul_assoc`, `mat_mul_id_left`, `mat_mul_id_right`,
+  `mat_mul_add_left`, `mat_mul_add_right`, `vec_is_module`, `mat_vec_mul_is_linear`,
+  `mat_vec_mul_comp` (`(A·B)v = A(Bv)`).
+- **행렬식 성질과 곱셈성:** `det_congr`, `det_id` ($\det(I_n) = 1$), `det_row_linear`(행별 선형성),
+  `det_alt`(동일한 두 행이 있으면 $\det = 0$), `det_swap_rows`(두 행 교환 시 부호 반전),
+  `det_transpose` ($\det(A^T) = \det(A)$), `det_mul` ($\det(A \cdot B) = \det(A)\cdot\det(B)$).
+- **수반행렬과 가역성 동치:** `mat_mul_adjugate` ($A \cdot \mathrm{adj}(A) = \det(A) \cdot I$),
+  `adjugate_mul_mat` ($\mathrm{adj}(A) \cdot A = \det(A) \cdot I$),
+  `det_ne_zero_iff_invertible` (체 `F` 위에서 $\det(A) \neq 0 \iff A$ 가역).
+
+### 7.3. 실행 예제 및 검증
+
+- 구체 선형연립방정식 풀이 예제: [examples/algebra/linear_system.py](../../examples/algebra/linear_system.py)
+  (유리수 체 $\mathbb{Q}$ 위 2×2 선형연립방정식의 행렬식·가역성·수반행렬 역행렬·유일해 검증).
+- 단위·거부 테스트: [tests/unit/test_m21_linalg.py](../../tests/unit/test_m21_linalg.py)
+  (`STANDARD_AXIOMS` 정책 거부, 변이 인증서 거부, 특이행렬의 가역성 주장 거부 포함).
+
+
 
