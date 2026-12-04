@@ -60,11 +60,25 @@ def compile_lean(text: str, output: Path) -> str:
         path = directory / f"M16Part{i:03}.lean"
         path.write_text(part, encoding="utf-8")
         run = subprocess.run(
-            [executable, "-j1", "-DmaxHeartbeats=2000000", "-DmaxRecDepth=10000",
-             "-Dlinter.unusedVariables=false", "-R", str(directory),
-             "-o", str(path.with_suffix(".olean")), str(path)],
-            capture_output=True, text=True, encoding="utf-8", env=environment,
-            cwd=ROOT / "formal/axiomcore", timeout=300, check=False,
+            [
+                executable,
+                "-j1",
+                "-DmaxHeartbeats=2000000",
+                "-DmaxRecDepth=10000",
+                "-Dlinter.unusedVariables=false",
+                "-R",
+                str(directory),
+                "-o",
+                str(path.with_suffix(".olean")),
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=environment,
+            cwd=ROOT / "formal/axiomcore",
+            timeout=300,
+            check=False,
         )
         stdout.append(run.stdout)
         stderr.append(run.stderr)

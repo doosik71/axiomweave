@@ -1,6 +1,6 @@
 [project]
 name = "axiomweave"
-version = "1.0.0"
+version = "1.1.0"
 description = "A Python-based formal mathematical proof language with a small trusted kernel"
 readme = "README.md"
 license = "Apache-2.0"
@@ -19,6 +19,11 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering :: Mathematics",
 ]
+
+[project.urls]
+Repository = "https://github.com/doosik71/axiomweave"
+Documentation = "https://github.com/doosik71/axiomweave/tree/master/docs"
+Issues = "https://github.com/doosik71/axiomweave/issues"
 
 [project.scripts]
 axw = "axiomweave.cli:main"

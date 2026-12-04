@@ -373,7 +373,7 @@ class _Writer:
         parameters. Binding them outside the derivation cannot capture local
         hypotheses or de Bruijn variables. Lean still checks every application.
         """
-        bindings = []
+        bindings: list[str] = []
         for name in self.prefix:
             args = self.args_of(name)
             if not args:
