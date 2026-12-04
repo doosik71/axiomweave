@@ -664,7 +664,7 @@ ctx.prove(trace=trace)
 ```
 
 - 시험한 계획마다 `{"goal": 목표(닫힌 명제의 문자열), "plan": 계획의 문자열, "ok": 성공 여부, "seconds": 시간}`을 `trace`에 더한다. 반례로 실패하면 `{"goal": …, "plan": "counterexample", "ok": false, …}` 한 줄이다.
-- `axw bench --trace PATH`는 `prove` 풀이기의 기록을 문제 이름과 함께 JSON Lines로 쓴다. 장기 과제인 AI 증명 탐색 모델([roadmap.md](roadmap.md#3-장기-과제))에서 보조 정리 순위와 계획 순서를 학습하는 데이터로 쓴다.
+- `axw bench --trace PATH`는 `prove` 풀이기의 기록을 문제 이름과 함께 JSON Lines로 쓴다. 장기 과제인 AI 증명 탐색 모델([roadmap.md](roadmap.md#2-장기-과제))에서 보조 정리 순위와 계획 순서를 학습하는 데이터로 쓴다.
 
 ### 8.6. 명령행
 
@@ -703,4 +703,4 @@ uv run axw bench --timeout 10 --trace trace.jsonl
 
 ## 9. 이후 계획 (비규범)
 
-- **학습된 정책:** 계획 순서와 보조 정리 선택을 §8.5의 기록으로 학습한다 (장기 과제, [roadmap.md](roadmap.md#3-장기-과제)).
+- **학습된 정책:** 계획 순서와 보조 정리 선택을 §8.5의 기록으로 학습한다 (장기 과제, [roadmap.md](roadmap.md#2-장기-과제)).

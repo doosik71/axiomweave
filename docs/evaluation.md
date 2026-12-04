@@ -128,9 +128,9 @@
 - **최소 의존성 환경 미검증 ([`.github/workflows/ci.yml:18-19`](../.github/workflows/ci.yml#L18-L19)):** CI가 항상 `sympy`·`z3-solver`를 포함한 `dev` 의존성으로만 실행되어 "필수 의존성 0개"(`pyproject.toml:12`) 보장이 검증되지 않는다. 40개 튜토리얼 노트북과 `uv build` wheel 격리 검증도 CI에 없다.
 - **문서 불일치:**
   - [`README.md:16-17`](../README.md#L16-L17): 17행에 "4.2–4.3 실수 이론 예시, 고차 논리 미구현"이 남아 있으나 16행·106행·140–188행과 모순된다. 16행 목록에 `num.real`, `num.analysis`, `linarith`가 누락되었고, §4.3 실수 예제(156–186행)에 `--policy extensional` 안내가 빠져 있다. §5.6 `dev` 목록(300행)에 `jupyter`가, §6 디렉터리 구조(321–333행)에 `lib/numbers/`, `examples/numbers/`, `docs/tutorial/` 등이 누락되어 있다.
-  - [`docs/roadmap.md:62, 155`](roadmap.md#L62) 및 [`CHANGELOG.md:5-13`](../CHANGELOG.md#L5-L13): 이미 커밋된 M12f 3단계(`0cf367c`, Z3 수 체계 번역)와 튜토리얼 노트북 확장이 미반영이다.
+  - [당시 `docs/roadmap.md:62, 155`의 완료 이력](history.md) 및 [`CHANGELOG.md:5-13`](../CHANGELOG.md#L5-L13): 이미 커밋된 M12f 3단계(`0cf367c`, Z3 수 체계 번역)와 튜토리얼 노트북 확장이 미반영이다.
   - [`docs/tooling-spec.md:35, 66, 125`](tooling-spec.md#L125): "Jupyter는 프로젝트 의존성에 넣지 않는다"(`pyproject.toml:43`과 모순), `Graph` 노드 종류에서 L2D/L4T 누락, `axw graph --policy` 누락.
-  - [`docs/specification.md:3, 168`](specification.md#L3): 상태 헤더가 `v0.1`·`L0–L3`에 머물러 있으며, 168행의 L5 의존 타입 표기가 [`roadmap.md:56, 218`](roadmap.md#L56)과 불일치한다. [`docs/tutorial.md`](tutorial.md)는 v0.2 기준으로 `docs/tutorial/` 40개 노트북을 안내하지 않는다.
+  - [`docs/specification.md:3, 168`](specification.md#L3): 상태 헤더가 `v0.1`·`L0–L3`에 머물러 있으며, 168행의 L5 의존 타입 표기가 [당시 `roadmap.md:56, 218`의 완료 이력](history.md)과 불일치한다. [`docs/tutorial.md`](tutorial.md)는 v0.2 기준으로 `docs/tutorial/` 40개 노트북을 안내하지 않는다.
 
 #### (참고) 워킹 트리 미커밋 `src/axiomweave/language/latex.py` 점검 메모
 - `mypy` 오류 3건(36, 128, 131행) 및 `ruff` `SIM905` 1건(23행).
