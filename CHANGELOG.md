@@ -2,6 +2,17 @@
 
 이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## 1.3.0 - 2026-12-04
+
+M18 집합·유한 지표·유한합 기반. 집합족·동치 관계, 대표 리스트에 무관한 유한합·재색인·이중합 교환, 곱 집합 기수, 파스칼 이항계수와 일반 이항정리를 추가한다.
+
+### 집합·유한 지표·유한합 기반 (M18)
+
+- `axiomweave.lib.hol.relation` (`hol.relation`, 정리 27개, [명세](docs/lib/hol-spec.md)): 차집합(`diff`), 서로소(`disjoint`), 집합족·첨자 집합족의 합·교집합(`sUnion`, `sInter`, `iUnion`, `iInter`), 상·역상 법칙 보강, 동치 관계와 동치류(`equiv_class`, `equiv_class_eq_iff`, `equiv_class_disjoint_or_eq`).
+- `axiomweave.lib.data.fin_bigop` (`data.fin_bigop`, 정리 22개, [명세](docs/lib/data-spec.md)): 기존 술어 집합과 `nodup` 리스트 표현을 유지하면서 대표 리스트 독립성(`bigop_nodup_equiv`), 유한 집합 위 합 관계 유일성(`finset_bigop_unique`), 서로소 분할·필터 분할(`bigop_disjoint_union`, `bigop_split_filter`), 전단사 재색인(`bigop_reindex_bij`), 유한 곱 리스트·곱 집합 기수(`card_prod`), 이중합 교환(`bigop_product`, `bigop_swap`), 유한 구간 열거 `range_list(n)`을 추가한다.
+- `axiomweave.lib.algebra.binomial` (`alg.binomial`, 정리 17개, [명세](docs/lib/algebra-spec.md)): 파스칼 재귀식 이항계수 `choose(n, k)`와 임의의 가환 반환(`CommSemiring`) 위 일반 이항정리 `binomial_theorem`을 증명한다.
+- [실행 예제](examples/algebra/binomial.py)(`Nat`, `Int`, `Real` 세 수 체계에서 같은 `bigop` + `range_list` + `binomial_theorem` API 사용)와 [단위·거부 테스트](tests/unit/test_m18_finitary.py)를 추가한다. 커널·공리 정책과 기존 이론 해시는 변경하지 않는다.
+
 ## 1.2.0 - 2026-12-04
 
 M17 초등함수 법칙·π·오일러 항등식. 지수 덧셈법칙, 삼각함수 항등식, 실수 상수 π의 구성과 무조건적인 오일러 항등식을 추가한다.

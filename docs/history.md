@@ -1,6 +1,6 @@
 # AxiomWeave 개발 이력
 
-> **현재 배포 버전:** v1.2.0 (2026-12-04). 완료한 작업과 검증 결과를 배포 버전별로 기록한다. 앞으로의 계획은 [로드맵](roadmap.md), 변경 내용은 [CHANGELOG.md](../CHANGELOG.md)를 참조한다.
+> **현재 배포 버전:** v1.3.0 (2026-12-04). 완료한 작업과 검증 결과를 배포 버전별로 기록한다. 앞으로의 계획은 [로드맵](roadmap.md), 변경 내용은 [CHANGELOG.md](../CHANGELOG.md)를 참조한다.
 
 ## 1. 완료
 
@@ -288,3 +288,11 @@ M12 이후의 네 이정표는 아래 순서로 진행하였다 (M13–M15 완�
   - **범위 (`num.exp_laws`, 정리 40개):** 기존 `num.elementary`의 독립 급수 정의를 유지한 채, 코시 곱과 지배급수 꼬리 추정으로 `exp_add` ($\exp(z+w)=\exp(z)\exp(w)$)를 증명하고 `exp_zero`, `cos_zero`, `sin_zero`, `cos_neg`, `sin_neg`, `cos_add`, `sin_add`, `cos_sq_add_sin_sq` ($\cos^2 x + \sin^2 x = 1$), 배각 공식(`cos_two_mul`, `sin_two_mul`)을 도출하였다.
   - **π 구성과 오일러 항등식 (`num.pi`, 정리 23개·상수 명세 2개):** $|h|\le 1$에서 $\|\exp(ih)-1\|\le 2|h|$로 $\cos$의 4-립시츠 연속성(`cos_continuous`)을 증명하고, 교대급수 추정으로 `cos_two_lt_zero` ($\cos(2) \le -\frac{1}{3} < 0$) 및 `sin_pos_on_two` ($x \in (0, 2]$에서 $\sin(x) > 0$)를 얻었다. `num.analysis.intermediate_value`로 `half_pi`와 `pi`를 `L4T` 상수 명세로 도입하고, `cos_pi` ($\cos(\pi)=-1$), `sin_pi` ($\sin(\pi)=0$)를 거쳐 전제 조건 없는 오일러 항등식 `num.pi.euler_identity` ($\exp(i\cdot\pi)+1=0$)를 증명하였다.
   - **커널·공리·검증:** 커널과 기존 `num.elementary`는 변경하지 않는다. `pi_thy.check(allowed_axioms=EXTENSIONAL_AXIOMS)` 통과(v1 번들 66,216,539 bytes, 기본 64 MiB 한도 내), `num.pi.euler_identity`의 의존 공리는 `EXTENSIONAL_AXIOMS`(산술 공리 7개 + `classical.em`, `hol.funext`, `hol.propext`, `hol.choice.unique_choice`)뿐이다. [07-euler-identity.ipynb](tutorial/complex-analysis/07-euler-identity.ipynb)의 실제 Jupyter 커널 실행, `tests/unit/test_euler_identity.py` 및 `tests/unit/test_elementary.py`(10/10), `ruff`, `mypy` 통과.
+
+### v1.3.0 — 집합·유한 지표·유한합 기반 (M18) · 2026-12-04
+
+- [x] **M18 — 집합·유한 지표·유한합 기반** (완료 2026-12-04; v1.3.0)
+  - **집합·관계 (`hol.relation`, 정리 27개):** 차집합(`diff`), 서로소(`disjoint`), 집합족·첨자 집합족의 합·교집합(`sUnion`, `sInter`, `iUnion`, `iInter`), 상·역상 법칙 보강, 동치 관계와 동치류(`equiv_class_eq_iff`, `equiv_class_disjoint_or_eq`). [lib/hol-spec.md](lib/hol-spec.md).
+  - **유한 지표·유한합 (`data.fin_bigop`, 정리 22개):** 기존 술어 집합과 `nodup` 리스트 표현을 재사용하며, 대표 리스트 무관성(`bigop_nodup_equiv`), 유한 집합 위 합 관계 유일성(`finset_bigop_unique`), 분할·필터(`bigop_disjoint_union`, `bigop_split_filter`), 전단사 재색인(`bigop_reindex_bij`), 곱 리스트와 곱 집합 기수(`card_prod`), 이중합 교환(`bigop_product`, `bigop_swap`), 유한 구간 `range_list(n)`을 증명하였다. [lib/data-spec.md](lib/data-spec.md).
+  - **이항계수와 이항정리 (`alg.binomial`, 정리 17개):** 파스칼 재귀식 `choose(n, k)`와 일반 가환 반환(`CommSemiring`) 위 이항정리 `binomial_theorem`을 증명하고, [examples/algebra/binomial.py](../examples/algebra/binomial.py)에서 `Nat`·`Int`·`Real` 세 구체 수 체계에 같은 API로 인스턴스화하였다. [lib/algebra-spec.md](lib/algebra-spec.md).
+  - **검증:** 기존 커널·공리 정책과 이전 이론 해시 유지. `tests/unit/test_m18_finitary.py`(정상 검증 + 정책·변이·`nodup`·이항계수 거부 사례, 9/9), `axw check examples/algebra/binomial.py --policy extensional`, `ruff`, `mypy` 모두 통과.
